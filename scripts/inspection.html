@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mcity · Geometry review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f3f6fb;--mute:#abbbcd;--line:#304056;--blue:#16283d;--m:#ffcb05;--cyan:#46dee3}
+body{background:#091522;color:var(--ink);margin:0;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1660px;margin:auto;padding:0 clamp(12px,3vw,50px) 25px}
+header,nav,.bar,footer,.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:20px 0}
+header{border-bottom:1px solid var(--line);margin-bottom:22px}
+h1{font-size:clamp(20px,2vw,27px);letter-spacing:-.03em;font-weight:500;margin:0}
+h1 strong{color:var(--m);font-weight:790;margin-right:14px}
+nav{gap:18px}a{color:#bcd5eb;text-decoration:none;border-bottom:1px solid #486077}a:hover{color:white}
+section{display:grid;grid-template-columns:minmax(0,1fr) clamp(205px,19vw,290px);gap:22px}
+button,select{font:inherit;font-weight:520;padding:8px 13px;color:var(--ink);background:var(--blue);border:1px solid var(--line);border-radius:5px;cursor:pointer}
+button:hover,select:hover{background:#28405a}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--cyan)}
+button[aria-pressed=true]{color:#061a2c;border-color:var(--m);background:var(--m);font-weight:650}
+button:disabled{display:none}#instant{font-variant-numeric:tabular-nums;min-width:113px}
+.controls{justify-content:space-between;margin-bottom:14px}.bar{gap:6px}
+#stage{position:relative;overflow:hidden;background:#030910;aspect-ratio:1.6;border-radius:5px;touch-action:none;cursor:zoom-in}
+#stack,#stack img{position:absolute;width:100%;height:100%;top:0;left:0;user-select:none;pointer-events:none}
+#stack{transform-origin:0 0}#stage.zoom{cursor:move}
+#stage .tag{position:absolute;top:12px;left:12px;font:13px ui-monospace,monospace;padding:7px 10px;border-radius:3px;background:#0a172bd9;color:#fff}
+#notice{position:absolute;left:10%;bottom:12px;background:#38150d;color:#fff;padding:8px}
+aside{display:flex;flex-direction:column;gap:12px}
+aside h2{font-weight:630;font-size:17px;margin:0 0 3px}
+#plan{width:100%;border-radius:5px;display:block;background:#16283d}
+.mini{font-size:13px;color:var(--mute)}#coords{font-variant-numeric:tabular-nums}
+#shortcuts button{font-size:13px;padding:5px 8px}
+#shortcuts{display:flex;flex-wrap:wrap;gap:6px}
+#slider{width:110px;accent-color:var(--m);vertical-align:middle}
+#layers{justify-content:space-between;margin:12px 0}
+#legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:14px}
+i{display:inline-block;width:22px;height:3px;margin-right:8px;vertical-align:middle}
+#status{margin:11px 0;min-height:22px;color:#e4edf7}
+footer{border-top:1px solid var(--line);margin-top:19px;font-size:13px;color:var(--mute)}
+#links{display:flex;flex-wrap:wrap;gap:14px}
+@media(max-width:900px){section{grid-template-columns:1fr}aside{display:grid;grid-template-columns:128px 1fr;align-items:start}
+aside .desc{display:none}#plan{grid-row:1/4}header{gap:15px}button,select{padding:7px 9px;font-size:14px} #shortcuts{grid-column:2}}
+</style>
+<main>
+<header><h1><strong>Mcity</strong>Road geometry</h1>
+<nav><a href="overview.png">Site render</a><a href="reference.jpg">Registered reference</a>
+<a href="uncertainty.png">Uncertainty</a><a id="sheet" href="#">Five-camera sheet</a></nav></header>
+<section><div>
+<div class="controls">
+<div class="bar">
+<button id="prev" aria-label="Previous view">←</button><select id="instant" aria-label="Drive instant"></select><button id="next" aria-label="Next view">→</button>
+</div><div class="bar" id="cams" aria-label="Cameras"></div>
+</div>
+<div id="stage" title="Click to zoom. Drag to pan.">
+<div id="stack"><img id="photo" alt="Masked drive photograph" draggable="false"><img id="layer" alt="" draggable="false"></div>
+<span id="tag" class="tag"></span><span hidden id="notice">This image could not be opened.</span>
+</div>
+<div class="bar" id="layers">
+<div class="bar" id="modes"><button data-mode="photo">Photo</button><button data-mode="earlier">Earlier layout</button><button data-mode="current">Revised layout</button><button data-mode="render">Cycles render</button></div>
+<div class="bar"><label class="mini">Opacity <input type="range" min="0" max="100" value="100" id="slider"></label>
+<button id="zoom">Zoom 2×</button></div></div>
+<div id="legend"><span><i style="background:#ffcd00"></i>Pavement and walks</span><span><i style="background:#00e9f6"></i>Paint</span>
+<span class="mini">Outlines can cross foreground objects. Use the render to check occlusion.</span></div>
+<p id="status" aria-live="polite"></p>
+<div class="mini" id="links"><a id="large" href="#">Open native photo</a><a id="largeRender" href="#">Open aligned render</a><a id="outline" href="#">Open outlines</a></div>
+</div>
+<aside>
+<div class="desc"><h2>Camera position</h2><div id="coords" class="mini"></div></div>
+<svg id="plan" viewBox="0 0 1600 2400" role="img" aria-label="Map of the selected camera looking direction, north up">
+<image href="overview.png" width="1600" height="2400"/>
+<g id="pin" stroke="#0b2233" stroke-width="10"><path d="M0 -146 L66 -30 L0 -51 L-66 -30 Z" fill="#ffcb05"/><circle r="35" fill="#ffcb05"/><circle r="12" stroke="none" fill="#091522"/></g></svg>
+<div><h2>Review views</h2><div id="shortcuts"></div></div>
+<div class="mini" id="count"></div>
+</aside></section>
+<footer><span>Stage 1 &nbsp; · &nbsp; Cycles + OptiX &nbsp; · &nbsp; Native grid 1920 × 1200</span><span>Hold Space to see the photo &nbsp; · &nbsp; ← → move in time &nbsp; · &nbsp; 0 1 2 3 5 select camera</span></footer>
+</main>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id);
+const frames=[...new Set(data.views.map(row=>row[0]))].sort((a,b)=>a-b);
+const cameras=[0,1,2,3,5], names=['Front','Front left','Front right','Back left','','Back'];
+const flagged=data.review.regression_views, extra=data.review.additional_instants;
+let [g,cam]=flagged[0], mode='current',scale=1,off=[0,0],start=null,dragged=false;
+const hash=location.hash.slice(1).split('/');
+if(frames.includes(+hash[0])&&cameras.includes(+hash[1])){g=+hash[0];cam=+hash[1]}
+if(['photo','render','earlier','current'].includes(hash[2]))mode=hash[2];
+function control(label,fn,target){const b=document.createElement('button');b.textContent=label;b.onclick=fn;el(target).append(b);return b}
+for(const t of frames){const op=new Option('g'+String(t).padStart(5,'0')+(extra.includes(t)?'  +':''),t);el('instant').add(op)}
+for(const c of cameras){const b=control('Cam '+c,()=>select(g,c),'cams');b.title=names[c];b.dataset.cam=c}
+for(const [t,c] of flagged){const b=control('g'+t+' / '+c,()=>select(t,c),'shortcuts');b.dataset.key=t+'/'+c}
+const extraBar=document.createElement('div');extraBar.className='mini';extraBar.style='width:100%;margin:7px 0 2px';extraBar.textContent='Additional requested instants';el('shortcuts').append(extraBar);
+for(const t of extra){const b=control('g'+t,()=>select(t,cam),'shortcuts');b.dataset.g=t}
+el('count').textContent=frames.length+' instants · '+data.views.length+' distinct views';
+function draw(){
+  const key='g'+String(g).padStart(5,'0'), stem='native/'+key+'_cam'+cam;
+  const [, ,x,y,a]=data.views.find(r=>r[0]===g&&r[1]===cam);
+  el('coords').textContent=x.toFixed(1)+' m E   ·   '+y.toFixed(1)+' m N';
+  el('pin').setAttribute('transform','translate('+(800+(x-76)*2400/440)+' '+(1200-(y-161)*2400/440)+') rotate('+a+')');
+  el('instant').value=g;
+  for(const b of el('cams').children)b.setAttribute('aria-pressed',+b.dataset.cam===cam);
+  for(const b of el('shortcuts').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.key===g+'/'+cam||+b.dataset.g===g);
+  for(const b of el('modes').children){b.disabled=b.dataset.mode==='earlier'&&!data.before;b.setAttribute('aria-pressed',b.dataset.mode===mode)}
+  el('notice').hidden=true;
+  el('photo').src=el('large').href=stem+'.jpg';
+  el('largeRender').href=stem+'_render.jpg';
+  el('sheet').href='sheets/'+key+'.jpg';
+  el('outline').href='../'+data.road+'/'+key+'.jpg';
+  el('layer').hidden=mode==='photo';
+  el('slider').disabled=mode==='photo';
+  if(mode!=='photo')el('layer').src=stem+'_'+mode+(mode==='render'?'.jpg':'.png');
+  el('layer').style.opacity=el('slider').value/100;
+  el('legend').style.visibility=['earlier','current'].includes(mode)?'visible':'hidden';
+  el('tag').textContent=key+'   /   Cam '+cam+'   /   '+names[cam];
+  const record=data.controls.controls.find(r=>r.g===g&&r.cam===cam);
+  let note='Click the image to zoom in, then drag to inspect an edge.';
+  if(record){
+    const d=record.after, p=record.before;
+    const label=g===1781||g===1806?'stripe centers':'pavement points';
+    note='Median offset across '+d.samples+' '+label+'   ·   '+(p?p.median_px+' px → ':'')+d.median_px+' px';
+    if(p&&p.missing)note+='   ·   '+p.missing+' unmatched earlier';
+    note+='   ·   Fitting controls';
+  }
+  el('status').textContent=note;
+  history.replaceState(null,'','#'+g+'/'+cam+'/'+mode);
+}
+function transform(){
+  off=off.map((v,i)=>Math.min(0,Math.max((1-scale)*(i?el('stage').clientHeight:el('stage').clientWidth),v)));
+  el('stack').style.transform='translate('+off[0]+'px,'+off[1]+'px) scale('+scale+')';
+  el('zoom').textContent=scale===1?'Zoom 2×':'Fit image';
+  el('stage').classList.toggle('zoom',scale>1)
+}
+function select(t,c){g=t;cam=c;scale=1;off=[0,0];transform();draw()}
+function step(n){select(frames[(frames.indexOf(g)+n+frames.length)%frames.length],cam)}
+for(const b of el('modes').children)b.onclick=()=>{mode=b.dataset.mode;draw()};
+el('slider').oninput=()=>el('layer').style.opacity=el('slider').value/100;
+el('instant').onchange=()=>select(+el('instant').value,cam);
+el('prev').onclick=()=>step(-1);el('next').onclick=()=>step(1);
+el('photo').onerror=el('layer').onerror=()=>el('notice').hidden=false;
+el('stage').onpointerdown=e=>{start=[e.clientX,e.clientY,...off];dragged=false;el('stage').setPointerCapture(e.pointerId)};
+el('stage').onpointermove=e=>{
+  if(!start||scale===1)return;
+  const dx=e.clientX-start[0],dy=e.clientY-start[1];
+  if(Math.abs(dx)+Math.abs(dy)>4)dragged=true;
+  off=[start[2]+dx,start[3]+dy];transform()
+};
+el('stage').onpointerup=e=>{
+  const r=el('stage').getBoundingClientRect();start=null;
+  if(dragged)return;
+  scale=scale===1?2:1;off=[r.width/2-scale*(e.clientX-r.left),r.height/2-scale*(e.clientY-r.top)];transform()
+};
+el('zoom').onclick=()=>{scale=scale===1?2:1;off=[-el('stage').clientWidth/2,-el('stage').clientHeight/2];transform()};
+window.addEventListener('resize',transform);
+window.onkeydown=e=>{
+  if(e.target.matches('input,select')||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);
+  else if(cameras.includes(parseInt(e.key)))select(g,+e.key);
+  else if(e.code==='Space'){e.preventDefault();el('layer').style.opacity=0}
+};
+window.onkeyup=window.onblur=()=>el('layer').style.opacity=el('slider').value/100;
+draw();
+</script>
+</html>

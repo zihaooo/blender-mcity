@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mcity · Marked locations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101920;color:#edf3f4;font:16px/1.45 system-ui,sans-serif}
+header,main{max-width:1450px;margin:auto;padding:20px 3vw}h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,38px);font-weight:600}p{color:#b8c9d0}
+header{border-bottom:1px solid #30424e}header p{margin:10px 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(385px,100%),1fr));gap:18px}
+article{background:#1b2a34;border:1px solid #334855;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+h2{font-size:18px;font-weight:550;padding:14px}strong{color:#ffcb05;margin-right:10px}
+article p{font-size:15px;margin:14px;flex:1}
+a{color:#c9e8f7;text-decoration:none}a:hover,a:focus-visible{color:#ffcb05;text-decoration:underline}
+figure{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:2px}
+img{width:100%;display:block}figure span{position:relative}
+b{position:absolute;top:6px;left:6px;padding:2px 7px;font-size:13px;background:#101920;border-radius:4px}
+nav{display:flex;gap:12px;flex-wrap:wrap}article nav{padding:0 14px 14px;font-size:14px}
+article nav a{background:#0d1a23;border-radius:5px;padding:5px 8px}
+#maps{margin-top:16px}summary{color:#ffcb05;cursor:pointer;font-weight:550}
+#maps section{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+#maps figure{display:block;flex:var(--ratio) 1 0;min-width:min(100%,270px)}
+#maps svg{display:block;width:100%;max-height:540px;margin-top:6px}
+#maps text{fill:white;font-weight:700;text-anchor:middle}
+#maps circle{fill:#0c1a26;stroke:#ffcf24;stroke-width:1.8}
+#maps rect{fill:#ffc00018;stroke:#ffcf24;stroke-width:2}
+#maps line{stroke:#ffcf24;stroke-width:1.6}
+#maps a:is(:hover,:focus) :is(rect,circle){stroke:white;fill:#b22c38bb}
+</style>
+<header>
+<h1><strong>MCITY</strong>Stage 1 · __COUNT__ marked locations</h1>
+<p>Each plan covers __SPAN__ metres with north up. Yellow shows pavement and walkway edges. Cyan shows road paint. Select a plan to compare outlines or a camera to compare the drive photo with both renders.</p>
+<nav><a href="overview.png">Site render ↗</a><a href="review.html">Open comparisons →</a></nav>
+<details id="maps" hidden>
+<summary>Find a correction on the map</summary>
+<p>Select a numbered box to open its plan. The boxes follow the submitted image from north to south.</p>
+<section></section>
+</details>
+</header>
+<main></main>
+<script>
+const entries=__ENTRIES__;
+const atlas=__MAP__;
+if(atlas){
+ const maps=document.querySelector('#maps');
+ maps.hidden=false;
+ maps.open=true;
+ for(const part of atlas.regions){
+  const [left,top,width,height]=part.crop;
+  const tile=document.createElement('figure');
+  tile.style.setProperty('--ratio',width/height);
+  const radius=height*.026;
+  let svg='<image width="'+atlas.size[0]+'" height="'+atlas.size[1]+'" href="'+atlas.image+'"/>';
+  part.sites.forEach((site,i)=>{
+   const row=entries.find(e=>e.plan && e.site===site);
+   const [x,y,w,h]=row.region, [u,v]=part.labels[i];
+   const x0=Math.min(x+w,Math.max(x,u)), y0=Math.min(y+h,Math.max(y,v));
+   svg+='<a href="review.html#'+row.number+'"><title>'+row.group+'</title>'+
+    '<line x1="'+x0+'" y1="'+y0+'" x2="'+u+'" y2="'+v+'"/>'+
+    '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/>'+
+    '<circle cx="'+u+'" cy="'+v+'" r="'+radius+'"/>'+
+    '<text x="'+u+'" y="'+(v+radius*.36)+'" font-size="'+radius+'">'+site+'</text></a>';
+  });
+  tile.innerHTML='<figcaption>'+part.title+'</figcaption><svg viewBox="'+part.crop.join(' ')+'">'+svg+'</svg>';
+  maps.querySelector('section').append(tile);
+ }
+}
+const main=document.querySelector('main');
+for(const e of entries.filter(x=>x.plan)){
+ const card=document.createElement('article');
+ const target='review.html#'+e.number;
+ const views=entries.slice(e.number,e.number+3);
+ card.innerHTML=`<a href="${target}"><h2><strong>${String(e.site).padStart(2,'0')}</strong>${e.title.slice(7)}</h2>
+ <figure>${['__PRIOR__','__CURRENT__'].map(v=>`<span><img loading="lazy" src="review/${e.number}_${v}.jpg" alt="${v} plan"><b>${v}</b></span>`).join('')}</figure></a>
+ <p>${e.note}</p><nav><a href="${target}">Plan</a>${views.map(v=>`<a href="review.html#${v.number}">g${String(v.g).padStart(5,'0')} · ${v.cam}</a>`).join('')}</nav>`;
+ main.append(card);
+}
+</script>
+</html>

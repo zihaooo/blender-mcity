@@ -1,0 +1,113 @@
+"""Robust regularised fit to ground features in the drive SfM reconstruction."""
+import numpy as np
+from scipy import sparse
+from scipy.interpolate import RectBivariateSpline
+from scipy.spatial import cKDTree
+
+from . import BACKBONE, WORK, ROOT
+import json
+
+# Uniform knots, in MAP metres. Fit second differences, including mixed
+# differences, so there is no preferred street orientation.
+X = np.arange(-80., 231., 2)
+Y = np.arange(-80., 411., 2)
+
+
+def observations(xy):
+    u, v = ((xy - [X[0], Y[0]]) / 2).T
+    i, j = u.astype(int), v.astype(int)
+    assert (i >= 0).all() and (i < len(X)-1).all()
+    assert (j >= 0).all() and (j < len(Y)-1).all()
+    x, y = u-i, v-j
+    w = np.c_[(1-x)*(1-y), x*(1-y), y*(1-x), x*y]
+    col = (i+j*len(X))[:, None] + [0, 1, len(X), len(X)+1]
+    return sparse.csr_matrix((w.ravel(), col.ravel(), np.arange(len(w)+1)*4),
+                             shape=(len(w), len(X)*len(Y)))
+
+
+def regularizer():
+    def diff(n):
+        return sparse.diags([-1., 1.], [0, 1], shape=(n-1, n))
+    def gram(d):
+        return d.T @ d
+    nx, ny = len(X), len(Y)
+    dx, dy = diff(nx), diff(ny)
+    ix, iy = sparse.eye(nx), sparse.eye(ny)
+    bend = sparse.kron(iy, gram(diff(nx-1) @ dx)) + sparse.kron(gram(diff(ny-1) @ dy), ix)
+    bend += 2 * sparse.kron(gram(dy), gram(dx))
+    slope = sparse.kron(iy, gram(dx)) + sparse.kron(gram(dy), ix)
+    return bend.tocsr() + .015*slope.tocsr()
+
+
+def surface():
+    """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays."""
+    grid = np.load(WORK / 'ground.npz')['height']
+    # At the undriven eastern bend a cluster of elevated SfM features
+    # pulls the fitted grade up. Blend the surveyed profiles at the knots.
+    profile = json.loads((ROOT/'layout/east_grade.json').read_text())
+    east = RectBivariateSpline(profile['y'],profile['x'],profile['z'],s=.012)
+    def fade(u):
+        t = np.clip(u,0,1)
+        return t*t*(3-2*t)
+    x,y = np.meshgrid(X,Y)
+    weight = fade((x-129)/9)*fade((173-x)/13)*fade((y-106)/10)*fade((156-y)/12)
+    grid += weight*(east(Y,X)-grid)
+    # Opposing views at g1781 and g1806 constrain the merge shoulder.
+    # The grade at the outside white line is higher than the extrapolation
+    # from the driven lane. Limit the correction to the shoulder and taper
+    # it before the gravel spur, with no new knots along the lane.
+    ramp = fade((x-125)/4.3)*fade((133-x)/2.7)
+    rise = .074*fade((y-89)/14)+.075*fade((y-104)/11)
+    grid += ramp*rise*fade((128-y)/10)
+    # The unconstrained fit between the two driven lanes was concave
+    # across the town streets. Opposing views of the stencils constrain
+    # the crowns. SfM ground returns constrain the fall to the gutters.
+    town = json.loads((ROOT/'layout/town_grade.json').read_text())
+    for patch in town['crowns']:
+        offsets = RectBivariateSpline(patch['y'], patch['x'], patch['dz_cm'])
+        grid += offsets(Y,X)*.01
+    spline = RectBivariateSpline(Y, X, grid)
+    return lambda xy: spline.ev(xy[..., 1], xy[..., 0])
+
+
+def fit():
+    track = np.load(BACKBONE / "sfm_full.npz")["world_from_cam0"][:, :3, 3]
+    points = np.load(BACKBONE / "sfm_backbone.npz")["xyz"]
+    points = points[((points > [-76, -76, -9]) & (points < [226, 406, 16])).all(axis=1)]
+    dist, k = cKDTree(track[:, :2]).query(points[:, :2])
+    # Estimate front camera height using a narrow swath along the tyre path.
+    dz = track[k, 2] - points[:, 2]
+    camera_height = np.median(dz[(dist < 1.1) & (dz > 1.35) & (dz < 1.85)])
+    track[:, 2] -= camera_height
+    print(f"Estimated front camera height {camera_height:.3f} m")
+    # Balance repeated observations in places where the car stops.
+    def cell_weight(p):
+        _, index, n = np.unique(np.floor(p[:, :2]).astype(int), axis=0,
+                                return_inverse=True, return_counts=True)
+        return 1/n[index]
+    a, b = observations(track[:, :2]), observations(points[:, :2])
+    reg = regularizer()
+    w = cell_weight(track)*3
+    fixed = a.T @ sparse.diags(w) @ a
+    rhs = a.T @ (w * track[:, 2])
+    z = sparse.linalg.spsolve(fixed + 8*reg, rhs)
+    # Iteratively admit nearby ground tracks. Points on facades, signs and
+    # foliage cannot pull the surface upward through sheer feature count.
+    for tolerance, stiffness in [(.52, 6), (.32, 3), (.21, 2), (.17, 2)]:
+        delta = points[:, 2] - b @ z
+        sigma = tolerance + np.minimum(.55, np.maximum(dist - 7, 0)*.036)
+        use = (delta > -1.35*sigma) & (delta < sigma)
+        weights = cell_weight(points[use]) / (1 + (delta[use]/(.55*sigma[use]))**2)
+        take = b[use]
+        z = sparse.linalg.spsolve(fixed + stiffness*reg + take.T @ sparse.diags(weights) @ take,
+                                   rhs + take.T @ (weights*points[use, 2]))
+    height = z.reshape(len(Y), len(X))
+    print('Grid range (m)', height.min(), height.max(), 'support', use.sum())
+    print('Track residuals P50/P95/max (m)', np.percentile(abs(a@z-track[:, 2]), [50, 95, 100]))
+    print('Supported SfM residuals P50/P95 (m)', np.percentile(abs((b@z-points[:, 2])[use]), [50, 95]))
+    np.savez(WORK / 'ground.npz', height=height, support=points[use], camera_height=camera_height)
+
+
+if __name__ == "__main__":
+    WORK.mkdir(exist_ok=True)
+    fit()

@@ -1,0 +1,87 @@
+"""Roads / surface. Dimensions in metres."""
+import bpy
+import numpy as np
+from collections import Counter
+from parts import ROOT, materials, Instance
+from components.roads.bridge.model import deck
+from components.roads.sidewalk.model import domes
+from components.roads.sidewalk.profile import height
+from components.terrains.ground.model import cover
+
+
+def mesh_part(parent, label, collection, verts, faces, mat, uv):
+    name = parent.name + '_' + label
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata((verts - np.array(parent.location)).tolist(), [], faces.tolist())
+    if mesh.validate(verbose=True):
+        raise ValueError(f"Invalid faces on {name}")
+    mesh.update()
+    layer = mesh.uv_layers.new(name="Metres")
+    layer.data.foreach_set("uv", np.ascontiguousarray(uv.ravel(), np.float32))
+    mesh.materials.append(materials[mat])
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.data.collections[collection].objects.link(obj)
+    obj.parent = parent
+    return obj
+
+
+def build_surfaces():
+    data = dict(np.load(ROOT/'work/site.npz'))
+    xyz, triangles = data['xyz'], data['tri']
+    groups, walls = data['groups'], data['walls']
+    counts = Counter()
+    for group in np.unique(groups):
+        select = np.flatnonzero(groups == group)
+        first = select[0]
+        label = str(data['names'][data['ids'][first]])
+        category = 'terrain' if label in ('grass', 'island','gravel') else label.split('_')[0]
+        mat = cover(label) if category=='terrain' else { 'segment_concrete':'lane', 'segment_paver':'concrete', 'curb_gutter':'concrete', 'segment_apron':'concrete', 'sidewalk_warning':'tactile', 'sidewalk_pad':'tactile', 'sidewalk_tactile':'tactile', 'sidewalk_cut': 'concrete', 'sidewalk_refuge':'concrete', 'sidewalk': 'concrete', 'curb': 'curb',
+               'bridge': 'concrete', 'highway_concrete': 'lane', 'crossing': 'pad', 'roundabout_apron': 'concrete', 'roundabout_blue': 'blue'}.get(
+                   label, 'pad' if category == 'pad' else 'asphalt')
+        indices, faces = np.unique(triangles[select], return_inverse=True)
+        coords = xyz[indices]
+        lift = data['delta'][first]
+        coords[:, 2] += height(data, lift, indices)
+        counts[category] += 1
+        parent = bpy.data.objects.new(f"{category}_{counts[category]:03}", None)
+        parent.empty_display_size = .25
+        parent.location = coords.mean(axis=0)
+        parent['feature'] = label
+        parent['source'] = 'components/terrains/ground/model.py' if category=='terrain' else 'components/roads/surface/model.py'
+        bpy.data.collections[category].objects.link(parent)
+        faces = faces.reshape(-1, 3)
+        surface=mesh_part(parent,'surface',category,coords,faces,mat,coords[faces,:2])
+        if label=='bridge':
+            parent['source']='components/roads/bridge/model.py'
+            deck(Instance.on_surface(parent,'road/bridge'),surface,coords,faces)
+        if label in ('sidewalk_pad','sidewalk_tactile','sidewalk_warning'):
+            parent['source']='components/roads/sidewalk/model.py'
+            domes(Instance.on_surface(parent,'road/sidewalk'),coords,faces)
+        sections = walls[groups[walls[:, 0].astype(int)] == group]
+        if len(sections):
+            a, b = (xyz[sections[:, j].astype(int)] for j in (1, 2))
+            wall = np.stack([a, b, b, a], axis=1)
+            ends = sections[:, 1:3].astype(int)
+            lower = height(data, sections[:, 3:4], ends)
+            upper = height(data, lift, ends)
+            assert np.all(upper > lower)
+            wall[:, :2, 2] += lower
+            wall[:, 2:, 2] += upper[:, ::-1]
+            uv = np.zeros((len(wall), 4, 2))
+            lengths = np.linalg.norm(a-b, axis=1)
+            uv[:, :, 0] = (lengths.cumsum()-lengths)[:, None]
+            uv[:, 1:3, 0] += lengths[:, None]
+            uv[:, 2:, 1] = (upper - lower)[:, ::-1]
+            mesh_part(parent, 'edge', category, wall.reshape(-1, 3),
+                      np.arange(len(wall)*4).reshape(-1, 4), mat, uv)
+        for j, color in enumerate(data['paint_names']):
+            mask = data['paint_ids'][select] == j
+            if not mask.any():
+                continue
+            idx, strokes = np.unique(faces[mask], return_inverse=True)
+            painted = coords[idx] + [0, 0, .01]
+            strokes = strokes.reshape(-1, 3)
+            paint_obj = mesh_part(parent, str(color), 'marking', painted, strokes, str(color), painted[strokes, :2])
+            paint_obj['source'] = 'components/roads/marking/model.py'
+    print("Instances", counts)
+    return data['sun']

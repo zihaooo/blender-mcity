@@ -1,0 +1,44 @@
+"""Traffic signs / guide. Dimensions in metres."""
+from parts import Instance, Matrix, Vector, angle, base, direction, pi, site
+from components.traffic_signs.panel.model import radians
+
+
+def blade(o,z,label,angle=0,blank_back=False):
+    # Freestanding street blades can have a plain galvanized back.
+    rot = Matrix.Rotation(angle,3,'Z')
+    w = max(.812,len(label)*.065+.12)
+    o.box('blade','street_green',(0,0,z),(.011,w,.231),rot)
+    for side in (-1,1):
+        if side<0 and blank_back:
+            o.box('reverse','metal',rot @ Vector((-.009,0,z)),(.008,w,.231),rot)
+            continue
+        stem,_,suffix=label.rpartition(' ')
+        # Street boards have a smaller suffix and Mcity badge at the left.
+        for text,y,size,colour in [('M',-.43*w,.097,'gold'),(stem,-.016*w,.201,'white'),
+                                   (suffix,.406*w,.115,'white')]:
+            t=o.text(text,rot @ Vector((side*.009,side*y,z)),size,colour,side=side)
+            t.scale.x=min(.94,(.674*w)/(max(len(text),1)*size*.585))
+            t.rotation_euler.z+=angle
+    for h in (-.111,.111):
+        o.box('hem','street_green',rot @ Vector((0,0,z+h)),(.018,w,.01),rot)
+
+
+def street_names():
+    for x,y,az,z,label,*cross in site['street_names']:
+        o = Instance('street_name','traffic_sign/guide',base((x,y)),direction(az))
+        from components.traffic_signs.post.support import mount
+        mount(o,z-.118)
+        o.box('clamp','zinc',(0,0,z-.126),(.043,.19,.032),path='traffic_sign/post')
+        blade(o,z,label,blank_back=(label=='Liberty St' and not cross))
+        if cross==['parallel_parking']:
+            o.post('parking_post','metal',0,0,z-.13,z+.698,.03,n=8,path='traffic_sign/post')
+            turn = Matrix.Rotation(radians(-45),3,'Z')
+            for dx,m,w,h in [(.036,'street_green',.47,.694),(.049,'white',.446,.67)]:
+                o.box('parking',m,turn @ Vector((dx,0,z+.552)),(.014,w,h),turn,'traffic_sign/regulatory')
+            text = o.text('PARALLEL / PARKING / ONLY',turn @ Vector((.06,0,z+.552)),
+                          .084,'street_green','traffic_sign/regulatory')
+            text.rotation_euler.z -= pi/4
+        elif cross:
+            o.post('clip','zinc',0,0,z+.14,z+.2,.035)
+            blade(o,z+.324,cross[0],pi/2)
+        o.finish()

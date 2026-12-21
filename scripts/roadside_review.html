@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mcity · Model review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ecf2f4;background:#101920;font:15px/1.5 system-ui,sans-serif}
+header,nav,.heading,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{padding:18px 3vw;border-bottom:1px solid #30424e;background:#14232f}
+header strong{border-left:5px solid #ffcb05;padding-left:12px;letter-spacing:.08em;font-size:18px}
+header span{color:#b8c9d0}header a{margin-left:auto;color:#cee4eb;text-underline-offset:3px}
+main{max-width:1800px;margin:auto;padding:24px 3vw}
+button,select,input{font:inherit;color:inherit;accent-color:#ffcb05}
+button,select{background:#1a2b37;border:1px solid #425562;border-radius:6px;min-height:39px;padding:7px 15px;cursor:pointer}
+button:hover,button:focus-visible,select:hover{border-color:#ffcb05}
+button:disabled{opacity:.35;cursor:default}
+button[aria-pressed=true]{background:#ffcb05;color:#12202b;border-color:#ffcb05;font-weight:600}
+#selector{min-width:0;flex:1;max-width:445px}
+nav small{color:#a8c3d2;margin-left:auto}
+.heading{margin:27px 0 16px;justify-content:space-between}
+h1{font-size:clamp(23px,2.2vw,35px);font-weight:620;letter-spacing:-.025em;margin:0}
+#id{font-weight:450;color:#ffce21;font-variant-numeric:tabular-nums;padding-right:10px}
+#source,figcaption,#coords{font-size:14px;color:#bfd2db;font-variant-numeric:tabular-nums}
+#source{margin-top:2px}
+#coords{padding:8px 12px;background:#1b2a34;border-radius:5px}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+figure{margin:0;background:#1b2a34;border:1px solid #2e414c;border-radius:8px;overflow:hidden}
+figcaption{display:flex;justify-content:space-between;align-items:center;padding:10px 13px;font-weight:570}
+figcaption a{color:#bdd6e0;font-size:13px;text-decoration:none;font-weight:400}
+figcaption a:hover{text-decoration:underline}
+img{display:block;width:100%;aspect-ratio:4 / 3;object-fit:contain}
+#new figcaption{color:#ffda52}
+main.compare #grid{grid-template-columns:1fr;max-width:min(100%,1060px);margin:auto}
+main.compare #grid>figure:not(#new){display:none}
+.stack{position:relative;background:#070d12}
+#layer{position:absolute;inset:0;display:none}
+main.compare #layer{display:block}
+.controls{margin:17px 0 22px}
+#opacity{flex:1;max-width:280px;min-width:100px}
+#opacity:disabled{opacity:.38}
+#note{font-size:17px;max-width:85ch;margin:7px 0 20px}
+#note:empty{display:none}
+aside{color:#afc3ce;font-size:14px;border-top:1px solid #31434f;padding-top:15px}
+kbd{color:#dee9ef;background:#263844;border-radius:4px;padding:1px 6px}
+@media(max-width:820px){#grid{grid-template-columns:1fr}header a,nav small{margin-left:0}nav small{display:none}#selector{order:-1;flex-basis:100%;max-width:100%}main{padding:16px}.heading{margin-top:18px}.controls{gap:8px}button{padding:6px 10px}#source,#coords{font-size:12px}}
+</style>
+<header><strong>MCITY</strong><span>Stage 1 &nbsp; / &nbsp; Model review</span><a href="overview.png">Site overview ↗</a></header>
+<main>
+<nav>
+<button id="prev">← Previous</button>
+<select id="selector" aria-label="Select a roadside object"></select>
+<button id="next">Next →</button>
+<small id="counter"></small>
+</nav>
+<div class="heading">
+<div><h1><span id="id"></span><span id="name"></span></h1><div id="source"></div></div>
+<span id="coords"></span>
+</div>
+<div id="grid">
+<figure><figcaption>Drive photo <a target="_blank" id="driveLink">Native crop ↗</a></figcaption><img id="drive" alt="Hood-masked drive photo"></figure>
+<figure><figcaption>v4 <a target="_blank" id="v4Link">Native crop ↗</a></figcaption><img id="v4" alt="Prior scene"></figure>
+<figure id="new"><figcaption><span id="newLabel">v5</span> <a target="_blank" id="v5Link">Native crop ↗</a></figcaption>
+<div class="stack"><img id="v5" alt="Revised scene"><img id="layer" alt="Overlay"></div></figure>
+</div>
+<div class="controls">
+<button data-mode="grid" aria-pressed="true">All three</button>
+<button data-mode="drive">Photo over v5</button>
+<button data-mode="v4">v4 over v5</button>
+<input type="range" aria-label="Overlay opacity" id="opacity" min="0" max="100" value="50" disabled>
+<output id="amount" for="opacity"></output>
+</div>
+<p id="note"></p>
+<aside>Use <kbd>←</kbd> <kbd>→</kbd> to move between objects. In an overlay, hold <kbd>Space</kbd> to see the top image alone.<span id="hint"> The first 25 entries follow the submitted locations.</span> Each triplet uses a single camera pose, lens model and crop.</aside>
+</main>
+<script>
+const entries=__ENTRIES__;
+const el=id=>document.getElementById(id);
+const main=document.querySelector('main');
+let mode='grid',number=1;
+if(entries[0].group)el('hint').hidden=true;
+let group;
+for(const x of entries){
+ if(entries[0].group ? x.group : [1,26,103,121,137,144].includes(x.number)){
+  group=document.createElement('optgroup');
+  group.label=x.group||({1:'Submitted locations',26:'Additional survey views',103:'Street equipment',121:'Structures and road',137:'Signal heads',144:'Overhead signs and road detail'})[x.number];
+  el('selector').append(group);
+ }
+ const opt=document.createElement('option');
+ opt.value=x.number;
+ opt.textContent=String(x.site ?? x.number).padStart(2,'0')+'   '+x.title+'   ·   '+x.xy.join(', ');
+ group.append(opt);
+}
+function opacity(held=false){
+ el('layer').style.opacity=held?1:+el('opacity').value/100;
+ el('amount').textContent=mode==='grid'?'':(held?100:el('opacity').value)+'%';
+}
+function updateMode(next){
+ mode=next;
+ main.classList.toggle('compare',mode!=='grid');
+ el('opacity').disabled=mode==='grid';
+ for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
+ el('newLabel').textContent=mode==='grid'?'v5':(mode==='drive'?'Drive photo':'v4')+' over v5';
+ if(mode!=='grid')el('layer').src=el(mode).src;
+ opacity();
+}
+function show(){
+ const i=parseInt(location.hash.slice(1),10);
+ number=Number.isFinite(i)?Math.min(Math.max(i,1),entries.length):1;
+ const x=entries[number-1];
+ el('selector').value=number;
+ el('prev').disabled=number===1;
+ el('next').disabled=number===entries.length;
+ el('counter').textContent=number+' / '+entries.length;
+ el('id').textContent=String(x.site ?? number).padStart(2,'0');
+ el('name').textContent=x.title;
+ const span=x.span || 16;
+ const strips=x.strips || 1;
+ const size=strips===1?span+' × '+(span*.75)+' m':strips+' strips of '+(span/strips)+' × '+(span*.75)+' m · South to north from left to right';
+ el('source').textContent=x.plan?'Drive photo survey · '+size+' · North up · Yellow edges and cyan markings':
+  'g'+String(x.g).padStart(5,'0')+'   ·   cam'+x.cam+'   ·   '+'Calibrated drive view'+'   ·   '+x.pixels+' px high';
+ el('coords').textContent=(x.requested?'Reported ('+x.requested.join(', ')+')   →   ':'')+'MAP ('+x.xy.join(', ')+') m';
+ el('note').textContent=x.note;
+ for(const key of ['drive','v4','v5']){
+  const src='review/'+number+'_'+key+'.jpg';
+  el(key).src=src;
+  el(key+'Link').href=src;
+ }
+ updateMode(mode);
+}
+el('selector').onchange=e=>location.hash=e.target.value;
+el('prev').onclick=()=>location.hash=number-1;
+el('next').onclick=()=>location.hash=number+1;
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>updateMode(b.dataset.mode);
+el('opacity').oninput=()=>opacity();
+window.onhashchange=show;
+window.onkeydown=e=>{
+ if(e.altKey||e.metaKey||e.ctrlKey||['INPUT','SELECT'].includes(e.target.tagName))return;
+ if(e.key==='ArrowRight')el('next').click();
+ if(e.key==='ArrowLeft')el('prev').click();
+ if(e.code==='Space'&&mode!=='grid'){e.preventDefault();opacity(true)}
+};
+window.onkeyup=e=>{if(e.code==='Space')opacity()};
+window.onblur=()=>opacity();
+show();
+</script>
+</html>

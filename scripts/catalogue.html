@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mcity | Stage 1 model inventory</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.48 system-ui,sans-serif;background:#0f1b26;color:#e8eef4}
+header,nav,.photos{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header{border-bottom:1px solid #304251;padding:19px 4%;background:#132431}
+header strong{letter-spacing:.12em;color:#ffcc43}
+nav{margin-left:auto}
+a{color:#86d8ef;text-underline-offset:4px}
+main{display:grid;grid-template-columns:minmax(275px,25%) 1fr;gap:30px;padding:28px 4%;max-width:1890px;margin:auto}
+input,select,button{background:#1c303f;border:1px solid #3d5263;color:inherit;font:inherit;padding:10px;width:100%;border-radius:6px}
+label,small,figcaption,th{font-size:13px;color:#b3c3d1}
+label{display:block;margin-bottom:10px}
+aside{min-width:0}
+#results{height:calc(100vh - 300px);min-height:300px;overflow:auto;margin-top:10px}
+button{border:none;border-bottom:1px solid #304553;text-align:left;cursor:pointer;background:none;border-radius:0}
+button:hover{background:#1b3343}
+button[aria-current=true]{box-shadow:inset 3px 0 #ffcc43;background:#244255}
+section{min-width:0}
+h1{margin:.12em 0;font-size:clamp(20px,2.3vw,34px);overflow-wrap:anywhere}
+h2{font-size:17px;margin-top:23px}
+p{margin:.45em 0;color:#c5d0d7}
+figure{flex:1;margin:0;min-width:140px}
+img{width:100%;display:block;margin-top:7px;border-radius:4px}
+.photos{gap:10px;align-items:start}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}
+td,th{padding:10px;border-bottom:1px solid #304553;vertical-align:top}
+td:nth-child(1){font-weight:600}
+td small{display:block;font-weight:400}
+code{color:#fcda88}
+@media(max-width:760px){main{display:block}#results{max-height:170px;min-height:0}nav{margin-left:0}section{margin-top:22px}}
+</style>
+<header><strong>MCITY</strong><span>Stage 1 &nbsp; / &nbsp; v6 model inventory</span>
+<nav><a href="objects.csv">All objects</a><a href="instances.csv">Assemblies</a><a href="v5/objects.csv">v5 inventory</a><a href="__OBJECTS__/review.html">Comparisons ↗</a></nav></header>
+<main>
+<aside>
+<label>Find a name, part or material<input type="search" id="search" placeholder="stop, hydrant, visor…" autocomplete="off"></label>
+<label>Collection<select id="collection"><option value="">All collections</option></select></label>
+<small id="count"></small>
+<div id="results"></div>
+</aside>
+<section id="detail"></section>
+</main>
+<script>
+const library=__LIBRARY__;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const number=v=>Number(v).toFixed(2);
+const link=path=>'<a href="__ROOT__/'+esc(path)+'">'+esc(path.replace('components/',''))+'</a>';
+const current=()=>location.hash.slice(1)||'stop_reverse_sign_001';
+for(const path of [...new Set(library.map(r=>r.collection.split('/')[0]))].sort()){
+ $('collection').add(new Option(path,path));
+}
+for(const r of library){
+ r.tokens=[r.object,r.collection,r.variant,...r.children.flat()].join(' ').toLowerCase();
+}
+function select(r){
+ const pos=['x','y','z'].map(k=>number(r[k])).join(', ');
+ const size=['x','y','z'].map(k=>number(r['max_'+k]-r['min_'+k])).join(' × ');
+ let html='<small>'+esc(r.collection)+' &nbsp; / &nbsp; '+esc(r.variant||r.kind)+'</small><h1>'+esc(r.object)+'</h1>';
+ html+='<p>MAP centre or pivot &nbsp; <code>('+pos+') m</code> &nbsp; · &nbsp; yaw '+number(r.yaw_deg)+'°</p>';
+ if(r.type==='EMPTY')html+='<p>World bounds &nbsp; '+size+' m &nbsp; · &nbsp; '+Number(r.faces).toLocaleString()+' mesh faces &nbsp; · &nbsp; v5 name &nbsp; '+esc(r.old)+'</p>';
+ html+='<p>Builder &nbsp; '+link(r.source)+'</p>';
+ if(r.pilot)html+='<p><a href="__OBJECTS__/review.html#'+r.pilot+'">Open the detailed crossing comparison ↗</a></p>';
+ if(r.pairs && r.type==='EMPTY'){
+   html+='<h2>Matched views</h2>';
+   html+='<small>Selected by line of sight to sampled mesh surfaces. The drive may contain additional obstructions. Long objects appear in part.</small>';
+   if(!r.pairs.length)html+='<p>No unobstructed samples in this camera set.</p>';
+   for(const [i,x] of r.pairs.entries()){
+     const label='g'+String(x.g).padStart(5,'0')+' · cam'+x.cam;
+     html+='<h2><a href="__RUN__/review.html#'+x.g+'/'+x.cam+'/render">'+label+' ↗</a> &nbsp; <small>'+x.az+'° bearing to camera · '+x.hits+'/48 sampled rays</small></h2><div class="photos">';
+     for(const [tag,title] of [['drive','Drive photo'],['v5','v5'],['v6','v6']]){
+       const src='crops/'+esc(r.object)+'_'+i+'_'+tag+'.jpg';
+       html+='<figure><figcaption>'+title+'</figcaption><a href="'+src+'"><img loading="lazy" alt="'+title+'" src="'+src+'"></a></figure>';
+     }
+     html+='</div>';
+   }
+ }
+ for(const n of r.views){
+   html+='<h2><a href="__OBJECTS__/review.html#'+n+'">Comparison '+n+' &nbsp; ↗</a></h2><div class="photos">';
+   for(const [tag,title] of [['drive','Drive photo'],['v5','v5'],['v6','v6']]){
+     const image='__OBJECTS__/review/'+n+'_'+tag+'.jpg';
+     html+='<figure><figcaption>'+title+'</figcaption><a href="'+image+'"><img alt="'+title+'" src="'+image+'"></a></figure>';
+   }
+   html+='</div>';
+ }
+ if(r.children.length){
+   html+='<h2>'+r.parts+' parts</h2><div class="scroll"><table><thead><tr><th>Part and collection</th><th>Material</th><th>Data users</th><th>Faces</th><th>Source</th></tr></thead><tbody>';
+   for(const [name,path,mat,users,faces,source,data,words] of r.children){
+     html+='<tr><td>'+esc(name.slice(r.object.length+1))+'<small>'+esc(path)+'</small>'+esc(words)+'</td><td>'+esc(mat)+'</td><td title="'+esc(data)+'">'+esc(users)+'</td><td>'+faces+'</td><td>'+link(source)+'</td></tr>';
+   }
+   html+='</tbody></table></div><p><small>Data users counts objects that share a mesh or text block. Hover over the count for its Blender name. Bounds include all children. Camera links use matching MAP positions.</small></p>';
+ }
+ $('detail').innerHTML=html;
+}
+function filter(){
+ const text=$('search').value.toLowerCase().trim().split(/\s+/),cat=$('collection').value;
+ const list=library.filter(r=>(!cat||cat===r.collection.split('/')[0])&&text.every(word=>r.tokens.includes(word)));
+ $('results').replaceChildren();
+ const chosen=list.find(r=>r.object===current())||list[0];
+ $('count').textContent=list.length+' of '+library.length+' roots including evaluation helpers';
+ let active;
+ for(const r of list){
+    const b=document.createElement('button');
+    b.innerHTML=esc(r.object)+'<br><small>'+esc(r.collection)+' &nbsp; · &nbsp; '+r.parts+' parts</small>';
+    b.onclick=()=>{location.hash=r.object;select(r)};
+    if(r===chosen){b.setAttribute('aria-current','true');active=b}
+    $('results').append(b);
+ }
+ if(chosen){select(chosen);$('results').scrollTop=active.offsetTop-$('results').firstChild.offsetTop}
+ else $('detail').textContent='No matches. Try another name or collection.';
+}
+$('search').oninput=filter;
+$('collection').onchange=filter;
+window.onhashchange=filter;
+filter();
+</script>
+</html>

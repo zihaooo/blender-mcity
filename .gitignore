@@ -1,0 +1,74 @@
+# AGENTS.md §2.16 — keep only source, rebuild inputs and project documentation.
+# Ignore new paths by default, including data/, references/, sky/, scene/ and work/.
+# Reopen only the directories Git needs to traverse.
+*
+
+# Project metadata and documentation
+!/AGENTS.md
+!/README.md
+!/LICENSE
+!/LICENSE.md
+!/pyproject.toml
+!/uv.lock
+!/docs/
+!/docs/**/
+!/docs/**/*.md
+
+# Python source and component documentation. Generated assets stay local.
+!/src/
+!/src/**/
+!/src/**/*.py
+!/tests/
+!/tests/**/
+!/tests/**/*.py
+!/components/
+!/components/**/
+!/components/**/*.py
+!/components/**/README.md
+!/components/traffic_lights/heads_map_xyz.csv
+
+# Build and review scripts, hand-authored viewer templates and map configs
+!/scripts/
+!/scripts/*.py
+!/scripts/catalogue.html
+!/scripts/inspection.html
+!/scripts/marked_index.html
+!/scripts/roadside_review.html
+!/scripts/*_regions.json
+
+# Small measured inputs for rebuilding the scene and selecting review views
+!/layout/
+!/layout/*.json
+!/layout/placements/
+!/layout/placements/*.json
+
+# Keep all evaluation files local, including Markdown reports and inventories.
+/eval/
+
+# Exclude caches, hidden files and scratch copies even in source directories.
+.*
+!/.gitignore
+__pycache__/
+venv/
+node_modules/
+build/
+dist/
+tmp/
+temp/
+scratch/
+backup/
+backups/
+tmp*
+temp[0-9._-]*
+scratch[._-]*
+backup[._-]*
+*[_-]tmp.*
+*[_-]temp.*
+*[_-]backup.*
+*.tmp.*
+*.temp.*
+*.backup.*
+*.bak.*
+*.orig.*
+*.swp.*
+*~*

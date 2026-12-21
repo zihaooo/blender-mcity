@@ -1,0 +1,951 @@
+[
+  {
+    "id": 0,
+    "kind": "stack",
+    "xyz": [
+      -7.8472,
+      -20.0096,
+      3.1803
+    ],
+    "facing_deg": 221.78,
+    "views": 10,
+    "prior_loss": 0.3598,
+    "edge_loss": 0.319
+  },
+  {
+    "id": 1,
+    "kind": "stack",
+    "xyz": [
+      -6.372,
+      -22.4648,
+      3.13
+    ],
+    "facing_deg": 219.12,
+    "views": 10,
+    "prior_loss": 0.4284,
+    "edge_loss": 0.3593
+  },
+  {
+    "id": 2,
+    "kind": "pedestrian",
+    "xyz": [
+      -10.0929,
+      -34.869,
+      0.8866
+    ],
+    "facing_deg": 265.35,
+    "views": 10,
+    "prior_loss": 0.4207,
+    "edge_loss": 0.3738
+  },
+  {
+    "id": 3,
+    "kind": "pedestrian",
+    "xyz": [
+      -9.8581,
+      -34.2573,
+      0.912
+    ],
+    "facing_deg": 11.77,
+    "views": 10,
+    "prior_loss": 0.3775,
+    "edge_loss": 0.3189
+  },
+  {
+    "id": 4,
+    "kind": "five",
+    "xyz": [
+      8.1574,
+      166.9892,
+      9.5058
+    ],
+    "facing_deg": 88.15,
+    "views": 10,
+    "prior_loss": 0.3301,
+    "edge_loss": 0.2997
+  },
+  {
+    "id": 5,
+    "kind": "stack",
+    "xyz": [
+      -19.38,
+      164.6408,
+      9.0557
+    ],
+    "facing_deg": 5.68,
+    "views": 10,
+    "prior_loss": 0.3344,
+    "edge_loss": 0.3037
+  },
+  {
+    "id": 6,
+    "kind": "stack",
+    "xyz": [
+      -16.9371,
+      164.8494,
+      8.8215
+    ],
+    "facing_deg": 356.69,
+    "views": 10,
+    "prior_loss": 0.3282,
+    "edge_loss": 0.3119
+  },
+  {
+    "id": 7,
+    "kind": "plate",
+    "xyz": [
+      26.6355,
+      181.3316,
+      9.7718
+    ],
+    "facing_deg": 181.73,
+    "views": 10,
+    "prior_loss": 0.4255,
+    "edge_loss": 0.3107
+  },
+  {
+    "id": 8,
+    "kind": "plate",
+    "xyz": [
+      31.2723,
+      91.649,
+      6.5057
+    ],
+    "facing_deg": 351.56,
+    "views": 10,
+    "prior_loss": 0.3624,
+    "edge_loss": 0.2897
+  },
+  {
+    "id": 9,
+    "kind": "plate",
+    "xyz": [
+      33.8446,
+      158.9049,
+      9.6974
+    ],
+    "facing_deg": 271.53,
+    "views": 10,
+    "prior_loss": 0.3871,
+    "edge_loss": 0.3334
+  },
+  {
+    "id": 10,
+    "kind": "stack",
+    "xyz": [
+      -26.2219,
+      -18.0971,
+      3.5642
+    ],
+    "facing_deg": 76.07,
+    "views": 10,
+    "prior_loss": 0.3689,
+    "edge_loss": 0.3333
+  },
+  {
+    "id": 11,
+    "kind": "five",
+    "xyz": [
+      33.8649,
+      161.9176,
+      9.7154
+    ],
+    "facing_deg": 272.9,
+    "views": 10,
+    "prior_loss": 0.3697,
+    "edge_loss": 0.3427
+  },
+  {
+    "id": 12,
+    "kind": "plate",
+    "xyz": [
+      8.671,
+      109.0989,
+      6.3102
+    ],
+    "facing_deg": 81.82,
+    "views": 10,
+    "prior_loss": 0.3486,
+    "edge_loss": 0.2873
+  },
+  {
+    "id": 13,
+    "kind": "plate",
+    "xyz": [
+      33.503,
+      96.8907,
+      6.6851
+    ],
+    "facing_deg": 300.48,
+    "views": 10,
+    "prior_loss": 0.311,
+    "edge_loss": 0.3013
+  },
+  {
+    "id": 14,
+    "kind": "stack",
+    "xyz": [
+      78.1627,
+      148.9039,
+      10.1459
+    ],
+    "facing_deg": 8.73,
+    "views": 10,
+    "prior_loss": 0.3554,
+    "edge_loss": 0.32
+  },
+  {
+    "id": 15,
+    "kind": "five",
+    "xyz": [
+      20.2934,
+      149.3769,
+      9.6266
+    ],
+    "facing_deg": 1.38,
+    "views": 10,
+    "prior_loss": 0.3622,
+    "edge_loss": 0.349
+  },
+  {
+    "id": 16,
+    "kind": "plate",
+    "xyz": [
+      13.7718,
+      92.1771,
+      6.4928
+    ],
+    "facing_deg": 1.03,
+    "views": 10,
+    "prior_loss": 0.3673,
+    "edge_loss": 0.3048
+  },
+  {
+    "id": 17,
+    "kind": "stack",
+    "xyz": [
+      77.9376,
+      95.7012,
+      8.3878
+    ],
+    "facing_deg": 9.79,
+    "views": 10,
+    "prior_loss": 0.3758,
+    "edge_loss": 0.3264
+  },
+  {
+    "id": 18,
+    "kind": "stack",
+    "xyz": [
+      85.8273,
+      179.4982,
+      10.7834
+    ],
+    "facing_deg": 181.51,
+    "views": 10,
+    "prior_loss": 0.3158,
+    "edge_loss": 0.3034
+  },
+  {
+    "id": 19,
+    "kind": "plate",
+    "xyz": [
+      8.1191,
+      98.2523,
+      6.2258
+    ],
+    "facing_deg": 82.85,
+    "views": 10,
+    "prior_loss": 0.3995,
+    "edge_loss": 0.3238
+  },
+  {
+    "id": 20,
+    "kind": "stack",
+    "xyz": [
+      69.4428,
+      172.2523,
+      10.171
+    ],
+    "facing_deg": 84.32,
+    "views": 10,
+    "prior_loss": 0.3392,
+    "edge_loss": 0.3088
+  },
+  {
+    "id": 21,
+    "kind": "stack",
+    "xyz": [
+      -14.5752,
+      164.8678,
+      8.7436
+    ],
+    "facing_deg": 183.54,
+    "views": 10,
+    "prior_loss": 0.3848,
+    "edge_loss": 0.3559
+  },
+  {
+    "id": 22,
+    "kind": "plate",
+    "xyz": [
+      115.0432,
+      141.0838,
+      10.3425
+    ],
+    "facing_deg": 355.34,
+    "views": 10,
+    "prior_loss": 0.2618,
+    "edge_loss": 0.2426
+  },
+  {
+    "id": 23,
+    "kind": "stack",
+    "xyz": [
+      69.3821,
+      168.3316,
+      9.993
+    ],
+    "facing_deg": 97.28,
+    "views": 10,
+    "prior_loss": 0.3345,
+    "edge_loss": 0.3067
+  },
+  {
+    "id": 24,
+    "kind": "four",
+    "xyz": [
+      69.2366,
+      166.2121,
+      9.8353
+    ],
+    "facing_deg": 96.69,
+    "views": 10,
+    "prior_loss": 0.3204,
+    "edge_loss": 0.2999
+  },
+  {
+    "id": 25,
+    "kind": "plate",
+    "xyz": [
+      118.7307,
+      140.9651,
+      10.3838
+    ],
+    "facing_deg": 359.62,
+    "views": 10,
+    "prior_loss": 0.3354,
+    "edge_loss": 0.2546
+  },
+  {
+    "id": 26,
+    "kind": "stack",
+    "xyz": [
+      -24.0081,
+      -21.1859,
+      3.7108
+    ],
+    "facing_deg": 100.0,
+    "views": 10,
+    "prior_loss": 0.3444,
+    "edge_loss": 0.3272
+  },
+  {
+    "id": 27,
+    "kind": "stack",
+    "xyz": [
+      82.9977,
+      112.392,
+      8.7759
+    ],
+    "facing_deg": 184.07,
+    "views": 10,
+    "prior_loss": 0.4162,
+    "edge_loss": 0.3765
+  },
+  {
+    "id": 28,
+    "kind": "stack",
+    "xyz": [
+      -20.5011,
+      169.0199,
+      9.1431
+    ],
+    "facing_deg": 92.54,
+    "views": 10,
+    "prior_loss": 0.3312,
+    "edge_loss": 0.3075
+  },
+  {
+    "id": 29,
+    "kind": "stack",
+    "xyz": [
+      75.4802,
+      95.9208,
+      8.4728
+    ],
+    "facing_deg": 9.89,
+    "views": 10,
+    "prior_loss": 0.3529,
+    "edge_loss": 0.3233
+  },
+  {
+    "id": 30,
+    "kind": "stack",
+    "xyz": [
+      -20.3408,
+      172.8834,
+      9.1499
+    ],
+    "facing_deg": 90.77,
+    "views": 10,
+    "prior_loss": 0.3765,
+    "edge_loss": 0.3138
+  },
+  {
+    "id": 31,
+    "kind": "plate",
+    "xyz": [
+      16.6561,
+      149.3443,
+      9.4586
+    ],
+    "facing_deg": 5.67,
+    "views": 10,
+    "prior_loss": 0.5289,
+    "edge_loss": 0.4134
+  },
+  {
+    "id": 32,
+    "kind": "stack",
+    "xyz": [
+      85.3527,
+      112.23,
+      9.1488
+    ],
+    "facing_deg": 197.96,
+    "views": 10,
+    "prior_loss": 0.4239,
+    "edge_loss": 0.3405
+  },
+  {
+    "id": 33,
+    "kind": "stack",
+    "xyz": [
+      75.7251,
+      148.9226,
+      10.2139
+    ],
+    "facing_deg": 26.6,
+    "views": 10,
+    "prior_loss": 0.3557,
+    "edge_loss": 0.3211
+  },
+  {
+    "id": 34,
+    "kind": "four",
+    "xyz": [
+      89.1106,
+      162.5365,
+      10.0729
+    ],
+    "facing_deg": 272.73,
+    "views": 10,
+    "prior_loss": 0.3697,
+    "edge_loss": 0.3366
+  },
+  {
+    "id": 35,
+    "kind": "stack",
+    "xyz": [
+      -10.0701,
+      160.8332,
+      8.7043
+    ],
+    "facing_deg": 266.36,
+    "views": 10,
+    "prior_loss": 0.3816,
+    "edge_loss": 0.3472
+  },
+  {
+    "id": 36,
+    "kind": "stack",
+    "xyz": [
+      -9.8651,
+      157.0868,
+      8.6405
+    ],
+    "facing_deg": 276.05,
+    "views": 10,
+    "prior_loss": 0.3748,
+    "edge_loss": 0.3231
+  },
+  {
+    "id": 37,
+    "kind": "cluster",
+    "xyz": [
+      76.6219,
+      195.3317,
+      10.7235
+    ],
+    "facing_deg": 21.14,
+    "views": 10,
+    "prior_loss": 0.3964,
+    "edge_loss": 0.3806
+  },
+  {
+    "id": 38,
+    "kind": "stack",
+    "xyz": [
+      89.9314,
+      101.7719,
+      8.6957
+    ],
+    "facing_deg": 271.65,
+    "views": 10,
+    "prior_loss": 0.3694,
+    "edge_loss": 0.3294
+  },
+  {
+    "id": 39,
+    "kind": "plate",
+    "xyz": [
+      13.3178,
+      112.1715,
+      6.5311
+    ],
+    "facing_deg": 177.5,
+    "views": 10,
+    "prior_loss": 0.3441,
+    "edge_loss": 0.2721
+  },
+  {
+    "id": 40,
+    "kind": "plate",
+    "xyz": [
+      29.9379,
+      112.3708,
+      6.6716
+    ],
+    "facing_deg": 184.33,
+    "views": 10,
+    "prior_loss": 0.3645,
+    "edge_loss": 0.2761
+  },
+  {
+    "id": 41,
+    "kind": "plate",
+    "xyz": [
+      8.1874,
+      170.5355,
+      9.5239
+    ],
+    "facing_deg": 90.28,
+    "views": 10,
+    "prior_loss": 0.4174,
+    "edge_loss": 0.3036
+  },
+  {
+    "id": 42,
+    "kind": "plate",
+    "xyz": [
+      123.8658,
+      125.5102,
+      10.0781
+    ],
+    "facing_deg": 179.32,
+    "views": 10,
+    "prior_loss": 0.4467,
+    "edge_loss": 0.3204
+  },
+  {
+    "id": 43,
+    "kind": "stack",
+    "xyz": [
+      83.2856,
+      179.6325,
+      10.6531
+    ],
+    "facing_deg": 179.77,
+    "views": 10,
+    "prior_loss": 0.3608,
+    "edge_loss": 0.3322
+  },
+  {
+    "id": 44,
+    "kind": "four",
+    "xyz": [
+      81.0355,
+      179.7584,
+      10.5284
+    ],
+    "facing_deg": 179.49,
+    "views": 10,
+    "prior_loss": 0.3799,
+    "edge_loss": 0.3249
+  },
+  {
+    "id": 45,
+    "kind": "stack",
+    "xyz": [
+      -16.4123,
+      -20.4144,
+      3.095
+    ],
+    "facing_deg": 332.73,
+    "views": 10,
+    "prior_loss": 0.3352,
+    "edge_loss": 0.312
+  },
+  {
+    "id": 46,
+    "kind": "pair",
+    "xyz": [
+      153.5743,
+      238.1066,
+      10.705
+    ],
+    "facing_deg": 210.29,
+    "views": 10,
+    "prior_loss": 0.5551,
+    "edge_loss": 0.4534
+  },
+  {
+    "id": 47,
+    "kind": "cluster",
+    "xyz": [
+      86.1923,
+      195.1788,
+      10.3455
+    ],
+    "facing_deg": 198.22,
+    "views": 10,
+    "prior_loss": 0.476,
+    "edge_loss": 0.4143
+  },
+  {
+    "id": 48,
+    "kind": "stack",
+    "xyz": [
+      89.2818,
+      155.8902,
+      10.2229
+    ],
+    "facing_deg": 290.67,
+    "views": 10,
+    "prior_loss": 0.3771,
+    "edge_loss": 0.3518
+  },
+  {
+    "id": 49,
+    "kind": "five",
+    "xyz": [
+      22.9778,
+      181.2506,
+      9.8076
+    ],
+    "facing_deg": 183.5,
+    "views": 10,
+    "prior_loss": 0.3853,
+    "edge_loss": 0.3416
+  },
+  {
+    "id": 50,
+    "kind": "stack",
+    "xyz": [
+      89.27,
+      160.08,
+      10.21
+    ],
+    "facing_deg": 272.52,
+    "views": 10,
+    "prior_loss": 0.379,
+    "edge_loss": 0.3642
+  },
+  {
+    "id": 51,
+    "kind": "stack",
+    "xyz": [
+      -20.5596,
+      -21.7618,
+      3.525
+    ],
+    "facing_deg": 318.18,
+    "views": 10,
+    "prior_loss": 0.4113,
+    "edge_loss": 0.3158
+  },
+  {
+    "id": 52,
+    "kind": "cluster",
+    "xyz": [
+      83.8659,
+      195.268,
+      10.7005
+    ],
+    "facing_deg": 180.65,
+    "views": 10,
+    "prior_loss": 0.4371,
+    "edge_loss": 0.3639
+  },
+  {
+    "id": 53,
+    "kind": "plate",
+    "xyz": [
+      34.071,
+      109.0412,
+      6.6342
+    ],
+    "facing_deg": 274.4,
+    "views": 10,
+    "prior_loss": 0.3352,
+    "edge_loss": 0.3129
+  },
+  {
+    "id": 54,
+    "kind": "cluster",
+    "xyz": [
+      79.1611,
+      195.3842,
+      10.816
+    ],
+    "facing_deg": 354.49,
+    "views": 10,
+    "prior_loss": 0.4202,
+    "edge_loss": 0.3537
+  },
+  {
+    "id": 55,
+    "kind": "four",
+    "xyz": [
+      80.2966,
+      148.9281,
+      10.0483
+    ],
+    "facing_deg": 2.58,
+    "views": 10,
+    "prior_loss": 0.4347,
+    "edge_loss": 0.3029
+  },
+  {
+    "id": 56,
+    "kind": "stack",
+    "xyz": [
+      -11.9088,
+      165.4674,
+      8.9666
+    ],
+    "facing_deg": 197.59,
+    "views": 10,
+    "prior_loss": 0.469,
+    "edge_loss": 0.4217
+  },
+  {
+    "id": 57,
+    "kind": "pedestrian",
+    "xyz": [
+      -23.3484,
+      -23.3058,
+      1.3824
+    ],
+    "facing_deg": 123.71,
+    "views": 10,
+    "prior_loss": 0.3372,
+    "edge_loss": 0.2871
+  },
+  {
+    "id": 58,
+    "kind": "stack",
+    "xyz": [
+      -20.7542,
+      102.448,
+      6.6443
+    ],
+    "facing_deg": 1.79,
+    "views": 10,
+    "prior_loss": 0.4347,
+    "edge_loss": 0.3965
+  },
+  {
+    "id": 59,
+    "kind": "stack",
+    "xyz": [
+      -29.9334,
+      -35.8549,
+      1.7315
+    ],
+    "facing_deg": 303.71,
+    "views": 10,
+    "prior_loss": 0.3395,
+    "edge_loss": 0.3261
+  },
+  {
+    "id": 60,
+    "kind": "pedestrian",
+    "xyz": [
+      -6.2073,
+      -24.2954,
+      1.0815
+    ],
+    "facing_deg": 274.22,
+    "views": 10,
+    "prior_loss": 0.3724,
+    "edge_loss": 0.3396
+  },
+  {
+    "id": 61,
+    "kind": "pedestrian",
+    "xyz": [
+      88.5897,
+      191.4332,
+      7.9438
+    ],
+    "facing_deg": 272.74,
+    "views": 10,
+    "prior_loss": 0.3419,
+    "edge_loss": 0.2615
+  },
+  {
+    "id": 62,
+    "kind": "stack",
+    "xyz": [
+      -23.3814,
+      105.2033,
+      6.7575
+    ],
+    "facing_deg": 178.63,
+    "views": 10,
+    "prior_loss": 0.3664,
+    "edge_loss": 0.3284
+  },
+  {
+    "id": 63,
+    "kind": "stack",
+    "xyz": [
+      -29.9832,
+      -35.335,
+      1.7606
+    ],
+    "facing_deg": 126.78,
+    "views": 10,
+    "prior_loss": 0.3557,
+    "edge_loss": 0.283
+  },
+  {
+    "id": 64,
+    "kind": "plate",
+    "xyz": [
+      128.1303,
+      125.4683,
+      10.0342
+    ],
+    "facing_deg": 179.95,
+    "views": 10,
+    "prior_loss": 0.4824,
+    "edge_loss": 0.3563
+  },
+  {
+    "id": 65,
+    "kind": "stack",
+    "xyz": [
+      -23.3773,
+      105.8084,
+      6.7562
+    ],
+    "facing_deg": 2.57,
+    "views": 10,
+    "prior_loss": 0.4104,
+    "edge_loss": 0.3619
+  },
+  {
+    "id": 66,
+    "kind": "pair",
+    "xyz": [
+      131.4302,
+      33.7162,
+      4.7395
+    ],
+    "facing_deg": 170.96,
+    "views": 10,
+    "prior_loss": 0.3398,
+    "edge_loss": 0.3118
+  },
+  {
+    "id": 67,
+    "kind": "pair",
+    "xyz": [
+      147.1903,
+      240.6954,
+      10.6284
+    ],
+    "facing_deg": 203.98,
+    "views": 10,
+    "prior_loss": 0.4563,
+    "edge_loss": 0.4352
+  },
+  {
+    "id": 68,
+    "kind": "pair",
+    "xyz": [
+      138.8436,
+      34.0894,
+      4.7979
+    ],
+    "facing_deg": 174.6,
+    "views": 10,
+    "prior_loss": 0.5389,
+    "edge_loss": 0.4799
+  },
+  {
+    "id": 69,
+    "kind": "stack",
+    "xyz": [
+      89.9688,
+      99.9891,
+      8.6827
+    ],
+    "facing_deg": 270.43,
+    "views": 10,
+    "prior_loss": 0.404,
+    "edge_loss": 0.3476
+  },
+  {
+    "id": 70,
+    "kind": "stack",
+    "xyz": [
+      -20.2608,
+      102.1545,
+      6.6389
+    ],
+    "facing_deg": 91.33,
+    "views": 10,
+    "prior_loss": 0.4007,
+    "edge_loss": 0.3391
+  },
+  {
+    "id": 71,
+    "kind": "stack",
+    "xyz": [
+      -20.7698,
+      101.7947,
+      6.6315
+    ],
+    "facing_deg": 183.41,
+    "views": 10,
+    "prior_loss": 0.4,
+    "edge_loss": 0.344
+  },
+  {
+    "id": 72,
+    "kind": "stack",
+    "xyz": [
+      -22.881,
+      105.4398,
+      6.7468
+    ],
+    "facing_deg": 97.27,
+    "views": 10,
+    "prior_loss": 0.4248,
+    "edge_loss": 0.3448
+  }
+]
