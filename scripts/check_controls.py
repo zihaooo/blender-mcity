@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from mcity import ROOT, WORK
-from mcity.camera import project, CAMS
+from mcity.camera import project, CAMS, calibration
 
 
 def sample_boundary(path, asphalt=False, details=False):
@@ -34,12 +34,17 @@ def sample_boundary(path, asphalt=False, details=False):
         idx=lines[order[pairs[raised]]]
         extra=edges[raised]
         extra[:,:,2]+=height(data,np.maximum(data['delta'][a[raised]],data['delta'][b[raised]])[:,None],idx)
-        curb=np.concatenate([curb,extra])
+        # The November pass goes around the unpaved return and across a
+        # flush slab. Include their boundaries on the inspection overlays.
+        joint = ((name[a]=='gravel') & (name[b]=='grass') |
+                 (name[b]=='gravel') & (name[a]=='grass') |
+                 ((name[a]=='pad_concrete') != (name[b]=='pad_concrete')))
+        curb=np.concatenate([curb,extra,edges[joint]])
     paint=edges[data['paint_ids'][a]!=data['paint_ids'][b]]+[0,0,.01]
     return curb,paint
 
 
-def curves(edges,pose,cam):
+def curves(edges,pose,cam,intrinsics=calibration):
     centre=edges.mean(axis=1)
     near=np.linalg.norm(centre-pose[:3,3],axis=1)<40
     front=((edges-pose[:3,3])@pose[:3,2]>1.3).all(axis=1)
@@ -51,7 +56,7 @@ def curves(edges,pose,cam):
     u=np.repeat(a,n,axis=0)
     step=np.repeat((b-a)/n[:,None],n,axis=0)
     start=u+t[:,None]*np.repeat(b-a,n,axis=0)
-    return np.stack([project(start,pose,cam)[0],project(start+step,pose,cam)[0]],axis=1)
+    return np.stack([project(start,pose,cam,intrinsics)[0],project(start+step,pose,cam,intrinsics)[0]],axis=1)
 
 
 def residual(edges,pose,cam,points):
@@ -141,7 +146,8 @@ if __name__=='__main__':
     parser.add_argument('--before-site',type=Path)
     args=parser.parse_args()
     out=ROOT/'eval/stage1'/args.road_run
-    poses={(v['g'],v['cam']):np.asarray(v['pose']) for v in json.loads((out/'s_iter.json').read_text())}
+    poses={(v['g'],v['cam']):np.asarray(v['pose']) for v in json.loads((out/'s_iter.json').read_text())
+           if v.get('drive','fns')=='fns'}
     keys=list(map(tuple,json.loads((ROOT/'layout/review.json').read_text())['regression_views']))
     compare_images(out,keys,out.parent/args.before_run,out)
     after=evaluate(WORK/'site.npz',poses)

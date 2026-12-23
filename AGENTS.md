@@ -19,8 +19,9 @@ Rebuild **Mcity** (the University of Michigan test facility, Ann Arbor) in **Ble
   target and is deferred (user, 2026-12-16): no export work or LODs for now. Keep real scale and clean UVs, so that an
   export stays possible later.
 
-**Inputs:** the July 2026 drive's video (`data/mcity_fns/`) and its processed SfM (`data/mcity_fns/sfm/`), with
-calibrated cameras.
+**Inputs.** The July 2026 drive and its SfM in `data/mcity_fns/` define the scene date and Blender world.
+The November 24 drive in `data/mcity_n24/` adds a six-camera rig. Use all registered inputs to refine one scene.
+Keep both drives read-only. Check permanent features across dates and keep the July state of movable objects.
 
 ## 2. User rules and tentative plan
 
@@ -43,8 +44,8 @@ calibrated cameras.
      photos** (section 3.4).
    - **All lamps are off for now.**
 4. **Three stages, in order:**
-   - **Stage 1:** mesh and basic colour (geometry, layout, flat or simple materials).
-   - **Stage 2:** detail geometry, lighting (sun, sky, exposure and colour matched to the photos).
+   - **Stage 1:** mesh and basic material (geometry, layout, flat or simple materials).
+   - **Stage 2:** detail geometry (damaged, bended, etc), lighting (sun, sky, exposure and colour matched to the photos).
    - **Stage 3:** photo-realism (PBR materials, wear, dirt, scratches, cracks, stains, decals, fine detail).
 
    Wait for the user's approval before starting the next stage.
@@ -55,6 +56,10 @@ calibrated cameras.
    - For the December 17 road review, supplement S-iter with the 13 requested instants in
      `layout/review.json` across all five cameras. g4166 already belongs to S-iter. Keep the original
      615 views first, then append the 60 unique additions for 675 views at 135 instants.
+   - Append all six views at the 48 instants in `layout/n24_review.json`. The shared evaluation sample
+     has 963 views at 183 instants. Use one review, inventory, metric set and uncertainty map per version.
+   - During individual Stage 1 component corrections, render only the related views. Check each type
+     separately with matching photo and render crops. Judge geometry and graphics independently of lighting.
    - The full 615 instants × 5 cameras (3,075 images) is not needed for now.
 6. **References are for reference only:**
    - `references/E3_wd6copcol/overview.blend` is a mesh made from a 3DGS scene of the same data. Its quality is low and
@@ -155,6 +160,20 @@ calibrated cameras.
 - **Whole-drive NCore scenes:** `ncore_ins/` and `ncore_sfm/` are NVIDIA NuRec formats. Read them only if a simpler
   source does not exist.
 
+### 3.2.1 November 24 drive
+
+- Read `data/mcity_n24/README.md`. Use its final `sfm/backbone_r3/` poses and six camera YAMLs through
+  `src/mcity/n24.py`. Index camera PNGs by timestamps. The rear-right camera is id 4. The front and rear
+  mountings changed between scans. Held-out instants have `g % 10 == 0`. Always qualify frame ids by drive.
+- Apply `layout/n24_registration.json` to November poses and points once. The two survey origins differ and
+  a vertical bias remains after geographic conversion alone. Refit with `scripts/register_n24.py` and
+  validate with `scripts/check_n24.py` if either SfM solution changes. Keep July coordinates fixed.
+- `layout/n24_grade.json` stores local adjustments to the July ground grid. `scripts/n24_grade.py` measures
+  them from registered camera heights and SfM ground points. No November files are needed to use these values.
+- Generate the shared sample with `.venv/bin/python scripts/review_sample.py`. Keep each view's camera
+  calibration, image path and masks. Use `mcity.review.instant` and `stem` for unique files and links.
+  Frame numbers repeat across drives. Account for scene changes when checking geometry.
+
 ### 3.3 Coordinates and units
 
 - **Blender world = the drive's MAP frame, in metres, Z up.** The map frame is a local ENU plane; its origin (0, 0, 0)
@@ -189,8 +208,9 @@ calibrated cameras.
   - **Approximate.** For example, head 50 is listed at (89.175, 160.088, 10.223) facing 284°, while its photo fit
     (`references/head050_blender`) is (89.27, 160.08, 10.21) facing 272.5°. Refine every head's position and yaw
     against its photos.
-- **Refined poses:** `layout/placements/traffic_light_heads.json` (made by `scripts/s0_refine_heads.py`) is now the
-  source of truth for head poses. `eval/stage0/heads_fit.md` lists each head's fit and confidence.
+- **Refined poses:** `layout/placements/traffic_light_heads.json` is the source of truth. The initial estimates from
+  `scripts/s0_refine_heads.py` are superseded for five heads by matched views. Preserve rows with `matched_views`
+  when re-estimating poses. `eval/stage0/heads_fit.md` records the initial fits.
 - **Head types found in the photos** (stage 0):
   - **cluster heads:** 37, 47, 52 and 54, on the y ≈ 195 span wire, are 3-lens cluster heads, not the vertical
     3-section head. They need their own component.
@@ -252,17 +272,17 @@ ids (`head_050`). Reusable assets live in `components/<category>/<type>/` with p
   - `pad/`: the large paved test areas (the north-east circle pad, the south-east lot)
   - `bridge/`: the steel-grate bridge deck on the east-west road at x ≈ 89–97
   - `sidewalk/`, `curb/`, `marking/` (lane lines, stop bars, crosswalks, arrows, text, the "M" logo)
-  - `guardrail/` (highway guardrail), `barrier/`: concrete jersey barriers
+  - `guardrail/` (highway guardrail), `barrier/`: concrete jersey barriers and steel crash cushions
 - `building/`: fake buildings and facades, fake tunnel, highway gantry (structure), bus station, fence
 - `street_lamp/`: per lamp: `pole/`, `arm/`, `luminaire/`
-- `traffic_light/`: `pole/` (with mast arms), `head/` (vehicle and pedestrian heads), `wire/` (span and tether wires)
+- `traffic_light/`: `pole/` (with mast and sensor arms), `head/` (vehicle and pedestrian heads), `wire/` (span wires, hangers and service loops)
 - `traffic_sign/`:
   - signs, by kind: `stop/`, `warning/`, `regulatory/`, `guide/`, `construction/`, `overhead/` (on the gantries),
     `info/`, `other/`. Railway signs (crossbuck) go under `other/` until one is found.
   - `post/`: sign posts.
-  - `channelizer/`: orange drums, cones and barricades (component: `components/traffic_signs/`)
-- `misc/`: cabinets, snowmaking machine, banners, roadside V2X units (RSU), hydrants, manholes, benches, bollards,
-  utility poles, other posts, unclassified small objects
+  - `channelizer/`: orange drums, cones, sand barrels and barricades (component: `components/traffic_signs/`)
+- `misc/`: cabinets, snowmaking machine, banners, roadside V2X units (RSU), hydrants, manholes, benches, bollards, pails,
+  utility poles, other posts, street furniture (racks, dispensers, bins, tables and chairs), unclassified small objects
 - `vegetation/`: `tree/`, `shrub/` (shrubs, tall grass and cattails, hedges)
 - `terrain/`: grass, gravel shoulders, dirt lots, ditches (everything that is ground but not road)
 - `background/`: tree line and terrain beyond the fence, distant buildings, the water tower
@@ -270,15 +290,28 @@ ids (`head_050`). Reusable assets live in `components/<category>/<type>/` with p
 
 ## 5. Evaluation protocol (every stage)
 
-- **Cameras:** the backbone instants × 5 cameras, posed from the SfM (`sfm_backbone.npz` plus the rig), with their
-  calibrated intrinsics. Use **S-iter** (rule 5) unless the user asks for more.
+- **Cameras:** evaluate the full shared sample in rule 5. Each pose and lens comes from its own calibrated rig.
+  Pool observations across inputs before computing scores, ranking objects or mapping uncertainty.
+  Keep calibration and registration diagnostics with the result. Organize outputs by version and purpose.
 - **Render:** Cycles + OptiX (rule 1), Standard view transform unless a stage decides otherwise.
+  Use lossless PNG compression for the padded camera renders. Keep the calibrated grid for the lens warp.
+  The native review and matched crops use the 1920 × 1200 photo grid.
 - **Compare against the photos:**
   - mask out the ego hood (cameras 0 and 5) and, where relevant, the sky;
   - make side-by-side and overlay contact sheets;
+  - include registered imagery for the eastern gravel return in the reference map. Use
+    `scripts/ortho.py --n24 --resolution 20` before `scripts/reference.py`;
+  - audit visible outlines across the full camera sample and inspect matched photo and render crops for
+    each assembly. Check multiple angles and retain low-confidence cases. See [object review](docs/detail-review.md).
   - compute metrics suited to the stage: geometry and placement in stage 1, colour and light in stage 2, perceptual
     realism in stage 3.
   - The numbers are guides; the user also judges by eye.
+- **Stage 1 scorecard** (user, December 2026): score every version on completeness, surface kind, base colour and position,
+  with `scripts/stage1_score.py`. Always state how much of the scene each score was measured on.
+  - Surface kind and colour: `scripts/material_check.py`.
+  - Position: curbs, road and ground edges against `layout/edge_reference.json`; markings with
+    `scripts/position_lines.py`; place and facing of objects with `scripts/position_objects.py`.
+  - The points in `layout/edge_reference.json` are for scoring only. Never use them to correct the layout.
 - **Low-confidence heatmap:** a top-down map of the whole site, coloured by how uncertain the model is there. It
   combines:
   - camera coverage (views, distance, angle);
@@ -290,6 +323,8 @@ ids (`head_050`). Reusable assets live in `components/<category>/<type>/` with p
 - **Records:** keep each evaluation run's renders, metrics and sheets under `eval/<stage>/<run>/`, together with the
   exact sample, the script versions and the render settings. Keep everything under `eval/` local, including
   Markdown reports, inventories and rebuild notes. Never commit files from this directory.
+  Keep only the newest two versions of each folder type under `eval/stage1/`. Check the retained
+  results and their links before pruning older versions. Preserve unversioned resources.
 
 ## 6. Working conventions
 

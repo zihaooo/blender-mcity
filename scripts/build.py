@@ -102,7 +102,7 @@ def main():
     scene.unit_settings.system = 'METRIC'
     cycles(scene, require_device=False)
     collections(scene)
-    scene['library'] = 'Stage 1 v10'
+    scene['library'] = 'Stage 1 v16'
     import parts, signals, structures, roadside
     from components.roads.surface.model import build_surfaces
     PALETTE.update(parts.palette)
@@ -125,7 +125,7 @@ def main():
                 space.overlay.show_overlays = False
                 space.shading.color_type = 'MATERIAL'
     parser = argparse.ArgumentParser()
-    parser.add_argument('--output',default='scene/mcity_stage1_v10.blend')
+    parser.add_argument('--output',default='scene/mcity_stage1_v16.blend')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     target = ROOT / args.output
     target.parent.mkdir(exist_ok=True)

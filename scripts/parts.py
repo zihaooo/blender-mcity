@@ -18,9 +18,10 @@ dtm = np.load(ROOT/'work/foundations.npy')
 counts = Counter()
 materials = {}
 palette = {
-    'crossing_yellow':'fff405','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
+    'warning_yellow':'ee9402','crossing_yellow':'fff405','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
     'clear':'c9d5dc','lime':'e5ed24','work_orange':'f04620','oxide':'993824','street_green':'08644e','wrap':'0089c5',
     'zinc':'92999c','slate':'494d50','aluminium':'b7babe','iron':'27282a','wire':'282626',
+    "mint":"87bfb1","ply":"966846","dark_ply":"625044","cream":"e6d5af","window_back":"cbcbd1",
     'wood':'756051','brick':'935443','store':'b9b8b1','ochre':'ce7342','siding':'657580',
     'plinth':'a99f91','trim':'e7e5db','window':'394450','awning':'605b58','metal':'7b8084',
     'navy':'172c4b','shield':'135f48','orange':'ed6116','vermilion':'bf2b25','gold':'efae26',

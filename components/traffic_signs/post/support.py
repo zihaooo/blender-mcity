@@ -1,4 +1,5 @@
 """Perforated sign post and anchor socket."""
+from components.street_lamps.pole.foundation import grade
 from components.traffic_signs.panel.model import IN, Matrix, Vector, pi, sin, cos
 
 
@@ -41,7 +42,15 @@ def mount(o,top):
                 if (i==0 and j in (1,2,3)) or (i==count-1 and j in (7,8,9)):
                     faces.append((a[k],a[j],c[j],c[k]))
     o.add('perforated_post','metal',verts,faces,path)
-    o.box('socket','zinc',(0,0,.036),(.061,.061,.21),path=path)
-    o.rod('pin','iron',(-.038,0,.1),(.038,0,.1),.008,n=6,path=path)
+    # Open galvanized slip sleeve, retaining bolt, washer and lock nut.
+    # Align the cross pin with a through hole above the finished verge.
+    z = grade(o)
+    pin = top-(round((top-z-.1)/IN-.5)+.5)*IN
+    for s in (-1,1):
+        o.box('socket','zinc',(s*.029,0,z+.038),(.004,.062,.20),path=path)
+        o.box('socket','zinc',(0,s*.029,z+.038),(.054,.004,.20),path=path)
+        o.rod('washer','metal',(s*.031,0,pin),(s*.034,0,pin),.012,n=16,path=path)
+        o.rod('pin','zinc',(s*.034,0,pin),(s*.042,0,pin),.009,n=6,path=path)
+    o.rod('stud','iron',(-.046,0,pin),(.034,0,pin),.005,n=12,path=path)
 
 

@@ -39,7 +39,7 @@ def regularizer():
     return bend.tocsr() + .015*slope.tocsr()
 
 
-def surface():
+def surface(include_n24=True):
     """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays."""
     grid = np.load(WORK / 'ground.npz')['height']
     # At the undriven eastern bend a cluster of elevated SfM features
@@ -66,6 +66,24 @@ def surface():
     for patch in town['crowns']:
         offsets = RectBivariateSpline(patch['y'], patch['x'], patch['dz_cm'])
         grid += offsets(Y,X)*.01
+    if include_n24:
+        # Service forecourt, measured from the November pavement and sill
+        # heights. Blend at the yard perimeter to leave the driven lane intact.
+        yard = fade((-x-18)/9)*fade((x+59)/11)*fade((y-180)/10)*fade((233-y)/11)
+        profile = json.loads((ROOT/'layout/roads.json').read_text())['yard_grade']
+        target = np.interp(y, *np.asarray(profile).T) + .004*(x+29)
+        grid += yard*(target-grid)
+        # Local changes measured in November, tapered back to the July DTM.
+        patches = json.loads((ROOT / "layout/n24_grade.json").read_text())
+        for x0, y0, mm in patches["patches"]:
+            i, j = int((x0-X[0])/2), int((y0-Y[0])/2)
+            grid[j:j+len(mm), i:i+len(mm[0])] += np.array(mm)*.001
+    # Residuals on the two-metre knot grid from SfM ground points and
+    # calibrated foot contacts at the east repair and north crossing.
+    for x0,y0,offsets in json.loads((ROOT/'layout/roads.json').read_text())['shoulder_grade_mm']:
+        i,j = np.searchsorted(X,x0),np.searchsorted(Y,y0)
+        assert X[i]==x0 and Y[j]==y0
+        grid[j:j+len(offsets),i:i+len(offsets[0])] += np.asarray(offsets)*.001
     spline = RectBivariateSpline(Y, X, grid)
     return lambda xy: spline.ev(xy[..., 1], xy[..., 0])
 

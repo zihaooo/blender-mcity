@@ -62,6 +62,18 @@ def main():
         ok &= ~sh.contains_xy(base[name], *track.T)
     assert ok.all(), np.flatnonzero(~ok)
     print('All', len(track), 'drive positions on pavement')
+    # The November route also uses the unpaved eastern return. A verge
+    # alongside a road must never count as the vehicle path.
+    from mcity import n24
+    if (n24.SFM/'sfm_full.npz').exists():
+        g, poses = n24.poses(False)
+        x, y = poses[:, :2, 3].T
+        asphalt = sh.contains_xy(base['segment'], x, y)
+        access = sh.contains_xy(base['gravel'], x, y) & (x > 132) & (y > 93) & (y < 153)
+        valid = (asphalt | access) & ~sh.contains_xy(sh.union_all(
+            [base[k] for k in ('curb', 'island', 'sidewalk')]), x, y)
+        assert valid.all(), g[~valid]
+        print('N24', asphalt.sum(), 'paved and', (~asphalt & access).sum(), 'gravel')
     xy, tri, neighbors = triangulate([*base.values(), *markings.values(), sh.box(*LAYOUT['grate']),
                                       rumble.constraints()], base['segment'])
     centres = xy[tri].mean(axis=1)

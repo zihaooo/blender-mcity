@@ -19,10 +19,10 @@ def calibration(cam):
 
 
 @lru_cache(None)
-def pinhole(cam):
+def pinhole(cam, intrinsics=calibration):
     # Cover every native pixel after inverse distortion, with space for the
     # interpolation kernel. Centre the principal point on a square pixel grid.
-    k, d = calibration(cam)
+    k, d = intrinsics(cam)
     x, y = np.arange(WIDTH), np.arange(HEIGHT)
     edge = np.vstack([np.c_[x, x*0 + row] for row in (0, HEIGHT-1)] +
                      [np.c_[y*0 + col, y] for col in (0, WIDTH-1)])
@@ -33,10 +33,10 @@ def pinhole(cam):
     return int(w), int(h), float(f)
 
 
-@lru_cache(5)
-def warp_grid(cam):
-    w, h, f = pinhole(cam)
-    k, d = calibration(cam)
+@lru_cache(6)
+def warp_grid(cam, intrinsics=calibration):
+    w, h, f = pinhole(cam, intrinsics)
+    k, d = intrinsics(cam)
     uv = np.indices((HEIGHT, WIDTH), np.float32)[::-1].transpose(1, 2, 0).copy()
     rays = _undistort(uv.reshape(-1, 2), k, d, None, None,
                                    criteria=(cv2.TERM_CRITERIA_COUNT, 20, 0))
@@ -45,16 +45,16 @@ def warp_grid(cam):
     return grid
 
 
-def render_to_photo(padded, cam):
-    w, h, _ = pinhole(cam)
+def render_to_photo(padded, cam, intrinsics=calibration):
+    w, h, _ = pinhole(cam, intrinsics)
     if padded.shape[:2] != (h, w):
         raise ValueError(f"cam{cam} requires a {w} × {h} render")
-    return cv2.remap(padded, warp_grid(cam), None, cv2.INTER_LINEAR)
+    return cv2.remap(padded, warp_grid(cam, intrinsics), None, cv2.INTER_LINEAR)
 
 
-def project(xyz, pose, cam):
+def project(xyz, pose, cam, intrinsics=calibration):
     camera = (xyz - pose[:3, 3]) @ pose[:3, :3]
-    k, d = calibration(cam)
+    k, d = intrinsics(cam)
     uv, _ = cv2.projectPoints(camera, np.zeros(3), np.zeros(3), k, d)
     return uv[:, 0], camera[:, 2]
 
@@ -104,3 +104,25 @@ def views():
     assert len(sample) == 615 and max(errors) < .02
     print(f"COLMAP centres ({len(errors)} poses), max discrepancy {max(errors):.6f} m")
     return sample
+
+
+def view_camera(view):
+    if view.get('drive') == 'n24':
+        from . import n24
+        return n24.calibration
+    return calibration
+
+
+def view_files(view):
+    """Return the source PNG, ego mask and optional sky mask for this drive."""
+    cam = view['cam']
+    if view.get('drive') == 'n24':
+        from . import n24
+        mask = n24.hood(cam)
+        if mask is None:
+            mask = np.zeros((HEIGHT, WIDTH), np.uint8)
+        return n24.N24/view['file'], mask, None
+    base = DRIVE/view['base']
+    mask = cv2.imread(str(base/'ego_masks'/f'{cam}.png'), 0)
+    sky = base/'sky_masks'/view['file']
+    return base/'images'/view['file'], mask, sky

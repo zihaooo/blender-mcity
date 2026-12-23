@@ -57,14 +57,55 @@ def keep(o,z):
                                  (.14,.018),(.02,-.189),(.011,-.309)])
 
 
-def parking(o,z):
+def parking(o,z,style):
+    # Measured in the close side views at N24 8365/4, 647/4 and 14255/2.
     from math import cos, sin, pi
-    x=board(o,z,18*IN,24*IN)
-    legend(o,'P',x,z+.035,.24)
+    from components.traffic_signs.panel.model import disc, stroke
+    o.obj['variant'] = style
+    x = blank(o,z,rectangle(12*IN,18*IN,IN),'white',IN)
+    red = 'vermilion'
+
+    def frame(h,w,height,colour):
+        panel(o,'border',colour,x,z+h,rectangle(w,height,.016),
+              holes=[rectangle(w-.016,height-.016,.008)])
+
+    def line(text,h,size,width,colour=red):
+        label = o.text(text,(x+.0016,0,z+h),size,colour)
+        label.scale.x = width/(len(text)*size*.62)
+
+    if style=='overnight':
+        frame(0,.282,.435,red)
+        for i,(word,w) in enumerate([('NO',.077),('CAMPING',.213),('OR',.071),
+                                      ('OVERNIGHT',.249),('PARKING',.214)]):
+            line(word,.157-.079*i,.074,w)
+        return
+
+    frame(.082,.277,.266,'iron')
+    legend(o,'P',x,z+.081,.137)
     def circle(r):
         return [(r*cos(i*pi/32),r*sin(i*pi/32)) for i in range(64)]
-    panel(o,'ring','vermilion',x+INK,z+.035,circle(.195),holes=[circle(.163)])
-    panel(o,'slash','vermilion',x+2*INK,z+.035,[(-.142,.121),(-.121,.142),(.142,-.121),(.121,-.142)])
+    panel(o,'ring',red,x,z+.082,circle(.111),holes=[circle(.091)])
+    stroke(o,x+INK,z+.082,[(-.073,.073),(.073,-.073)],.021,mat=red)
+    if style=='temporary':
+        line('TEMPORARY',-.076,.047,.234)
+        line('7AM – 5PM',-.115,.045,.196)
+        panel(o,'band',red,x,z-.151,rectangle(.304,.034,.002))
+        line('TOW AWAY ZONE',-.151,.033,.269,'white')
+    elif style=='tow':
+        frame(-.111,.277,.1,red)
+        # Outline of the towed car and recovery truck on the lower panel.
+        panel(o,'truck',red,x,z-.111,[(.008,-.01),(.035,-.01),(.035,.019),
+              (.069,.019),(.087,.002),(.116,-.002),(.116,-.023),(.008,-.023)])
+        stroke(o,x+INK,z-.111,[(-.041,-.002),(.018,.032),(.081,-.004)],.009,mat=red)
+        stroke(o,x,z-.111,[(-.121,-.004),(-.084,.012),(-.058,.007),(-.039,-.013)],.013,mat=red)
+        for y in (-.091,.071):
+            disc(o,x+INK,y,z-.134,.017,red)
+            disc(o,x+2*INK,y,z-.134,.008,'white')
+    else:
+        raise ValueError(style)
+    for sign in (-1,1):
+        panel(o,'direction',red,x,z-.194,[(sign*u,v) for u,v in
+              [(0,-.008),(.061,-.008),(.061,-.021),(.093,0),(.061,.021),(.061,.008),(0,.008)]])
 
 
 def children(o,z):

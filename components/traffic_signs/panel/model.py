@@ -7,6 +7,28 @@ IN = .0254
 INK = .00035
 
 
+def _simple_caps(points):
+    """Clip ears on a counterclockwise outline, preserving every edge."""
+    def turn(a,b,c):
+        return (points[b]-points[a]).cross(points[c]-points[a])
+    remaining = list(range(len(points)))
+    caps = []
+    while len(remaining)>2:
+        for i,b in enumerate(remaining):
+            a,c = remaining[i-1],remaining[(i+1)%len(remaining)]
+            if turn(a,b,c)<=1.e-12:
+                continue
+            if any(min(turn(a,b,j),turn(b,c,j),turn(c,a,j))>=-1.e-12
+                   for j in remaining if j not in (a,b,c)):
+                continue
+            caps.append((a,b,c))
+            del remaining[i]
+            break
+        else:
+            raise ValueError('Invalid sign outline')
+    return caps
+
+
 def panel(o, label, material, x, z, outline, side=1, depth=INK, holes=(), path=None,
           rotation=None, origin=(0,0,0)):
     """Closed prism, including the inner walls of letter counters."""
@@ -30,6 +52,10 @@ def panel(o, label, material, x, z, outline, side=1, depth=INK, holes=(), path=N
         if abs(cross)<1.e-12:
             continue
         caps.append((i,j,k) if cross>0 else (k,j,i))
+    # Blender can bridge disconnected collinear segments on concave outlines
+    # such as a Y or an arrowhead, leaving a zero-area triangle and a seam.
+    if not holes and len(caps)!=n-2:
+        caps = _simple_caps(flat)
     faces = [f[::-1] for f in caps]+[tuple(n+i for i in f) for f in caps]
     faces += [(a,b,n+b,n+a) for a,b in walls]
     v = [(side*u,side*y,z+h) for u in (x,x+depth) for y,h in flat]
@@ -63,11 +89,11 @@ def blank(o,z,outline,mat,offset,side=1,path=None):
     return offset+.00254+INK
 
 
-def board(o,z,w,h,mat='white',side=1,offset=.0254,inset=.009525,border=.015875,r=.0381):
+def board(o,z,w,h,mat='white',side=1,offset=.0254,inset=.009525,border=.015875,r=.0381,ink=None):
     x = blank(o,z,rectangle(w,h,r),mat,offset,side)
     def line(d):
         return rectangle(w-2*d,h-2*d,max(.006,r-d))
-    panel(o,'keyline','white' if mat=='iron' else 'iron',x,z,line(inset),side,holes=[line(inset+border)])
+    panel(o,'keyline',ink or ('white' if mat=='iron' else 'iron'),x,z,line(inset),side,holes=[line(inset+border)])
     return x+INK
 
 
@@ -94,13 +120,13 @@ def disc(o,x,y,z,r,mat='iron',side=1):
     o.rod('symbol',mat,(side*x,side*y,z),(side*(x+INK),side*y,z),r,n=48)
 
 
-def stroke(o, x, z, points, width, side=1, label='stroke'):
+def stroke(o, x, z, points, width, side=1, label='stroke', mat='iron'):
     """Flat round-ended ink stroke, with mitred joints."""
     spine = [Vector(p) for p in points]
     normals = [Vector((a.y-b.y,b.x-a.x)).normalized() for a,b in zip(spine,spine[1:])]
     vec = [(a+b)*(.5*width/(1+a.dot(b))) for a,b in zip(normals[:1]+normals,normals+normals[-1:])]
     edges = [p+v for p,v in zip(spine,vec)]+[p-v for p,v in zip(spine,vec)][::-1]
-    panel(o,label,'iron',x,z,edges,side)
+    panel(o,label,mat,x,z,edges,side)
 
 
 def walker(o,x,z,side=1,scale=1,flag=False):

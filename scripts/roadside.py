@@ -9,6 +9,8 @@ from components.misc.boulder.model import stones
 from components.misc.cabinet.model import cabinets
 from components.misc.hydrant.model import hydrants
 from components.misc.planter.model import planters
+from components.misc.pail.model import pails
+from components.misc.street_furniture.model import furniture
 from components.misc.bollard.model import bollards
 from components.vegetation.tree.model import foliage
 from components.misc.utility_pole.model import poles
@@ -36,6 +38,8 @@ def build():
     cabinets()
     hydrants()
     planters()
+    pails()
+    furniture()
     bollards()
     foliage()
     poles()

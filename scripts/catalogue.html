@@ -69,11 +69,17 @@ function select(r){
  if(r.pilot)html+='<p><a href="__OBJECTS__/review.html#'+r.pilot+'">Open the detailed crossing comparison ↗</a></p>';
  if(r.pairs && r.type==='EMPTY'){
    html+='<h2>Matched views</h2>';
-   html+='<small>Selected by line of sight to sampled mesh surfaces. The drive may contain additional obstructions. Long objects appear in part.</small>';
+   if(r.audit){
+     const a=r.audit;
+     html+='<p>'+a.views+' visible views · '+(Number(a.samples)?(100*a.within_5px).toFixed(1)+'% of sampled contour pixels within 5 px of a photo edge':'Too little visible contour to score')+'</p>';
+     html+='<small>Edge distances help find mismatches. Shadows, foliage, and moving objects can affect them. All three crops share the same native pixel coordinates.</small>';
+   } else html+='<small>Selected by line of sight to sampled mesh surfaces. Long objects appear in part.</small>';
    if(!r.pairs.length)html+='<p>No unobstructed samples in this camera set.</p>';
    for(const [i,x] of r.pairs.entries()){
-     const label='g'+String(x.g).padStart(5,'0')+' · cam'+x.cam;
-     html+='<h2><a href="__RUN__/review.html#'+x.g+'/'+x.cam+'/render">'+label+' ↗</a> &nbsp; <small>'+x.az+'° bearing to camera · '+x.hits+'/48 sampled rays</small></h2><div class="photos">';
+     const key=x.key||'g'+String(x.g).padStart(5,'0');
+     const label=key+' · cam'+x.cam;
+     const info=x.detail || x.az+'° bearing to camera · '+(x.pixels?x.pixels.toLocaleString()+' visible pixels':x.hits+'/48 sampled rays');
+     html+='<h2><a href="__RUN__/review.html#'+key+'/'+x.cam+'/render">'+label+' ↗</a> &nbsp; <small>'+info+'</small></h2><div class="photos">';
      for(const [tag,title] of [['drive','Drive photo'],['v5','v5'],['v6','v6']]){
        const src='crops/'+esc(r.object)+'_'+i+'_'+tag+'.jpg';
        html+='<figure><figcaption>'+title+'</figcaption><a href="'+src+'"><img loading="lazy" alt="'+title+'" src="'+src+'"></a></figure>';

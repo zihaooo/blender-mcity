@@ -31,6 +31,10 @@ aside h2{font-weight:630;font-size:17px;margin:0 0 3px}
 .mini{font-size:13px;color:var(--mute)}#coords{font-variant-numeric:tabular-nums}
 #shortcuts button{font-size:13px;padding:5px 8px}
 #shortcuts{display:flex;flex-wrap:wrap;gap:6px}
+#divider{position:absolute;top:0;bottom:0;left:50%;width:2px;background:white;box-shadow:0 0 6px #0009;pointer-events:none}
+#plan{cursor:crosshair}
+#area{max-width:100%}
+#shortcuts{max-height:136px;overflow:auto}
 #slider{width:110px;accent-color:var(--m);vertical-align:middle}
 #layers{justify-content:space-between;margin:12px 0}
 #legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:14px}
@@ -43,21 +47,26 @@ aside .desc{display:none}#plan{grid-row:1/4}header{gap:15px}button,select{paddin
 </style>
 <main>
 <header><h1><strong>Mcity</strong>Road geometry</h1>
-<nav><a href="overview.png">Site render</a><a href="reference.jpg">Registered reference</a>
-<a href="uncertainty.png">Uncertainty</a><a id="sheet" href="#">Five-camera sheet</a></nav></header>
+<nav><a id="paired" hidden></a><a id="inventory" hidden>Inventory</a><a href="overview.png">Site render</a><a href="reference.jpg">Registered reference</a>
+<a href="uncertainty.png">Uncertainty</a><a id="sheet" href="#">Camera sheet</a></nav></header>
 <section><div>
+<div class="bar" style="margin-bottom:14px">
+<select id="area" aria-label="Review location"><option value="">All locations</option></select>
+<select id="pick" aria-label="Selected camera at location" hidden></select>
+<span id="count" class="mini" style="margin-left:auto"></span>
+</div>
 <div class="controls">
 <div class="bar">
-<button id="prev" aria-label="Previous view">←</button><select id="instant" aria-label="Drive instant"></select><button id="next" aria-label="Next view">→</button>
+<button id="prev" aria-label="Previous view">←</button><select id="instant" aria-label="Camera instant"></select><button id="next" aria-label="Next view">→</button>
 </div><div class="bar" id="cams" aria-label="Cameras"></div>
 </div>
 <div id="stage" title="Click to zoom. Drag to pan.">
-<div id="stack"><img id="photo" alt="Masked drive photograph" draggable="false"><img id="layer" alt="" draggable="false"></div>
-<span id="tag" class="tag"></span><span hidden id="notice">This image could not be opened.</span>
+<div id="stack"><img id="photo" alt="Masked drive photograph" draggable="false"><img id="earlier" alt="" hidden><img id="layer" alt="" draggable="false"></div>
+<div id="divider" hidden></div><span id="tag" class="tag"></span><span hidden id="notice">This image could not be opened.</span>
 </div>
 <div class="bar" id="layers">
 <div class="bar" id="modes"><button data-mode="photo">Photo</button><button data-mode="earlier">Earlier layout</button><button data-mode="current">Revised layout</button><button data-mode="render">Cycles render</button></div>
-<div class="bar"><label class="mini">Opacity <input type="range" min="0" max="100" value="100" id="slider"></label>
+<div class="bar"><button id="split" aria-pressed="false">Split</button><label class="mini"><span id="rangeLabel">Opacity</span> <input type="range" min="0" max="100" value="100" id="slider"></label>
 <button id="zoom">Zoom 2×</button></div></div>
 <div id="legend"><span><i style="background:#ffcd00"></i>Pavement and walks</span><span><i style="background:#00e9f6"></i>Paint</span>
 <span class="mini">Outlines can cross foreground objects. Use the render to check occlusion.</span></div>
@@ -70,72 +79,153 @@ aside .desc{display:none}#plan{grid-row:1/4}header{gap:15px}button,select{paddin
 <image href="overview.png" width="1600" height="2400"/>
 <g id="pin" stroke="#0b2233" stroke-width="10"><path d="M0 -146 L66 -30 L0 -51 L-66 -30 Z" fill="#ffcb05"/><circle r="35" fill="#ffcb05"/><circle r="12" stroke="none" fill="#091522"/></g></svg>
 <div><h2>Review views</h2><div id="shortcuts"></div></div>
-<div class="mini" id="count"></div>
+<div class="mini">Select a location on the map to jump to the nearest camera.</div>
 </aside></section>
-<footer><span>Stage 1 &nbsp; · &nbsp; Cycles + OptiX &nbsp; · &nbsp; Native grid 1920 × 1200</span><span>Hold Space to see the photo &nbsp; · &nbsp; ← → move in time &nbsp; · &nbsp; 0 1 2 3 5 select camera</span></footer>
+<footer><span>Stage 1 &nbsp; · &nbsp; Cycles + OptiX &nbsp; · &nbsp; Native grid 1920 × 1200</span><span>Hold Space to see the photo &nbsp; · &nbsp; ← → step through views &nbsp; · &nbsp; 0–5 select camera</span></footer>
 </main>
 <script>
 const data=__DATA__;
 const el=id=>document.getElementById(id);
-const frames=[...new Set(data.views.map(row=>row[0]))].sort((a,b)=>a-b);
-const cameras=[0,1,2,3,5], names=['Front','Front left','Front right','Back left','','Back'];
-const flagged=data.review.regression_views, extra=data.review.additional_instants;
-let [g,cam]=flagged[0], mode='current',scale=1,off=[0,0],start=null,dragged=false;
+document.querySelector('h1').append(' · '+data.version);
+const grouped=new Map();
+for(const row of data.views){
+  const [key,c]=row;
+  if(!grouped.has(key))grouped.set(key,new Map());
+  grouped.get(key).set(c,row);
+}
+const number=k=>+k.split('g').pop();
+const frames=[...grouped.keys()].sort((a,b)=>number(a)-number(b));
+const cameras=[...new Set(data.views.map(row=>row[1]))].sort();
+const names=['Front','Front left','Front right','Back left','Back right','Back'];
+const label=k=>{
+  const name='g'+String(number(k)).padStart(5,'0');
+  if(frames.filter(t=>number(t)===number(k)).length===1)return name;
+  const [,,x,y]=grouped.get(k).get(0);
+  return name+' ('+Math.round(x)+', '+Math.round(y)+')';
+};
 const hash=location.hash.slice(1).split('/');
-if(frames.includes(+hash[0])&&cameras.includes(+hash[1])){g=+hash[0];cam=+hash[1]}
-if(['photo','render','earlier','current'].includes(hash[2]))mode=hash[2];
-function control(label,fn,target){const b=document.createElement('button');b.textContent=label;b.onclick=fn;el(target).append(b);return b}
-for(const t of frames){const op=new Option('g'+String(t).padStart(5,'0')+(extra.includes(t)?'  +':''),t);el('instant').add(op)}
+const requested=grouped.has(hash[0])?hash[0]:frames.find(k=>number(k)===+hash[0]);
+let [g,cam]=data.flagged[0]||[frames[0],0];
+if(grouped.get(requested)?.has(+hash[1])){g=requested;cam=+hash[1]}
+let mode=['photo','render','earlier','current'].includes(hash[2])?hash[2]:'current';
+if(mode==='earlier'&&!data.before)mode='current';
+let scale=1,off=[0,0],start=null,dragged=false,split=hash[3]==='split',opacity=100,position=50;
+function control(label,fn,target){
+  const b=document.createElement('button');b.textContent=label;b.onclick=fn;el(target).append(b);return b
+}
+for(const t of frames)el('instant').add(new Option(label(t),t));
 for(const c of cameras){const b=control('Cam '+c,()=>select(g,c),'cams');b.title=names[c];b.dataset.cam=c}
-for(const [t,c] of flagged){const b=control('g'+t+' / '+c,()=>select(t,c),'shortcuts');b.dataset.key=t+'/'+c}
-const extraBar=document.createElement('div');extraBar.className='mini';extraBar.style='width:100%;margin:7px 0 2px';extraBar.textContent='Additional requested instants';el('shortcuts').append(extraBar);
-for(const t of extra){const b=control('g'+t,()=>select(t,cam),'shortcuts');b.dataset.g=t}
-el('count').textContent=frames.length+' instants · '+data.views.length+' distinct views';
+for(const [t,c] of data.flagged){
+  const b=control(label(t)+' / '+c,()=>select(t,c),'shortcuts');b.dataset.key=t+'/'+c
+}
+for(const t of data.extra){
+  const key='g'+String(t).padStart(5,'0');
+  if(grouped.has(key))control(label(key),()=>select(key,cam),'shortcuts')
+}
+for(const [i,area] of data.areas.entries())el('area').add(new Option((i+1)+' · '+area.name,i));
+function areaShots(){
+  const k=el('area').value;
+  return k===''?null:data.areas[+k]
+}
+function setArea(index){
+  el('area').value=index;
+  const area=areaShots(),list=el('pick');
+  list.hidden=!area;
+  list.replaceChildren();
+  if(area)area.views.forEach(([t,c],i)=>list.add(new Option(label(t)+' · Cam '+c,i)));
+}
+el('area').onchange=()=>{
+  setArea(el('area').value);
+  if(areaShots())select(...areaShots().views[0]);else draw()
+};
+el('pick').onchange=()=>select(...areaShots().views[+el('pick').value]);
+if(data.inventory){el('inventory').hidden=false;el('inventory').href='../'+data.inventory+'/index.html'}
+el('count').textContent=frames.length+' instants · '+data.views.length+' views';
+function layers(){
+  const active=split&&mode!=='photo';
+  const compare=active&&mode==='current'&&data.before;
+  const cut=(el('stage').clientWidth*position/100-off[0])/scale;
+  el('earlier').hidden=!compare;
+  if(compare&&!el('earlier').src.endsWith('/'+g+'_cam'+cam+'_earlier.png'))
+    el('earlier').src='native/'+g+'_cam'+cam+'_earlier.png';
+  el('earlier').style.clipPath='inset(0 calc(100% - '+cut+'px) 0 0)';
+  el('layer').style.clipPath=active?'inset(0 0 0 '+cut+'px)':'none';
+  el('layer').style.opacity=active?1:opacity/100;
+  el('divider').hidden=!active;
+  el('divider').style.left=position+'%';
+  el('split').disabled=mode==='photo';
+  el('split').setAttribute('aria-pressed',active);
+  el('rangeLabel').textContent=active?'Divider':'Opacity';
+  el('slider').disabled=mode==='photo';
+  el('slider').value=active?position:opacity;
+  const title=compare?'Earlier / revised':active?'Photo / '+(mode==='render'?'render':'outline'):names[cam];
+  el('tag').textContent=label(g)+'   /   Cam '+cam+'   /   '+title
+}
 function draw(){
-  const key='g'+String(g).padStart(5,'0'), stem='native/'+key+'_cam'+cam;
-  const [, ,x,y,a]=data.views.find(r=>r[0]===g&&r[1]===cam);
+  const stem='native/'+g+'_cam'+cam;
+  const [,,x,y,a]=grouped.get(g).get(cam);
   el('coords').textContent=x.toFixed(1)+' m E   ·   '+y.toFixed(1)+' m N';
   el('pin').setAttribute('transform','translate('+(800+(x-76)*2400/440)+' '+(1200-(y-161)*2400/440)+') rotate('+a+')');
   el('instant').value=g;
-  for(const b of el('cams').children)b.setAttribute('aria-pressed',+b.dataset.cam===cam);
-  for(const b of el('shortcuts').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.key===g+'/'+cam||+b.dataset.g===g);
+  for(const b of el('cams').children){
+    b.disabled=!grouped.get(g).has(+b.dataset.cam);
+    b.setAttribute('aria-pressed',+b.dataset.cam===cam)
+  }
+  for(const b of el('shortcuts').children)b.setAttribute('aria-pressed',b.dataset.key===g+'/'+cam);
   for(const b of el('modes').children){b.disabled=b.dataset.mode==='earlier'&&!data.before;b.setAttribute('aria-pressed',b.dataset.mode===mode)}
   el('notice').hidden=true;
   el('photo').src=el('large').href=stem+'.jpg';
   el('largeRender').href=stem+'_render.jpg';
-  el('sheet').href='sheets/'+key+'.jpg';
-  el('outline').href='../'+data.road+'/'+key+'.jpg';
+  el('sheet').href='sheets/'+g+'.jpg';
+  el('outline').href='../'+data.road+'/'+g+'.jpg';
   el('layer').hidden=mode==='photo';
-  el('slider').disabled=mode==='photo';
   if(mode!=='photo')el('layer').src=stem+'_'+mode+(mode==='render'?'.jpg':'.png');
-  el('layer').style.opacity=el('slider').value/100;
   el('legend').style.visibility=['earlier','current'].includes(mode)?'visible':'hidden';
-  el('tag').textContent=key+'   /   Cam '+cam+'   /   '+names[cam];
-  const record=data.controls.controls.find(r=>r.g===g&&r.cam===cam);
+  layers();
+  const record=data.controls.find(r=>g==='g'+String(r.g).padStart(5,'0')&&r.cam===cam);
   let note='Click the image to zoom in, then drag to inspect an edge.';
   if(record){
-    const d=record.after, p=record.before;
-    const label=g===1781||g===1806?'stripe centers':'pavement points';
-    note='Median offset across '+d.samples+' '+label+'   ·   '+(p?p.median_px+' px → ':'')+d.median_px+' px';
+    const d=record.after,p=record.before;
+    const feature=[1781,1806].includes(number(g))?'stripe centers':'pavement points';
+    note='Median offset across '+d.samples+' '+feature+'   ·   '+(p?p.median_px+' px → ':'')+d.median_px+' px';
     if(p&&p.missing)note+='   ·   '+p.missing+' unmatched earlier';
-    note+='   ·   Fitting controls';
+  }
+  if(areaShots()){
+    const i=areaShots().views.findIndex(([t,c])=>t===g&&c===cam);
+    if(i<0)setArea('');
+    else{el('pick').value=i;note=areaShots().note}
   }
   el('status').textContent=note;
-  history.replaceState(null,'','#'+g+'/'+cam+'/'+mode);
+  const anchor='#'+g+'/'+cam+'/'+mode+'/'+(split?'split':'full')+'/'+el('area').value;
+  history.replaceState(null,'',anchor);
+  if(data.paired){
+    el('paired').hidden=false;
+    el('paired').textContent='Same view in '+data.other;
+    el('paired').href='../'+data.paired+'/review.html'+anchor
+  }
 }
+if(hash[4]&&data.areas[+hash[4]])setArea(hash[4]);
+el('split').onclick=()=>{split=!split;draw()};
+el('plan').onclick=e=>{
+  const r=el('plan').getBoundingClientRect();
+  const x=76+((e.clientX-r.left)/r.width-.5)*440*2/3,y=161-((e.clientY-r.top)/r.height-.5)*440;
+  const dist=k=>{const [,,u,v]=grouped.get(k).get(0);return Math.hypot(u-x,v-y)};
+  const k=frames.reduce((best,t)=>dist(t)<dist(best)?t:best);
+  select(k,cam)
+};
 function transform(){
   off=off.map((v,i)=>Math.min(0,Math.max((1-scale)*(i?el('stage').clientHeight:el('stage').clientWidth),v)));
   el('stack').style.transform='translate('+off[0]+'px,'+off[1]+'px) scale('+scale+')';
   el('zoom').textContent=scale===1?'Zoom 2×':'Fit image';
-  el('stage').classList.toggle('zoom',scale>1)
+  el('stage').classList.toggle('zoom',scale>1);layers()
 }
-function select(t,c){g=t;cam=c;scale=1;off=[0,0];transform();draw()}
+function select(t,c){g=t;cam=grouped.get(g).has(c)?c:0;scale=1;off=[0,0];transform();draw()}
 function step(n){select(frames[(frames.indexOf(g)+n+frames.length)%frames.length],cam)}
 for(const b of el('modes').children)b.onclick=()=>{mode=b.dataset.mode;draw()};
-el('slider').oninput=()=>el('layer').style.opacity=el('slider').value/100;
-el('instant').onchange=()=>select(+el('instant').value,cam);
+el('slider').oninput=()=>{if(split)position=+el('slider').value;else opacity=+el('slider').value;layers()};
+el('instant').onchange=()=>select(el('instant').value,cam);
 el('prev').onclick=()=>step(-1);el('next').onclick=()=>step(1);
-el('photo').onerror=el('layer').onerror=()=>el('notice').hidden=false;
+el('earlier').onerror=el('photo').onerror=el('layer').onerror=()=>el('notice').hidden=false;
 el('stage').onpointerdown=e=>{start=[e.clientX,e.clientY,...off];dragged=false;el('stage').setPointerCapture(e.pointerId)};
 el('stage').onpointermove=e=>{
   if(!start||scale===1)return;
@@ -153,10 +243,10 @@ window.addEventListener('resize',transform);
 window.onkeydown=e=>{
   if(e.target.matches('input,select')||e.altKey||e.metaKey||e.ctrlKey)return;
   if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);
-  else if(cameras.includes(parseInt(e.key)))select(g,+e.key);
-  else if(e.code==='Space'){e.preventDefault();el('layer').style.opacity=0}
+  else if(grouped.get(g).has(parseInt(e.key)))select(g,+e.key);
+  else if(e.code==='Space'){e.preventDefault();el('layer').style.opacity=el('earlier').style.opacity=0}
 };
-window.onkeyup=window.onblur=()=>el('layer').style.opacity=el('slider').value/100;
+window.onkeyup=window.onblur=()=>{el('earlier').style.opacity=1;layers()};
 draw();
 </script>
 </html>

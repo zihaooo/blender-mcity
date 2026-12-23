@@ -7,27 +7,21 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import shutil
-import sys
+import argparse
+from pathlib import Path
 
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from mcity import ROOT, WORK, DRIVE
-from mcity.camera import project
-
-cv2.setNumThreads(1)
-OUT = ROOT / "eval/stage1" / (sys.argv[1] if len(sys.argv) > 1 else "ground")
-OUT.mkdir(exist_ok=True, parents=True)
-MANIFEST = WORK / 's_iter.json'
-if __name__=='__main__' and '--sample' in sys.argv:
-    MANIFEST = ROOT / sys.argv[sys.argv.index('--sample')+1]
-SAMPLE = json.loads(MANIFEST.read_text())
+from mcity import ROOT, WORK
+from mcity.camera import view_files, view_camera, project
+from mcity.review import instant, instants, stem
 
 
-def boundary_samples():
-    """Sample the actual triangulated surface boundaries every 5 cm."""
-    m = dict(np.load(WORK / "site.npz"))
+def boundary_samples(path):
+    """Sample all tessellated surface and paint boundaries every 5 cm."""
+    m = dict(np.load(path))
     tri = m['tri']
     edges = np.vstack([tri[:, [i, (i+1)%3]] for i in range(3)])
     edges.sort(axis=1)
@@ -38,6 +32,9 @@ def boundary_samples():
     names = m['names'][m['ids']]
     terrain = np.isin(names, ['grass', 'gravel', 'island', 'curb']) | np.char.startswith(names,'sidewalk')
     use = (terrain[a] != terrain[b]) | (m['paint_ids'][a] != m['paint_ids'][b])
+    use |= ((names[a] == 'gravel') & (names[b] == 'grass') |
+            (names[b] == 'gravel') & (names[a] == 'grass') |
+            ((names[a] == 'pad_concrete') != (names[b] == 'pad_concrete')))
     segments = m['xyz'][edges[order[paired[use]]]]
     paint = (m['paint_ids'][a[use]] != m['paint_ids'][b[use]])
     segments[paint, :, 2] += .01
@@ -49,17 +46,13 @@ def boundary_samples():
     return points, np.repeat(paint, n)
 
 
-POINTS, PAINT = boundary_samples()
-TREE = cKDTree(POINTS[:, :2])
-
-
 def check(view):
     cam = view['cam']
-    base = DRIVE / view['base']
-    photo = cv2.imread(str(base/'images'/view['file']))
-    mask = cv2.imread(str(base/f'ego_masks/{cam}.png'), 0)
-    sky = cv2.imread(str(base/'sky_masks'/view['file']), 0)
-    valid = (mask == 0) & (sky == 0)
+    path, mask, sky = view_files(view)
+    photo = cv2.imread(str(path))
+    valid = mask == 0
+    if sky is not None:
+        valid &= cv2.imread(str(sky), 0) == 0
     pose = np.asarray(view['pose'])
     nearby = np.array(TREE.query_ball_point(pose[:2, 3], 30), dtype=int)
     # Cull rays behind the camera before evaluating the nonlinear lens.
@@ -67,7 +60,7 @@ def check(view):
     # Include close sides of the vehicle in inspection images. Keep the
     # original 4 m cut for metrics, so the fixed 615 views stay comparable.
     nearby = nearby[depth > 1.3]
-    uv, _ = project(POINTS[nearby], pose, cam)
+    uv, _ = project(POINTS[nearby], pose, cam, view_camera(view))
     u, v = np.rint(uv).astype(int).T
     inside = (u >= 0) & (v >= 0) & (u < 1920) & (v < 1200)
     ok = np.flatnonzero(inside)
@@ -86,34 +79,49 @@ def check(view):
         for xx, yy in zip(x[chosen], y[chosen]):
             cv2.circle(annotated, (xx,yy), 2, color, -1, cv2.LINE_AA)
     pair = cv2.resize(np.hstack([photo, annotated]), (1280,400), interpolation=cv2.INTER_AREA)
-    cv2.putText(pair, f"g{view['g']} cam{cam}", (12,28), 0, .7, (0,0,0), 4)
-    cv2.putText(pair, f"g{view['g']} cam{cam}", (12,28), 0, .7, (255,255,255), 1, cv2.LINE_AA)
+    cv2.putText(pair, f"{instant(view)} cam{cam}", (12,28), 0, .7, (0,0,0), 4)
+    cv2.putText(pair, f"{instant(view)} cam{cam}", (12,28), 0, .7, (255,255,255), 1, cv2.LINE_AA)
     return pair, pt, d
 
 
 def main():
-    shutil.copyfile(MANIFEST, OUT/'s_iter.json')
-    sources = [*ROOT.glob('scripts/*.py'), *ROOT.glob('src/mcity/*.py'), *ROOT.glob('layout/**/*.json'), *ROOT.glob('components/**/*.py')]
+    global POINTS, PAINT, TREE
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run')
+    parser.add_argument('--sample', type=Path, default=WORK/'review.json')
+    parser.add_argument('--site', type=Path, default=WORK/'site.npz')
+    args = parser.parse_args()
+    out = ROOT/'eval/stage1'/args.run
+    out.mkdir(exist_ok=True, parents=True)
+    sample = json.loads(args.sample.read_text())
+    groups = instants(sample)
+    cv2.setNumThreads(1)
+    POINTS, PAINT = boundary_samples(args.site)
+    TREE = cKDTree(POINTS[:, :2])
+    shutil.copyfile(args.sample, out/'s_iter.json')
+    sources = [*ROOT.glob('scripts/*.py'), *ROOT.glob('src/mcity/*.py'),
+               *ROOT.glob('layout/**/*.json'), *ROOT.glob('components/**/*.py'), args.site.resolve()]
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
-    (OUT/'versions.json').write_text(json.dumps(hashes, indent=2))
+    (out/'versions.json').write_text(json.dumps(hashes, indent=2))
     errors, sheets, stats = [], [], []
     with ThreadPoolExecutor(max_workers=10) as pool:
-        for view, (pair, pt, d) in zip(SAMPLE, pool.map(check, SAMPLE)):
+        for view, (pair, pt, d) in zip(sample, pool.map(check, sample)):
             sheets.append(pair)
             errors.append(np.c_[pt, d])
-            stats.append([view['g'], view['cam'], len(pt), float(np.median(d)) if len(d) else None])
-            if len(sheets) == 5:
-                cv2.imwrite(str(OUT/f"g{view['g']:05}.jpg"), np.vstack(sheets))
+            stats.append([view['g'], view['cam'], len(pt), float(np.median(d)) if len(d) else None, stem(view)])
+            if len(sheets) == len(groups[instant(view)]):
+                if not cv2.imwrite(str(out/(instant(view)+'.jpg')), np.vstack(sheets)):
+                    raise IOError(instant(view))
                 sheets.clear()
-    (OUT/'per_view.json').write_text(json.dumps(stats))
+    (out/'per_view.json').write_text(json.dumps(stats))
     points, distances = np.vstack(errors).T
     points = points.astype(int)
-    np.savez(OUT/'observations.npz', xy=POINTS[points, :2], d=distances, paint=PAINT[points])
+    np.savez(out/'observations.npz', xy=POINTS[points, :2], d=distances, paint=PAINT[points])
     for paint in (False, True):
         d = distances[PAINT[points] == paint]
         print('Paint' if paint else 'Pavement edge', 'samples', len(d),
               'P50/P90 px', np.percentile(d, [50,90]), 'within 10px', np.mean(d <= 10))
-    print('Sheets', len(stats)//5, 'views with boundary samples', sum(s[2]>0 for s in stats))
+    print('Sheets', len(groups), 'views with boundary samples', sum(s[2]>0 for s in stats))
 
 
 if __name__ == '__main__':

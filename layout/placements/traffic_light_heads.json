@@ -29,11 +29,11 @@
     "id": 2,
     "kind": "pedestrian",
     "xyz": [
-      -10.0929,
-      -34.869,
-      0.8866
+      -10.280,
+      -34.942,
+      0.932
     ],
-    "facing_deg": 265.35,
+    "facing_deg": 276.0,
     "views": 10,
     "prior_loss": 0.4207,
     "edge_loss": 0.3738
@@ -600,15 +600,30 @@
   {
     "id": 46,
     "kind": "pair",
+    "initial_fit": {
+      "xyz": [
+        153.5743,
+        238.1066,
+        10.705
+      ],
+      "facing_deg": 210.29,
+      "views": 10,
+      "prior_loss": 0.5551,
+      "edge_loss": 0.4534
+    },
     "xyz": [
-      153.5743,
-      238.1066,
-      10.705
+      153.46,
+      237.989,
+      10.652
     ],
-    "facing_deg": 210.29,
-    "views": 10,
-    "prior_loss": 0.5551,
-    "edge_loss": 0.4534
+    "facing_deg": 22.5,
+    "views": 4,
+    "matched_views": [
+      "n24_g06897_cam0",
+      "n24_g06913_cam5",
+      "n24_g06889_cam0",
+      "n24_g06929_cam5"
+    ]
   },
   {
     "id": 47,
@@ -783,9 +798,9 @@
     "id": 60,
     "kind": "pedestrian",
     "xyz": [
-      -6.2073,
-      -24.2954,
-      1.0815
+      -6.319,
+      -24.247,
+      1.070
     ],
     "facing_deg": 274.22,
     "views": 10,
@@ -795,15 +810,30 @@
   {
     "id": 61,
     "kind": "pedestrian",
+    "initial_fit": {
+      "xyz": [
+        88.5897,
+        191.4332,
+        7.9438
+      ],
+      "facing_deg": 272.74,
+      "views": 10,
+      "prior_loss": 0.3419,
+      "edge_loss": 0.2615
+    },
     "xyz": [
-      88.5897,
-      191.4332,
-      7.9438
+      88.542,
+      191.433,
+      7.954
     ],
     "facing_deg": 272.74,
-    "views": 10,
-    "prior_loss": 0.3419,
-    "edge_loss": 0.2615
+    "views": 4,
+    "matched_views": [
+      "g03396_cam2",
+      "g05839_cam1",
+      "g02130_cam5",
+      "g02089_cam2"
+    ]
   },
   {
     "id": 62,
@@ -860,41 +890,86 @@
   {
     "id": 66,
     "kind": "pair",
+    "initial_fit": {
+      "xyz": [
+        131.4302,
+        33.7162,
+        4.7395
+      ],
+      "facing_deg": 170.96,
+      "views": 10,
+      "prior_loss": 0.3398,
+      "edge_loss": 0.3118
+    },
     "xyz": [
-      131.4302,
-      33.7162,
-      4.7395
+      131.42,
+      33.487,
+      4.705
     ],
     "facing_deg": 170.96,
-    "views": 10,
-    "prior_loss": 0.3398,
-    "edge_loss": 0.3118
+    "views": 4,
+    "matched_views": [
+      "n24_g11429_cam3",
+      "n24_g11419_cam1",
+      "n24_g06421_cam4",
+      "n24_g11438_cam5"
+    ]
   },
   {
     "id": 67,
     "kind": "pair",
+    "initial_fit": {
+      "xyz": [
+        147.1903,
+        240.6954,
+        10.6284
+      ],
+      "facing_deg": 203.98,
+      "views": 10,
+      "prior_loss": 0.4563,
+      "edge_loss": 0.4352
+    },
     "xyz": [
-      147.1903,
-      240.6954,
-      10.6284
+      147.157,
+      240.743,
+      10.596
     ],
-    "facing_deg": 203.98,
-    "views": 10,
-    "prior_loss": 0.4563,
-    "edge_loss": 0.4352
+    "facing_deg": 22.5,
+    "views": 4,
+    "matched_views": [
+      "n24_g06897_cam1",
+      "n24_g06913_cam3",
+      "n24_g06889_cam0",
+      "n24_g06929_cam5"
+    ]
   },
   {
     "id": 68,
     "kind": "pair",
+    "initial_fit": {
+      "xyz": [
+        138.8436,
+        34.0894,
+        4.7979
+      ],
+      "facing_deg": 174.6,
+      "views": 10,
+      "prior_loss": 0.5389,
+      "edge_loss": 0.4799
+    },
     "xyz": [
-      138.8436,
-      34.0894,
-      4.7979
+      138.812,
+      34.022,
+      4.811
     ],
     "facing_deg": 174.6,
-    "views": 10,
-    "prior_loss": 0.5389,
-    "edge_loss": 0.4799
+    "views": 4,
+    "matched_views": [
+      "n24_g11429_cam5",
+      "n24_g11419_cam2",
+      "n24_g11438_cam5",
+      "n24_g06421_cam2"
+    ]
   },
   {
     "id": 69,

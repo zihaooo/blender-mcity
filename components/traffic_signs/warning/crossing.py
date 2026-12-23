@@ -4,6 +4,7 @@ Plate and bracket heights are measured separately. Each clamp rotates about the
 same mast. Keep the ink in the reader's coordinate frame on *both* faces.
 """
 from math import cos, sin, pi, radians
+from components.street_lamps.pole.foundation import pedestal, pier
 from parts import Instance, Matrix, Vector, direction, site
 from components.traffic_signs.panel.model import INK, board, diamond, disc, panel, rectangle
 
@@ -61,24 +62,10 @@ def beacon(o, z):
 
 
 def mast(o):
-    o.post('foundation','concrete',0,0,-.17,0,.319,.316,n=48,path=POST)
-    # Cast stepped flange, fluted transition and neck. One continuous profile.
-    profile = [(0,.228),(.037,.228),(.046,.217),(.051,.192),(.060,.190),
-               (.073,.206),(.091,.205),(.105,.182),(.120,.148),(.145,.118),
-               (.172,.099),(.308,.086),(.321,.092),(.349,.091),(.361,.073),(.393,.065)]
-    n = 16
-    verts = [(r*cos(2*pi*i/n),r*sin(2*pi*i/n),h) for h,r in profile for i in range(n)]
-    last = len(verts)-n
-    faces = [tuple(reversed(range(n))),tuple(range(last,last+n))]
-    for k in range(0,last,n):
-        for i in range(n):
-            a,b = k+i,k+(i+1)%n
-            faces.append((a,b,b+n,a+n))
-    o.add('pedestal','cast_alloy',verts,faces,POST)
-    for a in [pi/4+i*pi/2 for i in range(4)]:
-        o.post('stud','metal',.202*cos(a),.202*sin(a),.04,.06,.013,n=6,path=POST)
+    pier(o,0,.319,path=POST)
+    pedestal(o,0,'cast_alloy',POST)
     o.post('shaft','cast_alloy',0,0,.387,4.899,.05715,n=36,path=POST)
-    for z in (.366,4.87,4.944):
+    for z in (4.87,4.944):
         o.post('collar','metal',0,0,z,z+.018,.074,n=32,path=POST)
     o.post('socket','cast_alloy',0,0,4.884,5.014,.067,n=32,path=POST)
     o.finish()

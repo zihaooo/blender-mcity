@@ -1,0 +1,13 @@
+[
+  {"name": "Northeast ramp", "xy": [168.63, 267.89], "views": [["n24_g06943", 0], ["n24_g06929", 0], ["n24_g06957", 5], ["n24_g06967", 0], ["g00619", 2]], "note": "Follow the white lines toward the skid pad. Check the outer shoulder and privacy screen."},
+  {"name": "Signal approach", "xy": [150.13, 226.84], "views": [["n24_g06889", 0], ["n24_g06869", 0], ["n24_g06897", 5], ["n24_g06913", 4], ["g00487", 2], ["g05489", 2]], "note": "Compare the curve and the start of the screen. The open chain-link section and utility compound are incomplete."},
+  {"name": "East gravel return", "xy": [152.4, 127.69], "views": [["n24_g06619", 0], ["n24_g06619", 5], ["n24_g06589", 0], ["n24_g06649", 0], ["n24_g06559", 0], ["g01806", 2]], "note": "Check the width of the unpaved return and the fence along the outside of the bend."},
+  {"name": "West splitter", "xy": [-10.66, 46.88], "views": [["n24_g10961", 0], ["n24_g10961", 1], ["n24_g13333", 2], ["n24_g13333", 5], ["g05176", 1], ["g03034", 0]], "note": "Inspect the gutter, splitter nose and stop bar. The hydrant changed position between captures."},
+  {"name": "Southeast test pad", "xy": [82.67, 19.9], "views": [["n24_g09212", 0], ["n24_g09191", 0], ["n24_g10603", 2], ["n24_g10617", 5], ["g05373", 3]], "note": "The lighter rectangle is a concrete slab flush with the surrounding asphalt."},
+  {"name": "Tunnel", "xy": [-30, 75], "views": [["n24_g13445", 0], ["n24_g05951", 0], ["n24_g13445", 1], ["n24_g05951", 2], ["g05176", 5], ["g01379", 0]], "note": "Check the tunnel pitch, inside width, foundation and gravel shoulders."},
+  {"name": "West service yard", "xy": [-50, 200], "views": [["n24_g12756", 4], ["n24_g12713", 2], ["g01127", 2]], "note": "Check the gabled office and garage. Rear dimensions remain approximate. Vehicles are excluded."},
+  {"name": "South ramp", "xy": [130, 50], "views": [["n24_g11438", 0], ["n24_g11429", 5], ["n24_g11453", 5], ["n24_g11419", 0], ["g00399", 5], ["g02625", 0]], "note": "Follow the inside white line past the gantry. The gravel shoulders narrow toward the merge."},
+  {"name": "Northeast straight", "xy": [155, 250], "views": [["n24_g06913", 0], ["n24_g06913", 5], ["n24_g06929", 5], ["g02541", 3]], "note": "Check the two long white stripes against the verge and shoulder."},
+  {"name": "North edge of test pad", "xy": [85, 35], "views": [["n24_g09191", 0], ["n24_g09212", 2], ["n24_g10603", 2], ["g03179", 2], ["g03955", 1]], "note": "The unmarked asphalt near the concrete slab still has sparse features."},
+  {"name": "North bend", "xy": [65, 265], "views": [["n24_g08691", 0], ["n24_g08659", 0], ["n24_g08677", 5], ["n24_g12549", 0], ["g00975", 5], ["g00932", 0]], "note": "The double yellow lines are worn. Check the separate STOP sign beside the lamp."}
+]

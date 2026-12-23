@@ -11,6 +11,9 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_common import ROOT, cycles, set_view
 
+sys.path.insert(0, str(ROOT/'src'))
+from mcity.review import stem
+
 scene = bpy.context.scene
 cycles(scene)
 args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
@@ -18,12 +21,13 @@ parser = argparse.ArgumentParser()
 parser.add_argument('run', nargs='?', default='cycles')
 parser.add_argument('--overview-only',action='store_true')
 parser.add_argument('--preview',action='store_true',help='Render selected S-iter views for review')
-parser.add_argument('--sample', type=Path, default=ROOT/'work/s_iter.json')
+parser.add_argument('--sample', type=Path, default=ROOT/'work/review.json')
 parser.add_argument('--resume',action='store_true',help='Only fill missing images after checking the version hashes')
 parser.add_argument('--worker',type=int,default=0)
 parser.add_argument('--workers',type=int,default=1)
 parser.add_argument('--batch',action='store_true',help='Group stills by resolution for Cycles')
 parser.add_argument('--samples',type=int,default=4)
+parser.add_argument('--assembly-pass', action='store_true', help='Measure visible surfaces by parent ID')
 opts = parser.parse_args(args)
 out = ROOT/'eval/stage1'/opts.run
 assert 0 <= opts.worker < opts.workers
@@ -33,8 +37,10 @@ if opts.worker == 0 and not opts.resume:
     out.mkdir(parents=True, exist_ok=False)
     shutil.copyfile(opts.sample, out/'s_iter.json')
 sample = json.loads((out/'s_iter.json').read_text())
+if len(sample) != len({stem(v) for v in sample}):
+    raise ValueError('Duplicate render filenames')
 scene.render.image_settings.file_format = 'PNG'
-scene.render.image_settings.compression = 0
+scene.render.image_settings.compression = 25
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.resolution_percentage = 100
 scene.render.use_border = False
@@ -46,10 +52,16 @@ scene.cycles.max_bounces = 2
 scene.cycles.use_adaptive_sampling = False
 scene.camera = bpy.data.objects['site_overview']
 scene.render.resolution_x, scene.render.resolution_y = 1600, 2400
+if opts.assembly_pass:
+    from assembly_pass import configure
+    names = configure(scene)
+    if opts.worker == 0 and not opts.resume:
+        (out/'assemblies.json').write_text(json.dumps(names, indent=2))
 sources = [*ROOT.glob('scripts/*.py'), *ROOT.glob('src/mcity/*.py'), *ROOT.glob('layout/**/*.json'),
            *ROOT.glob('components/**/*.py'), *ROOT.glob('components/**/*.json'), Path(bpy.data.filepath)]
 settings = dict(blender=bpy.app.version_string, engine='CYCLES', backend='OPTIX',
-                samples=scene.cycles.samples, workers=opts.workers, max_bounces=2, adaptive=False, transform=scene.view_settings.view_transform,
+                samples=scene.cycles.samples, workers=opts.workers, max_bounces=scene.cycles.max_bounces,
+                compression=scene.render.image_settings.compression, assembly_pass=opts.assembly_pass, adaptive=False, transform=scene.view_settings.view_transform,
                 world=scene.world.name, denoising=False,
                 sha256={str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                         for p in sources})
@@ -78,7 +90,7 @@ if opts.worker == 0:
     save('overview.png')
 if not opts.overview_only:
     if opts.preview:
-        sample = [min((s for s in sample if s['cam']==c),key=lambda s:abs(s['g']-g))
+        sample = [min((s for s in sample if s['cam']==c and s.get("drive","fns")=="fns"),key=lambda s:abs(s['g']-g))
                   for g,c in [(2935,0),(2935,2),(2935,5),(2973,2),(2973,5),(3955,1),(1806,5),(1781,0),(3189,5),(2183,0),(4629,5)]]
     if opts.worker==0:
         (out/'rendered.json').write_text(json.dumps(sample))
@@ -108,7 +120,7 @@ if not opts.overview_only:
                 assert abs(cam.data.lens*w/cam.data.sensor_width-v['pinhole'][2])<.001
             def written(s):
                 view = group[s.frame_current-1]
-                name = f"g{view['g']:05}_cam{view['cam']}.png"
+                name = stem(view)+'.png'
                 Path(s.render.frame_path(frame=s.frame_current)).replace(out/name)
             scene.render.filepath = str(out/f"batch{opts.worker}_####")
             bpy.app.handlers.render_write.append(written)
@@ -120,4 +132,4 @@ if not opts.overview_only:
     else:
         for v in views:
             set_view(scene, bpy.data.objects['drive'], v)
-            save(f"g{v['g']:05}_cam{v['cam']}.png")
+            save(stem(v)+'.png')

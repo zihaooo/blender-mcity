@@ -1,27 +1,73 @@
-"""Misc / cabinet. Dimensions in metres."""
-from parts import Instance, Matrix, base, site
+"""Traffic controllers and the east service rack. Local +X faces the door."""
+from parts import Instance, base, direction, site
 from .crossing import crossing_cabinet
 
 
+def rack(o):
+    o.obj['variant']='service_rack'
+    o.box('pad','concrete',(.19,0,.04),(2.33,1.28,.23))
+    for x in (-.711,-.08):
+        o.post('strut','zinc',x,0,.15,1.96,.034)
+        o.post('flange','metal',x,0,.151,.19,.085)
+    for z in (.817,1.56,1.907):
+        o.box('channel','metal',(-.39,0,z),(.943,.088,.068))
+    for x,z,w,h in ((-.53,1.48,.477,.524),(-.119,1.332,.275,.502),(-.659,.905,.213,.277)):
+        o.box('switch','zinc',(x,-.136,z),(w,.207,h))
+        o.box('cover','aluminium',(x,-.245,z),(w+.012,.026,h+.012))
+        o.post('conduit','metal',x,-.114,.14,z,.023)
+    o.box('meter','zinc',(.812,0,.606),(.682,.516,.901))
+    o.box('door','aluminium',(.812,-.264,.596),(.63,.026,.817))
+    o.box('hood','metal',(.812,0,1.073),(.719,.593,.052))
+
+
+def controller(o,top,w,d,h,variant):
+    o.obj['variant']=variant
+    z=top-o.start.z
+    b=z-h
+    o.box('pad','plinth',(0,0,(b-.144)/2),(d+.215,w+.124,b+.144))
+    o.box('sill','metal',(0,0,b+.022),(d+.017,w+.019,.044))
+    o.box('case','zinc',(0,0,b+h/2-.014),(d,w,h-.083))
+    o.box('drip_edge','metal',(.009,0,z-.079),(d+.042,w+.036,.024))
+    o.box('hood','aluminium',(.015,0,z-.034),(d+.066,w+.047,.068))
+    for x in (-1,1):
+        for y in (-1,1):
+            o.post('anchor','metal',x*(d/2+.041),y*(w/2-.051),b,b+.034,.022,n=6)
+    x=d/2
+    mid=b+h/2-.018
+    o.box('seal','iron',(x+.005,0,mid),(.014,w-.069,h-.196))
+    o.box('door','aluminium',(x+.019,0,mid),(.027,w-.087,h-.212))
+    o.box('lock','metal',(x+.043,w/2-.13,mid),(.016,.078,.216))
+    o.box('handle','iron',(x+.073,w/2-.13,mid),(.044,.034,.176))
+    for v in (.19,h/2,h-.22):
+        o.post('hinge','metal',x+.033,-w/2+.042,b+v-.066,b+v+.066,.014)
+    if variant=='small':
+        return
+    for i in range(7):
+        o.box('louver','metal',(x+.042,-.16,z-.385+i*.026),(.022,.344,.012))
+    o.box('rain_lip','zinc',(x+.063,-.16,z-.194),(.082,.393,.026))
+    if variant in ('radio','distribution','relay'):
+        width,height=(.443,.658) if variant=='distribution' else (.315,.397)
+        y=w/2
+        o.box('relay','plinth',(-.029,y+.124,z-.486),(width,.251,height))
+        o.box('lid','store',(-.029,y+.262,z-.486),(width+.018,.03,height+.014))
+        o.post('feeder','metal',-.063,y+.073,b,z-.472,.016)
+    if variant in ('radio','distribution','receiver','service'):
+        o.post('antenna_mount','metal',-.105,-.28,z,z+.041,.067)
+        o.post('receiver','trim',-.105,-.28,z+.041,z+.126,.054,.048,20)
+        if variant=='receiver':
+            o.box('rack','metal',(0,0,z+.173),(.426,.574,.064))
+
+
 def cabinets():
-    for x,y,*extra in site['cabinets']:
+    for i,(x,y,*extra) in enumerate(site['cabinets'],1):
         if extra:
             crossing_cabinet(x,y,extra[0])
             continue
-        o = Instance('cabinet','misc',base((x,y)))
-        o.box('pad','concrete',(0,0,.053),(.92,.77,.27))
-        o.box('case','zinc',(0,0,.888),(.737,.587,1.406))
-        o.box('lid','metal',(0,0,1.621),(.78,.634,.063))
-        o.box('door','aluminium',(0,-.303,.9),(.68,.043,1.321))
-        o.box('handle','iron',(.242,-.338,.905),(.034,.04,.165))
-        for i in range(6):
-            o.box('vent','steel',(-.12,-.33,1.307+i*.033),(.278,.013,.012))
-        for h in (.37,.902,1.445):
-            o.post('hinge','steel',-.339,-.321,h-.058,h+.058,.012)
-        o.box('door_seal','iron',(0,-.299,.902),(.702,.009,1.35))
-        o.box('lock','metal',(.242,-.329,.904),(.081,.013,.222))
-        o.box('hood','zinc',(-.12,-.349,1.514),(.313,.061,.025),Matrix.Rotation(.24,3,'X'))
-        for x0 in (-.305,.305):
-            for y0 in (-.227,.227):
-                o.post('anchor','metal',x0,y0,.125,.203,.02,n=6)
+        if i==8:
+            o=Instance('cabinet','misc',base((x,y)))
+            rack(o)
+        else:
+            top,face,w,d,h,variant=site['controllers'][str(i)]
+            o=Instance('cabinet','misc',base((x,y)),direction(face))
+            controller(o,top,w,d,h,variant)
         o.finish()

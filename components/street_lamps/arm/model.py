@@ -1,10 +1,8 @@
-"""Short slipfitter from the pole cap to the shoebox head."""
-
-
-def arm(o):
+"""The two short rectangular fixture mounts on the site."""
+def arm(o,long_arm):
     path='street_lamp/arm'
-    o.box('cleat','iron',(.087,0,9.194),(.064,.117,.20),path=path)
-    o.box('arm','slate',(.261,0,9.217),(.335,.076,.094),path=path)
-    o.rod('slipfitter','iron',(.326,0,9.22),(.461,0,9.22),.058,n=16,path=path)
-    for z in (9.157,9.26):
-        o.rod('bolt','zinc',(.094,0,z),(.136,0,z),.012,n=6,path=path)
+    length=.432 if long_arm else .133
+    o.box('cleat','iron',(.088,0,9.196),(.044,.117,.20),path=path)
+    o.box('arm','slate',(.096+length/2,0,9.211),(length,.076,.094),path=path)
+    for z in (9.148,9.263):
+        o.rod('bolt','zinc',(.094,0,z),(.126,0,z),.011,n=6,path=path)

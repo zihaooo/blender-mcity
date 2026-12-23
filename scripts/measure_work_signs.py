@@ -2,7 +2,7 @@
 
 Measure the top and lateral corners of each orange panel on the original
 camera grid. The lower corner often overlaps a sandbag, cone or stand.
-Measured centres describe the sheet, while site.json records the stand anchor.
+The fitted reference point is 43 mm behind the face centre, as in site.json.
 """
 import argparse
 import csv
@@ -20,11 +20,16 @@ from mcity.observe import candidates, index, photo
 
 
 def corners(params,grade):
-    x,y,h,bearing,radius,roll = params
+    x,y,h,bearing,radius,roll,pitch = params
     a = np.deg2rad(bearing)
-    t = np.arange(4)*np.pi/2-np.deg2rad(roll)
-    return np.c_[x-radius*np.sin(t)*np.cos(a), y+radius*np.sin(t)*np.sin(a),
-                 h+grade+radius*np.cos(t)]
+    r,t = np.deg2rad([roll,pitch])
+    normal = np.array([np.sin(a),np.cos(a),0])
+    lateral = np.array([-np.cos(a),np.sin(a),0])
+    up = np.array([0,0,1])
+    u = np.cos(r)*lateral+np.sin(r)*up
+    v = np.cos(t)*(np.cos(r)*up-np.sin(r)*lateral)+np.sin(t)*normal
+    center = np.array([x,y,h+grade])+.043*normal
+    return center+radius*np.stack([v,u,-v,-u])
 
 
 def detect(frame,uv,pred):
@@ -49,13 +54,11 @@ def detect(frame,uv,pred):
 
 
 def measure(row,z):
-    x,y,bearing,kind,h,side,roll = row
+    x,y,bearing,kind,h,side,roll,pitch = row
     grade = z(np.array([x,y]))
     views,poses,cams = index()
     center = np.array([x,y,h+grade])
-    yaw = np.deg2rad(bearing)
-    # Actual visible face is 62.5 mm ahead of the upright.
-    initial = np.array([x+.0625*np.sin(yaw),y+.0625*np.cos(yaw),h,bearing,side/np.sqrt(2),roll])
+    initial = np.array([x,y,h,bearing,side/np.sqrt(2),roll,pitch])
 
     def predict(p,i):
         return project(corners(p,grade),poses[i],cams[i])[0]
@@ -71,7 +74,7 @@ def measure(row,z):
         raise ValueError(f'Too few corner observations for {row}')
 
     def residual(p):
-        prior = (p-initial)/[.09,.09,.10,15,.06,7]
+        prior = (p-initial)/[.09,.09,.10,15,.06,7,8]
         errors = [((predict(p,i)[[0,1,3]]-a)*100/r).ravel() for i,a,r in obs]
         return np.hstack([*errors,prior])
 
@@ -82,7 +85,7 @@ def measure(row,z):
                    top_px=round(diff[0],2),right_px=round(diff[1],2),left_px=round(diff[2],2),
                    fit_x=round(fit[0],3),fit_y=round(fit[1],3),fit_h=round(fit[2],3),
                    fit_bearing=round(fit[3]%360,1),fit_side=round(fit[4]*np.sqrt(2),3),
-                   fit_roll=round(fit[5],1))
+                   fit_roll=round(fit[5],1),fit_pitch=round(fit[6],1))
 
 
 def main(out):

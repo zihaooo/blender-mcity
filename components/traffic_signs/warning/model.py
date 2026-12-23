@@ -1,6 +1,6 @@
 """Traffic signs / warning. Dimensions in metres."""
 from parts import cos, pi, sin
-from components.traffic_signs.panel.model import INK, arrow, board, diamond, panel, stroke, walker
+from components.traffic_signs.panel.model import IN, INK, arrow, blank, board, diamond, panel, rectangle, stroke, walker
 from .crossing import solar_crossings
 
 
@@ -12,30 +12,63 @@ def ped(o,z,hand,side=1):
     arrow(o,x,low,(-hand*.21,.103),(hand*.21,-.112),.078,side)
 
 
-def warning(o,z,kind):
+def fasteners(o,x,z,spacing):
+    for h in (z-spacing/2,z+spacing/2):
+        o.rod('washer','aluminium',(x,0,h),(x+.002,0,h),.013,n=20)
+        o.rod('hex_head','zinc',(x+.002,0,h),(x+.009,0,h),.0085,n=6)
+        o.rod('nut','zinc',(-.036,0,h),(-.0254,0,h),.009,n=6)
+
+
+def two_direction(o,z):
+    # W1-7, SHS 2012 sheet. Mcity has rounded, swept-back shoulders.
+    x = board(o,z,48*IN,24*IN,'warning_yellow',inset=.5*IN,border=.75*IN,r=1.875*IN,ink='sign_ink')
+    # One continuous ink surface. Mirror the tangent arc and the notch in
+    # both axes, leaving a 6.5 inch shaft and no coplanar overlap.
+    q = [(19.75,0)]
+    for i in range(19):
+        a = (53+141*i/18)*pi/180
+        q.append((6.7+cos(a),7.75+sin(a)))
+    q.append((6.8,3.25))
+    upper = q+[(-u,v) for u,v in reversed(q)]
+    outline = upper+[(u,-v) for u,v in reversed(upper[1:-1])]
+    panel(o,'two_direction_arrow','sign_ink',x,z,[(u*IN,v*IN) for u,v in outline])
+    fasteners(o,x+INK,z,15*IN)
+
+
+def chevron(o,z,width):
+    # W1-8. The three smaller boards have wider margins than the 24 in panels.
+    height,margin,spacing = {18:(24,1,18), 24:(30,.875,24)}[width]
+    o.obj['width_in'] = width
+    w = width*IN/2
+    h = (height/2-margin)*IN
+    x = blank(o,z,rectangle(2*w,height*IN,IN),'warning_yellow',IN)
+    tip = w-margin*IN
+    panel(o,'chevron','sign_ink',x,z,[(-tip,0),(0,h),(tip,h),(0,0),(tip,-h),(0,-h)])
+    fasteners(o,x+INK,z,spacing*IN)
+
+
+def warning(o,z,kind,width=None):
     if kind.startswith('walk'):
         ped(o,z,1 if kind=='walk_right' else -1)
     elif kind=='chevron':
-        width,height = (.487,.627) if o.start.x<0 else (.565,.706)
-        x = board(o,z,width,height,'yellow')
-        panel(o,'chevron','iron',x,z,[(a*width,b*height) for a,b in
-              [(.42,.48),(-.02,0),(.42,-.48),(-.04,-.48),(-.458,0),(-.04,.48)]])
+        chevron(o,z,width)
     elif kind=='both':
-        x = board(o,z,1.17,.61,'yellow')
-        for s in (-1,1):
-            arrow(o,x,z,(-.04*s,0),(.50*s,0),.115)
+        two_direction(o,z)
     else:
         x = diamond(o,z,size=.9144 if kind in ('roundabout','stop_ahead') else .762)
         if kind in ('left','right','winding'):
             s = -1 if kind=='left' else 1
             pts = [(-.126,-.32),(-.126,-.086),(-.087,.024),(0,.115),(.124,.147)]
             if kind=='winding':
-                pts = [(-.06,-.315),(.067,-.194),(.051,-.08),(-.088,.04),(-.081,.14),(.042,.211)]
+                pts = [(-.082,-.331),(.105,-.194),(.083,-.112),(-.129,.019),(-.117,.09),(.053,.206)]
             for _ in range(3):
                 pts = [pts[0]]+[(a+(c-a)*t,b+(d-b)*t) for (a,b),(c,d) in zip(pts,pts[1:])
                                   for t in (.25,.75)]+[pts[-1]]
             stroke(o,x,z,[(a*s,b) for a,b in pts],.085)
-            arrow(o,x+INK,z,((pts[-1][0]-.05)*s,pts[-1][1]),(.295*s,pts[-1][1]),.087)
+            if kind=='winding':
+                arrow(o,x+INK,z,(-.036,.147),(.184,.297),.094)
+            else:
+                arrow(o,x+INK,z,((pts[-1][0]-.05)*s,pts[-1][1]),(.295*s,pts[-1][1]),.087)
         elif kind=='roundabout':
             for k in range(3):
                 a = k*2*pi/3
@@ -50,7 +83,9 @@ def warning(o,z,kind):
             o.rod('octagon','vermilion',(x,0,z-.102),(x+.012,0,z-.102),.202,n=8,phase=pi/8)
             arrow(o,x,z,(0,.13),(0,.392),.081)
         elif kind=='freeway':
-            o.text('FREEWAY / ENDS',(x+.005,0,z),.15,'iron')
+            from components.traffic_signs.panel.alphabet import legend
+            legend(o,'PAVEMENT',x,z+.069,.092,width=.571)
+            legend(o,'ENDS',x,z-.068,.092)
 
 
 def cross_ahead(o,z):

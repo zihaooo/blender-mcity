@@ -1,5 +1,6 @@
 """Traffic lights / head. Dimensions in metres."""
-from parts import Instance, ROOT, Vector, cos, direction, np, sin, uv_map
+from parts import Instance, Matrix, ROOT, Vector, cos, direction, np, sin, uv_map
+from components.traffic_signs.panel.model import panel, rectangle
 import bpy
 
 
@@ -26,15 +27,16 @@ def components():
 
 def special(o,kind,template):
     if kind=='pedestrian':
-        o.box('case','gold',(-.10,0,0),(.2,.47,.46))
-        o.box('face','iron',(.005,0,0),(.02,.436,.425))
-        o.box('shade','iron',(.075,0,.225),(.16,.46,.02))
+        panel(o,'case','gold',-.203,0,rectangle(.47,.46,.056),depth=.2)
+        panel(o,'face','iron',-.003,0,rectangle(.436,.425,.038),depth=.02)
+        panel(o,'back','gold',-.219,0,rectangle(.396,.388,.048),depth=.016)
+        panel(o,'shade','iron',-.012,0,rectangle(.469,.458,.05),depth=.116,
+              holes=[rectangle(.437,.426,.035)])
         for i in (-1,1):
-            o.box('shade','iron',(.05,.224*i,0),(.11,.015,.45))
             o.post('hinge','metal',-.03,.232*i,-.186,.186,.012)
             o.box('latch','zinc',(.01,.236*i,0),(.04,.016,.076))
         for z in np.linspace(-.184,.184,15):
-            o.box('louvre','slate',(.028,0,z),(.037,.407,.0025))
+            o.box('louvre','slate',(.041,0,z),(.048,.407,.0025))
         return
     if kind=='cluster':
         lamps = [(-.212,.18,'red'),(.212,.18,'amber'),(0,-.18,'green')]
@@ -48,8 +50,10 @@ def special(o,kind,template):
     # Same door, ring, tilted visor and curved LED cover as head 050.
     # Each original part is already centred on its own lamp in the stack.
     for j,(y,z,col) in enumerate(lamps):
-        o.box('section','gold',(-.103,y,z),(.194,.353,.353))
-        o.box('rear','gold',(-.205,y,z),(.028,.294,.31))
+        panel(o,'section','gold',-.2,z,rectangle(.353,.353,.027),depth=.194,origin=(0,y,0),
+              rotation=Matrix.Identity(3))
+        panel(o,'rear','gold',-.219,z,rectangle(.294,.31,.039),depth=.028,origin=(0,y,0),
+              rotation=Matrix.Identity(3))
         for sign in (-1,1):
             o.post('hinge','gold',-.029,y-.181,z+sign*.11-.032,z+sign*.11+.032,.014)
             o.rod('latch','metal',(-.047,y+.18,z+sign*.11),(.025,y+.18,z+sign*.11),.009)

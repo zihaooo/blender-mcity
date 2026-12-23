@@ -3,7 +3,7 @@ from parts import Instance, Matrix, Vector, angle, base, direction, pi, site
 from components.traffic_signs.panel.model import radians
 
 
-def blade(o,z,label,angle=0,blank_back=False):
+def blade(o,z,label,angle=0,blank_back=False,badge=True):
     # Freestanding street blades can have a plain galvanized back.
     rot = Matrix.Rotation(angle,3,'Z')
     w = max(.812,len(label)*.065+.12)
@@ -14,8 +14,10 @@ def blade(o,z,label,angle=0,blank_back=False):
             continue
         stem,_,suffix=label.rpartition(' ')
         # Street boards have a smaller suffix and Mcity badge at the left.
-        for text,y,size,colour in [('M',-.43*w,.097,'gold'),(stem,-.016*w,.201,'white'),
-                                   (suffix,.406*w,.115,'white')]:
+        parts = [('M',-.43*w,.097,'gold')] if badge else []
+        parts += [(stem,(-.016 if badge else -.068)*w,.201,'white'),
+                  (suffix,.406*w,.115,'white')]
+        for text,y,size,colour in parts:
             t=o.text(text,rot @ Vector((side*.009,side*y,z)),size,colour,side=side)
             t.scale.x=min(.94,(.674*w)/(max(len(text),1)*size*.585))
             t.rotation_euler.z+=angle
@@ -33,11 +35,12 @@ def street_names():
         if cross==['parallel_parking']:
             o.post('parking_post','metal',0,0,z-.13,z+.698,.03,n=8,path='traffic_sign/post')
             turn = Matrix.Rotation(radians(-45),3,'Z')
-            for dx,m,w,h in [(.036,'street_green',.47,.694),(.049,'white',.446,.67)]:
-                o.box('parking',m,turn @ Vector((dx,0,z+.552)),(.014,w,h),turn,'traffic_sign/regulatory')
-            text = o.text('PARALLEL / PARKING / ONLY',turn @ Vector((.06,0,z+.552)),
-                          .084,'street_green','traffic_sign/regulatory')
-            text.rotation_euler.z -= pi/4
+            for dx,m,w,h in [(.036,'street_green',.305,.457),(.049,'white',.288,.44)]:
+                o.box('parking',m,turn @ Vector((dx,0,z+.414)),(.014,w,h),turn,'traffic_sign/regulatory')
+            for j,line in enumerate(('PARALLEL','PARKING','ONLY')):
+                text = o.text(line,turn @ Vector((.06,0,z+.522-.108*j)),
+                              .049,'street_green','traffic_sign/regulatory')
+                text.rotation_euler.z -= pi/4
         elif cross:
             o.post('clip','zinc',0,0,z+.14,z+.2,.035)
             blade(o,z+.324,cross[0],pi/2)

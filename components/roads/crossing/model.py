@@ -6,7 +6,17 @@ from components.traffic_signs.other.model import crossbuck
 def crossing():
     for x,y,az in site['crossing_signals']:
         o = Instance('crossing_signal','road/crossing',base((x,y)),direction(az))
-        o.post('mast','zinc',0,0,-.15,4.29,.088)
+        o.box('plinth','concrete',(0,0,-.041),(.45,.45,.19))
+        o.box('foot','zinc',(0,0,.08),(.419,.419,.052))
+        o.post('socket','metal',0,0,.106,.461,.122,.098,n=24)
+        for s in (-1,1):
+            for t in (-1,1):
+                o.post('anchor','zinc',s*.166,t*.166,.106,.14,.024,n=6)
+                o.beam('brace','metal',(s*.162,t*.101,.116),
+                       (s*.078,t*.064,.407),.017,.045)
+        o.box('junction','zinc',(0,-.131,.298),(.231,.142,.263))
+        o.box('cover','metal',(0,-.207,.298),(.243,.015,.276))
+        o.post('mast','zinc',0,0,.441,4.29,.068,n=24)
         o.box('drive','metal',(0,.24,1.1),(.46,.48,.59))
         for i in range(12):
             o.box('gate','vermilion' if i%2 else 'white',(0,.32,1.5+i*.405),(.104,.137,.405))

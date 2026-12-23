@@ -59,9 +59,14 @@ def surfaces():
     pavement = outer.difference(sh.union_all(list(blocks.values())))
     # The eastern return is a gravel track. Keep a short concrete apron
     # at the highway and use the surveyed radius of the outside loop.
-    access = pavement.intersection(sh.Polygon([(132.56,98.99),(131.78,99.88),(130.83,100.54),
-        (130.94,106),(130.57,152.75),(156.4,153.05),(169.3,155.63),(175,106)]))
+    access = pavement.intersection(sh.Polygon([(133.0,93.2),(133.03,99.55),(132.34,100.8),
+        (131.2,106),(131.2,151.8),(157.5,151.8),(160.51,150.96),
+        (161.79,149.78),(167.93,150.98),(177,101)]))
     pavement = pavement.difference(access)
+    # Paved service aprons adjoining the office ramp and garage door.
+    yard = sh.Polygon([(-51,200),(-51,206),(-40,206),(-40,216),(-25.75,221),
+                       (-24.95,218.3),(-25.37,215.24),(-25.58,215.04),(-25.44,202),(-26,200)])
+    pavement = pavement.union(yard)
     north, south = (LAYOUT['roundabouts'][side] for side in ('north', 'south'))
     highway = sh.Polygon([(108,279),(132,279),(131,75),(127,10),(121,-15),
                           (109,-15),(109,65)])
@@ -71,8 +76,13 @@ def surfaces():
             'west_apron':sh.box(-53,183,-25.4,204)}
     for side, pad in pads.items():
         layers['pad_' + side] = pad.intersection(pavement)
+    # Flush concrete test slab inside the southeastern asphalt pad.
+    layers['pad_concrete'] = sh.Polygon(LAYOUT['test_slab']).intersection(layers['pad_southeast'])
     for idx, (x,y,dx,dy) in enumerate(LAYOUT['intersections']):
         layers[f'intersection_{idx:02}'] = sh.box(x-dx,y-dy,x+dx,y+dy).intersection(pavement)
+    layers['pad_office'] = yard
+    layers['segment_driveway'] = sh.Polygon([(-26.35,215.74),(-25.65,215.32),(-12.66,215.1),
+                                             (-10.28,218.97),(-26.32,219.5)]).intersection(pavement)
     layers['bridge'] = sh.box(*LAYOUT['bridge']).intersection(pavement)
     layers['crossing'] = sh.Polygon([(-25,132.3),(-25,136),(-11,133.8),(-11,130.1)]).intersection(pavement)
     # Pale concrete lane on the west side of the high-speed straight.
@@ -103,7 +113,11 @@ def surfaces():
     # beside the western facade ends at the grass, along with its curb.
     west = blocks['west_block'].boundary.intersection(sh.union_all([
         sh.box(-10.1,106,17,149), sh.box(-5.91,148,17,155)]))
-    outer_west = blocks['outer_west'].boundary.difference(sh.box(-25,-12,-12,12))
+    # g01437/1 and g05194/1 show the lane-closure stand on stone.
+    # The concrete return starts at the north end of this shoulder.
+    west_straight = sh.box(-25,10,-20.94,42)
+    west_shoulder = sh.box(-25,-12,-12,12).union(west_straight)
+    outer_west = blocks['outer_west'].boundary.difference(west_shoulder)
     curb = curb.union(west.buffer(.09)).union(outer_west.buffer(.09))
     # The west side of the pedestrian crossing has a painted shoulder.
     south = blocks['south_block'].boundary.difference(sh.box(56,50,78,76.3))
@@ -119,6 +133,11 @@ def surfaces():
                 (60,42),(40,18),(29,10),(7,-4),(12,-32)]))
     curb = curb.union(kerb.buffer(.09))
     gutter = kerb.buffer(.36,cap_style='flat').intersection(pavement)
+    # North crossing at the two drums. The curb returns on either side
+    # of the dropped landing, with the pan continuing across its toe.
+    north_walk = blocks['north_west'].boundary.intersection(sh.box(54,212,70,222))
+    curb = curb.union(north_walk.buffer(.085,cap_style='flat'))
+    gutter = gutter.union(north_walk.buffer(.46,cap_style='flat').intersection(pavement))
     gutter = gutter.union(blocks['east_split'].buffer(.09).difference(split))
     for key in ('main_block','upper_town'):
         gutter = gutter.union(blocks[key].buffer(.36).intersection(pavement))
@@ -127,6 +146,12 @@ def surfaces():
     gutter = gutter.union(west.buffer(.36).intersection(pavement))
     gutter = gutter.union(medians.intersection(sh.box(16,56,29,73)).buffer(.34))
     gutter = gutter.union(medians.intersection(sh.box(61,161,75,168)).buffer(.34))
+    # The western splitter and the inside curve share a concrete pan.
+    for name in ('west_split','outer_west','west_field'):
+        rim = blocks[name].boundary.intersection(sh.box(-23.32,37,3,57.5))
+        if name=='outer_west':
+            rim = rim.difference(west_shoulder)
+        gutter = gutter.union(rim.buffer(.39).intersection(pavement))
     layers['curb_gutter'] = gutter
     layers['segment_concrete'] = sh.box(28.2,95,73.5,108.5).intersection(pavement)
     layers['gravel'] = perimeter(EDGES['gravel']).intersection(gate).union(access)
@@ -138,6 +163,15 @@ def surfaces():
         block = blocks[name]
         strip = block.boundary.intersection(sh.box(*bounds)).buffer(width)
         layers['gravel'] = layers['gravel'].union(strip.intersection(block))
+    verge = blocks['outer_west']
+    strip = verge.boundary.intersection(west_straight).buffer(1.21,cap_style='flat')
+    layers['gravel'] = layers['gravel'].union(strip.intersection(verge))
+    # The entry flares into a broad stone verge below the western W-beam.
+    # Trim to the actual asphalt curve, including the radius at the gate.
+    entrance = sh.Polygon(EDGES['gate_gravel'])
+    layers['gravel'] = layers['gravel'].union(entrance.difference(outer))
+    outlet = outer.boundary.intersection(sh.box(-24.4,-37.4,-6.7,-30.6))
+    layers['gravel'] = layers['gravel'].union(outlet.buffer(.68).difference(outer))
     # The light apron at the foot of the rail approach is flush with the asphalt.
     layers['segment_paver'] = sh.Polygon([(-16.95,114.65),(-17.62,108.21),
         (-10.08,108.1),(-10.08,112.1),(-15.66,115.45)]).intersection(pavement)
@@ -149,8 +183,32 @@ def surfaces():
     for key in ('bypass_north','bypass_south'):
         verge = blocks[key]
         layers['gravel'] = layers['gravel'].union(verge.difference(verge.buffer(-.46)))
-    shoulder = blocks['north_loop'].intersection(sh.box(83,204,106,290))
-    layers['gravel'] = layers['gravel'].union(shoulder.intersection(blocks['north_loop'].boundary.buffer(.42)))
+    loop = blocks['north_loop']
+    shoulder = loop.boundary.intersection(sh.box(83,204,109.5,290))
+    layers['gravel'] = layers['gravel'].union(shoulder.buffer(.66).intersection(loop))
+    # Cut tyres at the western highway edge stand on the stone strip.
+    pad_edge = loop.boundary.intersection(sh.box(110,175,112,312))
+    layers['gravel'] = layers['gravel'].union(pad_edge.buffer(.74).intersection(loop))
+    layers['gravel'] = layers['gravel'].union(sh.Polygon(LAYOUT['east_repair']))
+    # A light stone verge follows the outer ramp stripe and the tunnel walls.
+    ramp = outer.boundary.intersection(sh.box(132.8,192,177,284))
+    layers['gravel'] = layers['gravel'].union(ramp.buffer(.84).difference(outer))
+    # Shoulders on both sides of the south ramp. Keep the white lines
+    # on pavement through the approach to the merge.
+    outer_road = outer.boundary.intersection(sh.box(130,20,141,91))
+    inner_road = blocks['south_ramp'].boundary.intersection(sh.box(128.8,26,136,65))
+    layers['gravel'] = layers['gravel'].union(outer_road.buffer(1.05).difference(outer))
+    layers['gravel'] = layers['gravel'].union(inner_road.buffer(.61).intersection(blocks['south_ramp']))
+    # At the merge the ramp stripe follows the tapered stone strip
+    # well beyond the attenuator. The concrete footing ends before drum 9.
+    gore = blocks['south_ramp']
+    stone = gore.intersection(sh.box(125,60.94,131,78))
+    west_lip = gore.boundary.intersection(sh.box(124,36,127,61.45))
+    layers['gravel'] = layers['gravel'].union(stone).union(west_lip.buffer(.54).intersection(gore))
+    layers['segment_paver'] = layers['segment_paver'].union(
+        sh.Polygon(LAYOUT['attenuator_slab']).intersection(pavement))
+    tunnel = sh.LineString([(-26.02,67.54),(-23.89,85.93)]).buffer(4.4,cap_style='flat')
+    layers['gravel'] = layers['gravel'].union(tunnel.difference(pavement))
     layers['sidewalk'] = walk
     layers['island'] = medians
     walks = sh.union_all([sh.Polygon(verts) for verts in LAYOUT['crossing_walks']]).difference(pavement)

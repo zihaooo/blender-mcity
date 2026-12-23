@@ -215,7 +215,7 @@ if __name__=='__main__':
         p.error('Use --map with --reference')
     sites = read(opts.sites)
     drive = Drive()
-    excluded = set(np.load(BACKBONE/'sfm_backbone.npz')['g']) | {v['g'] for v in read(WORK/'review.json')}
+    excluded = set(np.load(BACKBONE/'sfm_backbone.npz')['g']) | {v['g'] for v in read(WORK/'review.json') if v.get('drive','fns')=='fns'}
     keys = [(g,c) for s in sites for g,c in s['views'][:3]]
     assert len(set(keys)) == len(sites)*3
     assert all(k in drive.ids and k[0] not in excluded for k in keys)

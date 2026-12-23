@@ -50,20 +50,31 @@ def line(key,i,xy,r,hmin):
     check(key,i,samples,r,hmin)
 
 
-for key,r,ht in [('street_lamps',.55,.75),('globes',.5,.75),('drums',.51,.25),('posted_signs',.55,1.4),
+for key,r,ht in [('furniture',.55,.28),('street_lamps',.55,.75),('globes',.5,.75),('drums',.51,.25),('posted_signs',.55,1.4),
+                 ('pails',.16,.2),('bare_sign_posts',.29,.5),
                  ('street_names',.64,1.65),('work_signs',.74,.28),('blue_cabinets',.88,1.3),
                  ('utility_poles',.5,3),('solar_crossings',.54,2.9),('crash_barrels',.46,.38),('ballast',.4,.24),
                  ('cones',.29,.24),('yield_posts',.34,.47),('hydrants',.34,.38),('planters',.58,.45),('stones',.65,.245),('cabinets',.98,.65),('crossing_signals',.65,2)]:
     for i,row in enumerate(site[key]):
-        check(key,i,[row[:2]],r,ht)
-for key,r,ht in [('gates',.38,.53),('facades',.65,2),('frames',1,5),('fences',1.6,1),('guardrails',1,.38),('barriers',1,.4)]:
+        if key == 'hydrants' and len(row) == 5:
+            # Sample the tilted barrel and bonnet as well as the buried socket.
+            tilt, az = np.radians(row[3:])
+            step = np.sin(tilt)*np.array([np.sin(az), np.cos(az)])
+            check(key,i,[row[:2]+step*d for d in (.32,.57)],r,ht)
+        else:
+            check(key,i,[row[:2]],r,ht)
+for key,r,ht in [('gates',.38,.53),('facades',.65,2),('frames',1,5),('fences',1.6,1),('guardrails',1,.38),('barriers',1,.4),('crash_cushions',.42,.22)]:
     for i,row in enumerate(site[key]):
-        line(key,i,row[:2] if key=='facades' else row,r,ht)
+        line(key,i,row[:2] if key in ('facades','crash_cushions') else row,r,ht)
 for i,xy in enumerate(site['divider']['posts']):
     check('divider_post',i,[xy],.23,.55)
 for i,(a,b,y,top) in enumerate(site['gantries']):
     line('gantry',i,[(a,y),(b,y)],1.6,5)
 check('gate_post',0,[site['gate_post']],.38,1)
+for name, plan in site['service_yard'].items():
+    x, y, _ = plan['front']
+    half = plan['width']/2
+    line(name,0,[(x,y-half),(x,y+half)],.64,1.5)
 line('tunnel',0,site['tunnel'],1.8,3.5)
 for key,r,ht in [('blue_cover',.65,.4),('snow_maker',.8,1.6),('bus_stop',2.7,2),('pavilion',3.2,2.6),('water_tower',4,27),('cantilever',1,4)]:
     check(key,0,[site[key][:2]],r,ht)

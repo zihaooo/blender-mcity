@@ -16,6 +16,7 @@ dependencies = [
     "triangle>=20250106",
     "shapely>=2.2.0",
     "scikit-image>=0.26.0",
+    "pyyaml>=6.0.5",
 ]
 
 [build-system]

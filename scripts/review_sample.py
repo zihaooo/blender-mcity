@@ -1,7 +1,8 @@
-"""Keep S-iter intact and supplement it with the user's chosen backbone instants."""
+"""Build one calibrated manifest, preserving S-iter and all requested review views."""
 import csv
 import json
-from mcity import ROOT, WORK, DRIVE
+from mcity import ROOT, WORK, DRIVE, n24
+from mcity.review import instants
 from mcity.camera import CAMS, pinhole
 
 request=json.loads((ROOT/'layout/review.json').read_text())
@@ -23,6 +24,7 @@ for g in request['additional_instants']:
         sample.append(dict(g=g,cam=cam,base=str(base.relative_to(DRIVE)),file=file,
                            pose=poses[g,cam],pinhole=pinhole(cam)))
     seen.add(g)
-assert len(sample)==len(set((v['g'],v['cam']) for v in sample))
+sample.extend(n24.review_views())
+groups=instants(sample)
 (WORK/'review.json').write_text(json.dumps(sample))
-print(len(sample),'unique images',len(seen),'instants')
+print(len(sample),'unique images',len(groups),'instants')

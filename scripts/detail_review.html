@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mcity · Object details</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1923;color:#edf2f5;font:15px/1.5 system-ui}
+main,header{max-width:1540px;margin:auto;padding:20px 4%}header{border-bottom:1px solid #435461}
+a{color:#92d9ef;text-underline-offset:4px}nav,header,.bar,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+strong{color:#ffd05a;letter-spacing:.09em}nav{margin-left:auto}
+section{position:sticky;top:0;background:#0e1923;z-index:1;padding:12px 0;border-bottom:1px solid #304655}
+.bar{justify-content:space-between}button,select,input{font:inherit;color:inherit;accent-color:#ffce45}
+select,input[type=search],button{padding:8px 12px;background:#1d3140;border:1px solid #455561;border-radius:6px}
+select{max-width:90vw}button{cursor:pointer}button[aria-pressed=true]{border-color:#ffd05a;color:#ffd05a}
+h1{font-size:23px;margin:17px 0 0}h2{font-size:16px;margin:26px 0 10px}
+p,small,figcaption{color:#bccee0}p{margin:6px 0}figure{flex:1;margin:0;min-width:158px}
+.row{align-items:start;gap:11px}img{display:block;width:100%;border-radius:5px;margin-top:6px}
+.wipe{max-width:890px;position:relative;overflow:hidden;margin:auto}
+.wipe img{margin:0}.slice{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
+.rule{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;background:#ffd05a}
+@media(max-width:740px){section{position:static}main,header{padding:10px 3%}.row{display:block}figure{margin-bottom:12px}}
+</style>
+<header><strong>MCITY</strong> Object details <nav><a href="index.html">Inventory</a><a href="changes.csv">Changes</a><a href="contours.csv">Contour scores</a></nav></header>
+<main>
+<section>
+<div class="bar"><div class="row"><input type="search" id="find" placeholder="Find an assembly" aria-label="Find an assembly"><select id="names" aria-label="Assembly"></select></div>
+<div class="row"><button id="all">All three</button><button id="old"></button><button id="now"></button>
+<input type="range" id="split" aria-label="Photo width" min="0" max="100" value="50"></div></div>
+</section>
+<h1 id="name"></h1><p id="notes"></p><div id="cards"></div>
+</main>
+<script>
+const [versions,entries,focus]=__DATA__;
+if(focus){
+ document.querySelector('nav').innerHTML='<a href="contact.jpg">Contact sheet</a><a href="instances.csv">Inventory</a><a href="windows.csv">Crop windows</a>';
+ document.title='Mcity · Component review';
+}
+const el=id=>document.getElementById(id), menu=el('names'), rows=new Map(entries.map(r=>[r[0],r]));
+let mode='all';
+const modes=['all','old','now'];
+el('old').textContent='Photo / '+versions[0];
+el('now').textContent='Photo / '+versions[1];
+function select(){
+ const row=rows.get(menu.value);
+ for(const id of modes)el(id).setAttribute('aria-pressed',String(mode===id));
+ el('split').disabled=mode==='all';
+ el('cards').replaceChildren();
+ if(!row){el('name').textContent='No matching assembly';el('notes').textContent='';return}
+ const [name,items,delta,n,views]=row;
+ el('name').textContent=name;
+ el('notes').textContent=n===null?'Compare identical pixel windows from the photograph and both Blender versions. Select a split view and drag the slider.':
+ views+' visible views · '+n.toLocaleString()+' measured contour pixels · '+(delta===null?'No comparable score':(delta>0?'+':'')+delta.toFixed(2)+' percentage points within 5 px of a photo edge')+'. Occlusions and shadows can affect the score.';
+ if(!items.length)el('cards').textContent='No usable camera crop. See the inventory for geometry and placement.';
+ for(const [title,prefix,key] of items){
+   const card=document.createElement('article');
+   let s=focus?'<h2>'+title+'</h2>':'<h2>'+title+' &nbsp; <a href="index.html#'+key+'">'+key+' ↗</a></h2>';
+   const src=tag=>prefix+tag+'.jpg';
+   if(mode==='all'){
+     s+='<div class="row">';
+     for(const tag of ['drive',...versions]){
+       const label=tag==='drive'?'Photo':tag;
+       s+='<figure><figcaption>'+label+'</figcaption><a href="'+src(tag)+'"><img alt="'+label+'" src="'+src(tag)+'"></a></figure>';
+     }
+   }else{
+     const v=versions[mode==='old'?0:1];
+     s+='<div class="wipe"><img alt="'+v+'" src="'+src(v)+'"><img class="slice" alt="Photo" src="'+src('drive')+'"><div class="rule"></div>';
+   }
+   card.innerHTML=s+'</div>';
+   el('cards').append(card);
+ }
+}
+function filter(){
+ const word=el('find').value.toLowerCase();
+ const previous=decodeURIComponent(location.hash.slice(1));
+ menu.replaceChildren();
+ for(const [name,items,d] of entries)if(name.toLowerCase().includes(word)){
+   const suffix=d===null?'':'   '+(d>0?'+':'')+d.toFixed(1)+' pp';
+   menu.add(new Option(name+suffix,name,false,name===previous));
+ }
+ select();
+}
+for(const id of modes)el(id).onclick=()=>{mode=id;select()};
+el('split').oninput=e=>document.documentElement.style.setProperty('--split',e.target.value+'%');
+el('find').oninput=filter;
+menu.onchange=()=>{location.hash=menu.value;select();scrollTo(0,0)};
+window.onhashchange=filter;
+filter();
+</script>
+</html>

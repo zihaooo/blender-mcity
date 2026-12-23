@@ -1,16 +1,28 @@
 """32 inch New Jersey profile with 3 and 13 inch breaks and separate joints."""
 from parts import Vector,site
+from .cushion import cushions
 from components.roads.surface.sweep import run,sweep
 
 
 def barriers():
-    for pts in site['barriers']:
+    cushions()
+    for index,pts in enumerate(site['barriers'],1):
         o,samples,sides=run('barrier','road/barrier',pts,3.048)
+        spec = site['barrier_profiles'].get(str(index),{})
         half=[(12,-1),(12,3),(5,13),(3,31.55),(2.55,32)]
         profile=[(x*.0254,z*.0254) for x,z in half+[(-x,z) for x,z in half[::-1]]]
-        for a,b,u,v in zip(samples,samples[1:],sides,sides[1:]):
-            gap=.005*(b-a).normalized()
-            sweep(o,'concrete','concrete',profile,[a+gap,b-gap],[u,v])
+        for j,(a,b,u,v) in enumerate(zip(samples,samples[1:],sides,sides[1:])):
+            gap=spec.get('joint_m',.01)*.5*(b-a).normalized()
+            if spec:
+                # Two short freestanding units beside the north pad. Top
+                # edges triangulated from g02486/2, g02233/2 and g02246/2.
+                a = a+gap if j else a
+                b = b-gap if j+2<len(samples) else b
+                dh = sum(spec['tops'][j:j+2])*.5-32*.0254
+                section = [(x,z+dh if z>.34 else z) for x,z in profile]
+            else:
+                a,b,section = a+gap,b-gap,profile
+            sweep(o,'concrete','concrete',section,[a,b],[u,v])
             for t in (.2,.8):
                 p=a.lerp(b,t)+Vector((0,0,.574))
                 n=u.lerp(v,t).normalized()
