@@ -22,7 +22,7 @@ def snow_maker():
     axis = Vector((.766,0,.643))
     center = Vector((0,0,1.86))
     for a,b,r,s,mat,label in [(-.707,-.59,.552,.576,'zinc','grille'),
-                              (-.59,.59,.575,.512,'yellow','shroud'),
+                              (-.59,.59,.575,.512,'barrel_yellow','shroud'),
                               (.59,.671,.524,.524,'trim','rim'),
                               (.671,.684,.444,.444,'iron','fan'),
                               (.684,.742,.131,.073,'metal','hub')]:

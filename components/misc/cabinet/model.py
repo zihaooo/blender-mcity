@@ -6,12 +6,13 @@ from .crossing import crossing_cabinet
 def rack(o):
     o.obj['variant']='service_rack'
     o.box('pad','concrete',(.19,0,.04),(2.33,1.28,.23))
-    for x in (-.711,-.08):
+    # The switch frame stands close to the meter cabinet.
+    for x in (-.461,.17):
         o.post('strut','zinc',x,0,.15,1.96,.034)
         o.post('flange','metal',x,0,.151,.19,.085)
     for z in (.817,1.56,1.907):
-        o.box('channel','metal',(-.39,0,z),(.943,.088,.068))
-    for x,z,w,h in ((-.53,1.48,.477,.524),(-.119,1.332,.275,.502),(-.659,.905,.213,.277)):
+        o.box('channel','metal',(-.14,0,z),(.943,.088,.068))
+    for x,z,w,h in ((-.28,1.48,.477,.524),(.131,1.332,.275,.502),(-.409,.905,.213,.277)):
         o.box('switch','zinc',(x,-.136,z),(w,.207,h))
         o.box('cover','aluminium',(x,-.245,z),(w+.012,.026,h+.012))
         o.post('conduit','metal',x,-.114,.14,z,.023)
@@ -48,8 +49,8 @@ def controller(o,top,w,d,h,variant):
     if variant in ('radio','distribution','relay'):
         width,height=(.443,.658) if variant=='distribution' else (.315,.397)
         y=w/2
-        o.box('relay','plinth',(-.029,y+.124,z-.486),(width,.251,height))
-        o.box('lid','store',(-.029,y+.262,z-.486),(width+.018,.03,height+.014))
+        o.box('relay','zinc',(-.029,y+.124,z-.486),(width,.251,height))
+        o.box('lid','aluminium',(-.029,y+.262,z-.486),(width+.018,.03,height+.014))
         o.post('feeder','metal',-.063,y+.073,b,z-.472,.016)
     if variant in ('radio','distribution','receiver','service'):
         o.post('antenna_mount','metal',-.105,-.28,z,z+.041,.067)

@@ -13,7 +13,7 @@ UP = Vector((0,0,1))
 def curved_run(knots, spec):
     samples = stations(knots,spec)
     o = Instance('guardrail','road/guardrail',base(knots[0]),angle(*knots[:2]))
-    points = [o.local(base((x,y),h-31*IN)) for x,y,h in samples]
+    points = [o.local(Vector((x,y,z-31*IN))) for x,y,z in samples]
     normals = [UP.cross(b-a).normalized() for a,b in zip(points,points[1:])]
     return o,points,[(a+b)/(1+a.dot(b)) for a,b in zip(normals[:1]+normals,normals+normals[-1:])]
 
@@ -30,6 +30,24 @@ def terminal(o,point,front,out):
     for z in (-.104,0,.104):
         q = arc[0]+.055*out+z*UP
         o.rod('end_fastener','metal',q-.009*front,q+.012*front,.013,n=12)
+
+
+def flare(o,point,front,out):
+    """Fishtail end section: the W beam flattens, widens and curls away from the road."""
+    side = front.cross(UP).normalized()
+    side = side if side.dot(out)>0 else -side
+    stations = [(-.16,.155,0),(.0,.155,0),(.14,.16,-.004),(.30,.185,-.012),(.44,.215,-.03),(.52,.225,-.07),(.55,.225,-.13),(.53,.225,-.19)]
+    middle = point+.632*UP
+    verts = []
+    for s,half,back in stations:
+        q = middle+s*front+(.03+back)*side
+        verts += [q+half*UP,q-half*UP,q-half*UP-.004*side,q+half*UP-.004*side]
+    faces = [(3,2,1,0),tuple(range(len(verts)-4,len(verts)))]
+    for k in range(0,len(verts)-4,4):
+        for i in range(4):
+            j = (i+1)%4
+            faces.append((k+i,k+j,k+j+4,k+i+4))
+    o.add('end_flare','zinc',verts,faces)
 
 
 def support(o,p,n):
@@ -77,9 +95,13 @@ def guardrails():
         o,points,normals = curved_run(pts,spec)
         side = spec['traffic_side']
         for end in spec['terminals']:
-            a,b = (0,1) if end=='start' else (-1,-2)
+            place,_,style = end.partition(':')
+            a,b = (0,1) if place=='start' else (-1,-2)
             out = points[a]-points[b]
             out.z = 0
+            if style=='flare':
+                flare(o,points[a],out.normalized(),normals[a].normalized()*side)
+                continue
             terminal(o,points[a],normals[a].normalized()*side,out.normalized())
         # Coordinates in inches from the rail top. Ease the two crests
         # and the recessed bolt channel, retaining straight sloped webs.

@@ -97,7 +97,7 @@ def board(o,z,w,h,mat='white',side=1,offset=.0254,inset=.009525,border=.015875,r
     return x+INK
 
 
-def diamond(o,z,mat='yellow',size=.762,side=1,offset=.0254):
+def diamond(o,z,mat='warning_yellow',size=.762,side=1,offset=.0254):
     def outline(inset):
         a = (size-2*inset)*.707106781
         return fillet([(-a,0),(0,-a),(a,0),(0,a)],max(.01,.047-inset))

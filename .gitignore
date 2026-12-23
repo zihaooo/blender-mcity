@@ -42,6 +42,8 @@
 !/layout/*.json
 !/layout/placements/
 !/layout/placements/*.json
+!/layout/placements/limbs/
+!/layout/placements/limbs/*.json
 
 # Keep all evaluation files local, including Markdown reports and inventories.
 /eval/

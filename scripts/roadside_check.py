@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-from mcity import ROOT, WORK
+from mcity import ROOT
 from mcity.camera import pinhole, render_to_photo
 from mcity.ground import surface
 from mcity.observe import candidates, index, patch, photo
@@ -77,7 +77,7 @@ def model_targets(site):
     yield 'Jersey barrier',127.1,251,.51,None,3.3
     yield 'Rail tracks',-18.7,133,.01,None,5
     yield 'Bus shelter',*site['bus_stop'],1.46,None,5.8
-    yield 'Pavilion',*site['pavilion'],2,None,9
+    yield 'Pavilion',*site['pavilion'][:2],2,None,9
     yield 'Tunnel',*site['tunnel'][0],2.55,185,10
     yield 'Cantilever',112.23,197.28,6,0,6
     yield 'South gantry',117,58.85,6.6,180,8
@@ -87,7 +87,7 @@ def model_targets(site):
     yield 'East facade',33,133,1.65,270,7
     yield 'Test structure',49,212,4,None,13
     yield 'Fence',-39,45,1.3,90,6
-    yield 'Tree',*json.loads((WORK/'foliage.json').read_text())['trees'][0][:2],2.5,None,8
+    yield 'Tree',*json.loads((ROOT/'layout/placements/vegetation.json').read_text())['inside'][0][2:4],2.5,None,8
     z=surface()
     heads=json.loads((ROOT/'layout/placements/traffic_light_heads.json').read_text())
     for variant in ('pedestrian','cluster','four','pair','five','plate','stack'):

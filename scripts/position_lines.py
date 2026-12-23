@@ -36,6 +36,7 @@ from mcity.review import stem
 GROUND = ('segment', 'intersection', 'highway', 'roundabout', 'pad', 'curb', 'sidewalk', 'terrain', 'crossing',
           'bridge', 'drive', 'track')
 RANK = {'asphalt': 0, 'pad': 0, 'lane': 0, 'blue': 0, 'concrete': 1, 'curb': 2, 'tactile': 2, 'gravel': 3, 'grass': 4}
+TOUCH = .001                        # metres; surfaces this close meet
 STEP = .025                         # metres between profile samples
 CORE, REACH = 20, 40                # template +-0.5 m, search +-1 m
 T = np.arange(-CORE-REACH, CORE+REACH+1)*STEP
@@ -120,6 +121,51 @@ def kind(p, q, fams):
     return 'pavement change'
 
 
+def cut_open(points, edge, side):
+    """Cut the edges of only one triangle at the corners of other surfaces that lie on them.
+
+    Two surfaces can meet without common corner points: a long edge on one side, several short ones on the other.
+    Once the long edge is cut, its pieces and the short edges are the same edges. The tolerance is that of the weld.
+    """
+    _, back, count = np.unique(edge, axis=0, return_inverse=True, return_counts=True)
+    lone = count[back.ravel()] == 1
+    ids = np.unique(edge[lone])
+    # The weld rounds, so two copies of a corner can fall on either side of a rounding step.
+    same = np.arange(len(points))
+    for i, j in ids[cKDTree(points[ids]).query_pairs(TOUCH, output_type='ndarray')]:
+        same[same == same[j]] = same[i]
+    whole, own = same[edge[lone]], side[lone]
+    keep = whole[:, 0] != whole[:, 1]
+    whole, own, ids = whole[keep], own[keep], np.unique(whole[keep])
+    a, b = points[whole[:, 0]], points[whole[:, 1]]
+    c, k = sh.STRtree(sh.linestrings(np.stack([a, b], axis=1)[:, :, :2])).query(sh.points(points[ids][:, :2]), predicate='dwithin', distance=TOUCH)
+    d, x = b[k]-a[k], points[ids[c]]-a[k]
+    f = (x*d).sum(axis=1)/(d*d).sum(axis=1)
+    on = (np.linalg.norm(x-f[:, None]*d, axis=1) <= TOUCH) & (ids[c] != whole[k, 0]) & (ids[c] != whole[k, 1]) & (f > 0) & (f < 1)
+    cuts = {}
+    for q, g, n in zip(k[on], f[on], ids[c[on]]):
+        cuts.setdefault(q, []).append((g, n))
+    pieces, owners = [], []
+    for q, (u, w) in enumerate(whole):
+        chain = [u, *(n for _, n in sorted(cuts.get(q, []))), w]
+        pieces += zip(chain[:-1], chain[1:])
+        owners += [own[q]]*(len(chain)-1)
+    return np.vstack([edge[~lone], np.array(pieces, edge.dtype).reshape(-1, 2)]), np.r_[side[~lone], np.array(owners, side.dtype)]
+
+
+def outward(points, tri, edge, low, high):
+    """Unit normals in plan from the surface low to the surface high, for the edges they share.
+
+    An upright face has no width in plan, so the side comes from how far both triangles reach from the edge.
+    """
+    a, b = points[edge[:, 0], :2], points[edge[:, 1], :2]
+    d = b-a
+    n = np.c_[-d[:, 1], d[:, 0]]/np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+    reach = [((points[tri[k]][:, :, :2]-a[:, None])*n[:, None]).sum(axis=2) for k in (low, high)]
+    low, high = (r[np.arange(len(r)), np.abs(r).argmax(axis=1)] for r in reach)
+    return n*np.where(high < low, -1, 1)[:, None]
+
+
 def boundaries(path, step):
     """Sample points, unit normals and kinds on the surface boundaries and paint outlines."""
     with np.load(path) as f:
@@ -151,12 +197,13 @@ def boundaries(path, step):
     edge = np.vstack([tri[:, [i, (i+1) % 3]] for i in range(3)])
     side = np.tile(np.arange(len(tri)), 3)
     edge.sort(axis=1)
+    edge, side = cut_open(points, edge, side)
+    edge.sort(axis=1)
     order = np.lexsort(edge.T)
     edge, side = edge[order], side[order]
     i = np.flatnonzero((np.diff(edge, axis=0) == 0).all(axis=1))
     i = i[rank[ms[side[i]]] != rank[ms[side[i+1]]]]
     groups = {}
-    centre = points[tri].mean(axis=1)
     for k in i:
         p, q = side[k], side[k+1]
         if rank[ms[p]] > rank[ms[q]]:
@@ -164,11 +211,13 @@ def boundaries(path, step):
         what = kind(names[ms[p]], names[ms[q]], {fam[own[p]], fam[own[q]]})
         label = f'{names[ms[p]]}|{names[ms[q]]}'
         owner = asm[own[q]] if fam[own[q]] == 'curb' else asm[own[p]]
-        groups.setdefault((what, label, str(owner)), []).append((edge[k], q))
+        groups.setdefault((what, label, str(owner)), []).append((edge[k], p, q))
     for (what, label, owner), items in groups.items():
-        lines = sh.multilinestrings([points[e][:, :2] for e, _ in items])
-        merged = sh.line_merge(lines)
-        flat = cKDTree(np.array([points[e][:, :2].mean(axis=0) for e, _ in items]))
+        ends = np.array([e for e, _, _ in items])
+        lines = sh.linestrings(points[ends][:, :, :2])
+        merged = sh.line_merge(sh.multilinestrings(lines))
+        flat = sh.STRtree(lines)
+        away = outward(points, tri, ends, *np.array([(p, q) for _, p, q in items]).T)
         for line in sh.get_parts(merged):
             size = line.length
             if size < .3:
@@ -187,16 +236,14 @@ def boundaries(path, step):
                 rows['axis'].append((0, 0))
                 rows['normal'].append((-tangent[j, 1], tangent[j, 0]))
                 rows['xyz'].append((*xy[j], np.nan))
-            # Height and outward side come from the nearest original edge.
-            for j in range(n):
-                near = flat.query(xy[j])[1]
-                e, q = items[near]
-                pa, pb = points[e]
+            # Height and outward side come from the original edge the sample lies on.
+            for j, near in enumerate(flat.nearest(sh.points(xy))):
+                pa, pb = points[ends[near]]
                 d = pb[:2]-pa[:2]
                 f = np.clip(((xy[j]-pa[:2]) @ d)/max(d @ d, 1e-9), 0, 1)
                 r = len(rows['xyz'])-n+j
                 rows['xyz'][r] = (*xy[j], pa[2]+f*(pb[2]-pa[2]))
-                if (centre[q, :2]-pa[:2]) @ rows['normal'][r] < 0:
+                if away[near] @ rows['normal'][r] < 0:
                     rows['normal'][r] = (-rows['normal'][r][0], -rows['normal'][r][1])
 
     # Paint: outlines of the union of the paint triangles, one polygon per marking.
@@ -282,21 +329,21 @@ def view_curves(job):
     photo[:, :, 1:] *= 2
     mat, own = labels(folder/'material', view).astype(int), labels(folder/'asm', view)
     onground = np.isin([family(s) for s in asm], GROUND)[own]
-    code = np.where(onground & (hood == 0) & (mat > 0), mat+128*facing(folder, view), 0)
+    code = np.where(onground & (hood == 0) & (mat > 0), mat+1024*facing(folder, view), 0)
     inside = cv2.erode((code > 0).astype('u1'), np.ones((3, 3), 'u1')) > 0
     pick = np.flatnonzero(inside.ravel())[::5]
     c, values = code.ravel()[pick], photo.reshape(-1, 3)[pick]
     order = np.argsort(c, kind='stable')
     c, values = c[order], values[order]
     cuts = np.flatnonzero(np.diff(c))+1
-    table = np.full((128*9, 3), np.nan, 'f')
+    table = np.full((1024*9, 3), np.nan, 'f')
     for g, block in zip(np.split(c, cuts), np.split(values, cuts)):
         if len(g) >= 25:
             table[g[0]] = np.median(block, axis=0)
     # A face seen in too few pixels takes the colour of the level surface.
-    level = table[:128]
+    level = table[:1024]
     for f in range(1, 9):
-        part = table[128*f:128*f+128]
+        part = table[1024*f:1024*f+1024]
         gap = np.isnan(part[:, 0])
         part[gap] = level[gap]
     mx, my = np.rint(model_uv).astype(int).transpose(3, 0, 1, 2)

@@ -1,8 +1,9 @@
 """Robust regularised fit to ground features in the drive SfM reconstruction."""
 import numpy as np
 from scipy import sparse
-from scipy.interpolate import RectBivariateSpline
+from scipy.interpolate import RectBivariateSpline, RegularGridInterpolator
 from scipy.spatial import cKDTree
+import shapely as sh
 
 from . import BACKBONE, WORK, ROOT
 import json
@@ -39,7 +40,59 @@ def regularizer():
     return bend.tocsr() + .015*slope.tocsr()
 
 
-def surface(include_n24=True):
+def verge():
+    """Measured correction beside the pavement, bilinear on a 1 m grid; zero on the pavement."""
+    data = json.loads((ROOT/'layout/terrain_grade.json').read_text())
+    x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
+    field = np.zeros((len(y), len(x)))
+    for x0, y0, cm in data['rows']:
+        field[y0-y[0], x0-x[0]:x0-x[0]+len(cm)] = np.array(cm)*.01
+    return RegularGridInterpolator((y, x), field, bounds_error=False, fill_value=0.)
+
+
+def road_grade():
+    """Measured correction under the roads, gravel and walks, a cubic spline on a 1 m grid."""
+    data = json.loads((ROOT/'layout/road_grade.json').read_text())
+    x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
+    field = np.zeros((len(y), len(x)))
+    for x0, y0, mm in data['rows']:
+        field[y0-y[0], x0-x[0]:x0-x[0]+len(mm)] = np.array(mm)*.001
+    spline = RectBivariateSpline(y, x, field)
+    # RectBivariateSpline repeats its border value outside the grid; the field is zero there.
+    return lambda xy: spline.ev(xy[..., 1], xy[..., 0])
+
+
+def rolled_curb(xy):
+    """Rise of the painted roundabout disk over its rolled curb, from [radius, height] in roads.json."""
+    south = json.loads((ROOT/'layout/roads.json').read_text())['roundabouts']['south']
+    r = np.hypot(xy[..., 0]-south['centre'][0], xy[..., 1]-south['centre'][1])
+    return np.interp(r, *np.transpose(south['profile'])) if 'profile' in south else 0.*r
+
+
+def hill():
+    """Grassy hill beyond the east fence: its height, and its weight, which is zero inside the fence."""
+    data = json.loads((ROOT/'layout/hill.json').read_text())
+    x, y = (np.arange(data[k][0], data[k][1]+1, data['step']) for k in 'xy')
+    height = RectBivariateSpline(y, x, data['z'])
+    fence = sh.LineString(data['fence'])
+    (x0, y0), (x1, y1) = data['fence'][0], data['fence'][-1]
+    beyond = sh.Polygon([*data['fence'], (x[-1]+9, y1), (x[-1]+9, y0)])
+    sh.prepare(beyond)
+
+    def blend(xy, base):
+        xy, base = np.asarray(xy, float), np.array(base, float)
+        near = (xy[..., 0] > x[0]) & (xy[..., 1] > y0) & (xy[..., 1] < y1)
+        if near.any():
+            q = xy[near]
+            t = np.clip((sh.distance(fence, sh.points(q))-.3)/2, 0, 1)*sh.contains_xy(beyond, q)
+            t *= np.clip((q[:, 1]-y0)/5, 0, 1)*np.clip((y1-q[:, 1])/8, 0, 1)
+            t = t*t*(3-2*t)
+            base[near] += t*(height.ev(q[:, 1], q[:, 0])-base[near])
+        return base
+    return blend
+
+
+def surface(include_n24=True, terrain=True, road=True):
     """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays."""
     grid = np.load(WORK / 'ground.npz')['height']
     # At the undriven eastern bend a cluster of elevated SfM features
@@ -85,7 +138,16 @@ def surface(include_n24=True):
         assert X[i]==x0 and Y[j]==y0
         grid[j:j+len(offsets),i:i+len(offsets[0])] += np.asarray(offsets)*.001
     spline = RectBivariateSpline(Y, X, grid)
-    return lambda xy: spline.ev(xy[..., 1], xy[..., 0])
+    parts = [lambda xy: spline.ev(xy[..., 1], xy[..., 0])]
+    if road:
+        parts += [road_grade(), rolled_curb]
+    if terrain:
+        beside = verge()
+        parts.append(lambda xy: beside(xy[..., ::-1]))
+    if not terrain:
+        return lambda xy: sum(part(xy) for part in parts)
+    rise = hill()
+    return lambda xy: rise(xy, sum(part(xy) for part in parts))
 
 
 def fit():

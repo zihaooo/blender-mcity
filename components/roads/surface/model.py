@@ -35,7 +35,7 @@ def build_surfaces():
         first = select[0]
         label = str(data['names'][data['ids'][first]])
         category = 'terrain' if label in ('grass', 'island','gravel') else label.split('_')[0]
-        mat = cover(label) if category=='terrain' else { 'segment_driveway':'concrete', 'pad_concrete':'concrete', 'segment_concrete':'lane', 'segment_paver':'concrete', 'curb_gutter':'concrete', 'segment_apron':'concrete', 'sidewalk_warning':'tactile', 'sidewalk_pad':'tactile', 'sidewalk_tactile':'tactile', 'sidewalk_cut': 'concrete', 'sidewalk_refuge':'concrete', 'sidewalk': 'concrete', 'curb': 'curb',
+        mat = cover(label) if category=='terrain' else { 'segment_driveway':'concrete', 'pad_concrete':'concrete', 'segment_concrete':'lane', 'segment_paver':'concrete', 'curb_gutter':'concrete', 'segment_apron':'concrete', 'sidewalk_warning':'tactile', 'sidewalk_pad':'tactile', 'sidewalk_tactile':'tactile', 'sidewalk_cut': 'concrete', 'sidewalk_refuge':'concrete', 'sidewalk': 'concrete', 'curb': 'curb', 'curb_drop': 'curb',
                'bridge': 'concrete', 'highway_concrete': 'lane', 'crossing': 'pad', 'roundabout_apron': 'concrete', 'roundabout_blue': 'blue'}.get(
                    label, 'pad' if category == 'pad' else 'asphalt')
         indices, faces = np.unique(triangles[select], return_inverse=True)

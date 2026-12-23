@@ -2,6 +2,7 @@
 
 import numpy as np
 import shapely as sh
+from scipy.spatial import cKDTree
 import triangle
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -9,14 +10,18 @@ from scipy.sparse.csgraph import connected_components
 from mcity import BACKBONE, WORK
 from mcity.ground import surface
 from mcity.layout import LAYOUT, SITE, surfaces, paint, perimeter
-from components.roads.sidewalk.layout import ramp_scale, verify_crossings
+from components.roads.sidewalk.layout import path_scale, ramp_scale, verify_crossings
 from components.roads.surface import rumble
+from components.roads.surface.layout import crests, rolled_rings
 
 
-def triangulate(shapes, network):
+LAWN = 1.
+
+
+def triangulate(shapes, network, extra=()):
     # Node intersections before adding interior samples. Round controls to
     # centimetres to avoid almost-coincident features at clipped joins.
-    lines = sh.union_all([s.boundary for s in shapes], grid_size=.01)
+    lines = sh.union_all([*(s.boundary for s in shapes), *extra], grid_size=.01)
     coords, part = sh.get_coordinates(sh.get_parts(sh.segmentize(lines, 1.0)), return_index=True)
     nodes, index = np.unique(coords, axis=0, return_inverse=True)
     edges = np.c_[index[:-1], index[1:]][np.diff(part) == 0]
@@ -74,8 +79,9 @@ def main():
             [base[k] for k in ('curb', 'island', 'sidewalk')]), x, y)
         assert valid.all(), g[~valid]
         print('N24', asphalt.sum(), 'paved and', (~asphalt & access).sum(), 'gravel')
+    crest = crests()
     xy, tri, neighbors = triangulate([*base.values(), *markings.values(), sh.box(*LAYOUT['grate']),
-                                      rumble.constraints()], base['segment'])
+                                      rumble.constraints(), *rolled_rings().geoms], base['segment'], [crest.intersection(base['curb'])])
     centres = xy[tri].mean(axis=1)
     ids = labels(base, centres, 0)
     paint_ids = labels(markings, centres, -1)
@@ -83,7 +89,7 @@ def main():
     ground = surface()
     h = ground(xy)
     # Fine regular height samples for scripted asset foundations in Blender.
-    x, y = np.meshgrid(np.arange(-55,201,.25), np.arange(-48,380,.25))
+    x, y = np.meshgrid(np.arange(-75,201,.25), np.arange(-48,380,.25))
     np.save(WORK/'foundations.npy', ground(np.stack([x,y], axis=-1)).astype('f'))
     # An almost collinear constraint can amplify a sub-mm curvature
     # difference into a steep sliver. Interpolate the middle knot on the
@@ -98,11 +104,17 @@ def main():
     h[a[skinny]] = (h[b]*(1-t)+h[c]*t)[skinny]
     rumble.mill(xy, h)
     xyz = np.c_[xy, h]
-    nominal = {'curb':.145, 'sidewalk_cut':.024, 'sidewalk_pad':.137,
+    # Curb and walk tops as measured above the gutter joint (median 11 to 12 cm).
+    nominal = {'curb':.115, 'curb_drop':.024, 'sidewalk_cut':.024, 'sidewalk_pad':.122,
                'sidewalk_tactile':.031, 'sidewalk_refuge':.017,
-               'sidewalk_warning':.024, 'sidewalk':.13, 'island':.10}
+               'sidewalk_warning':.024, 'sidewalk':.115, 'island':.10}
     delta = np.array([nominal.get(k, 0.) for k in names])[ids]
-    ramp = ramp_scale(xy)
+    ramp, path = ramp_scale(xy), path_scale(xy, perimeter)
+    # The face slopes from a low lip at the gutter up to the crest line. Narrow curbs keep an upright face.
+    curb = np.unique(tri[ids == names.index('curb')])
+    foot = np.intersect1d(curb, np.unique(tri[(ids != names.index('curb')) & (delta == 0) & (ids != names.index('grass')) & (ids != names.index('gravel'))]))
+    foot = foot[sh.distance(sh.points(xy[foot]), crest) > .025]
+    ramp[foot] = np.minimum(ramp[foot], .12)
     # Grade the adjacent lawn into the walk. A vertex touching road or
     # gravel must keep the original pavement elevation and paint offset.
     rim = np.full(len(xy), np.inf)
@@ -110,8 +122,15 @@ def main():
     np.minimum.at(rim, tri[walking], delta[walking,None])
     rim[~np.isfinite(rim)] = 0.
     rim[tri[(ids != names.index('grass')) & (delta == 0)]] = 0.
-    rim[~sh.contains_xy(base['sidewalk'].buffer(.65), *xy.T)] = 0.
-    rim *= .88*ramp
+    # Lawn lies level with the top of the curb or walk behind it (3 cm above it at 0.5 m in the scans).
+    # The lift fades out over LAWN metres, and towards road and gravel, which keep their own height.
+    rim *= .97*ramp*np.where(rim < .05, path, 1.)
+    raised = np.flatnonzero(rim > 0.)
+    low = np.unique(tri[(ids != names.index('grass')) & (delta == 0)])
+    lawn = np.setdiff1d(np.unique(tri[ids == names.index('grass')]), np.unique(tri[ids != names.index('grass')]))
+    away, nearest = cKDTree(xy[raised]).query(xy[lawn])
+    street = cKDTree(xy[low]).query(xy[lawn])[0]
+    rim[lawn] = rim[raised[nearest]]*np.clip(1-away/LAWN, 0, 1)*np.clip(street/LAWN, 0, 1)
     road = (ids > 0) & (delta == 0) & (ids != names.index('gravel'))
     # Clipping to whole road triangles also handles sub-centimetre rounding at curbs.
     paint_ids[~road] = -1
@@ -146,7 +165,7 @@ def main():
     sun = angles[['azimuth', 'elevation']].to_numpy()[0]
     print('Mid-drive sun azimuth and elevation', sun)
     np.savez(WORK/'site.npz', xyz=xyz, tri=tri, ids=ids, names=names, groups=groups,
-             delta=delta, ramp=ramp, rim=rim, walls=walls, paint_ids=paint_ids, paint_names=list(markings), sun=sun)
+             delta=delta, ramp=ramp, path=path, rim=rim, walls=walls, paint_ids=paint_ids, paint_names=list(markings), sun=sun)
 
 
 if __name__ == '__main__':

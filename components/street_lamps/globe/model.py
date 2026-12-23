@@ -41,9 +41,12 @@ def globes():
         o.box('outlet','iron',(-.091,0,.612),(.094,.09,.138))
         o.box('outlet_cover','slate',(-.139,0,.612),(.014,.097,.133))
         path='street_lamp/luminaire'
+        clear = i in site['clear_globes']
+        if clear:   # the lamp shows through the glass
+            o.post('lamp','trim',0,0,z-.2,z+.02,.045,n=16,path=path)
         for k in range(20):
             a,b=pi*(k/20-.5),pi*((k+1)/20-.5)
-            o.post('opal','trim',0,0,z+.253*sin(a),z+.253*sin(b),
+            o.post('glass' if clear else 'opal','clear' if clear else 'trim',0,0,z+.253*sin(a),z+.253*sin(b),
                    max(.002,.253*cos(a)),max(.002,.253*cos(b)),40,path)
         o.post('belt','iron',0,0,z-.021,z+.026,.271,n=40,path=path)
         o.post('lip','iron',0,0,z+.025,z+.037,.278,.26,40,path)

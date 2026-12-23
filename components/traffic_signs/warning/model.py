@@ -4,12 +4,15 @@ from components.traffic_signs.panel.model import IN, INK, arrow, blank, board, d
 from .crossing import solar_crossings
 
 
-def ped(o,z,hand,side=1):
-    x = diamond(o,z,'yellow',.762,side,.095)
-    walker(o,x,z,side)
-    low = z-.77
-    x = board(o,low,.68,.33,'yellow',side,.095)
-    arrow(o,x,low,(-hand*.21,.103),(hand*.21,-.112),.078,side)
+def ped(o,z,hand,side=1,size=30):
+    # A 30 in crossing sign, or the 24 in one with its smaller arrow plaque.
+    k = size/30
+    # The large one is fluorescent above a faded plaque.
+    x = diamond(o,z,'crossing_yellow' if size==30 else 'warning_yellow',size*IN,side,.095)
+    walker(o,x,z,side,k)
+    low = z-(.77 if size==30 else .576)
+    x = board(o,low,*((.68,.33) if size==30 else (24*IN,12*IN)),'pale_yellow' if size==30 else 'warning_yellow',side,.095)
+    arrow(o,x,low,(-hand*.21*k,.103*k),(hand*.21*k,-.112*k),.078*k,side)
 
 
 def fasteners(o,x,z,spacing):
@@ -49,7 +52,7 @@ def chevron(o,z,width):
 
 def warning(o,z,kind,width=None):
     if kind.startswith('walk'):
-        ped(o,z,1 if kind=='walk_right' else -1)
+        ped(o,z,1 if kind=='walk_right' else -1,size=width)
     elif kind=='chevron':
         chevron(o,z,width)
     elif kind=='both':
@@ -76,7 +79,7 @@ def warning(o,z,kind,width=None):
                     return (.247*cos(t),.247*sin(t))
                 stroke(o,x,z,[p(a+j*.06) for j in range(21)],.06)
                 arrow(o,x+INK,z,p(a+1),p(a+1.8),.068)
-            small = diamond(o,z-.91,'yellow',.361)
+            small = diamond(o,z-.91,'warning_yellow',.361)
             walker(o,small,z-.91,scale=.44)
             o.post('lower_mount','metal',0,0,z-1.08,z-.68,.035,path='traffic_sign/post')
         elif kind=='stop_ahead':
@@ -91,13 +94,13 @@ def warning(o,z,kind,width=None):
 def cross_ahead(o,z):
     x=diamond(o,z,'gold',.762)
     walker(o,x,z)
-    o.post('mount','metal',0,0,z+.16,z+.92,.025,path='traffic_sign/post')
-    x=board(o,z+.886,.68,.434,'gold')
-    arrow(o,x,z+.886,(-.162,-.135),(.171,.131),.085)
+    o.post('mount','metal',0,0,z+.16,z+1.36,.025,path='traffic_sign/post')
+    x=board(o,z+1.165,30*IN,18*IN,'marker_base')
+    arrow(o,x,z+1.165,(-.162,-.135),(.171,.131),.085)
 
 
 def share(o,z):
     from components.traffic_signs.panel.alphabet import legend
-    x=board(o,z,.649,.69,'yellow')
-    for delta,line in [(.164,'SHARE'),(0,'THE'),(-.164,'ROAD')]:
-        legend(o,line,x,z+delta,.119)
+    x=board(o,z,18*IN,24*IN,'warning_yellow')
+    for delta,line in [(.166,'SHARE'),(0,'THE'),(-.166,'ROAD')]:
+        legend(o,line,x,z+delta,.102)

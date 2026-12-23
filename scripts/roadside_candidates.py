@@ -34,7 +34,7 @@ def colour_peaks(features,grid):
         # Hough votes in XY on the same 25 cm grid as the pole footings.
         for d in np.arange(2.,65.,.26):
             p = o+d*r
-            i,j = np.rint((p[:,:2]+[55,48])*4).astype(int).T
+            i,j = np.rint((p[:,:2]+[75,48])*4).astype(int).T
             z = p[:,2]-grid[j.clip(0,len(grid)-1),i.clip(0,grid.shape[1]-1)]
             apparent = obs[:,5]*d/1180
             inside = (i>=0)&(i<grid.shape[1])&(j>=0)&(j<grid.shape[0])
@@ -43,7 +43,7 @@ def colour_peaks(features,grid):
         score = gaussian_filter(votes.astype('f'),.94)
         yy,xx = np.where((score==maximum_filter(score,size=6))&(score>1.8))
         for i,j in zip(xx,yy):
-            p = np.array([i/4-55,j/4-48])
+            p = np.array([i/4-75,j/4-48])
             delta = p-o[:,:2]
             t = (delta*r[:,:2]).sum(1)
             z = o[:,2]+t*r[:,2]-grid[j,i]

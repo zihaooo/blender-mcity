@@ -1,6 +1,6 @@
 """Misc / utility pole. Dimensions in metres."""
 from components.street_lamps.pole.foundation import flange, pier
-from parts import Instance, base, direction, site
+from parts import Instance, base, cos, direction, np, pi, sin, site
 
 
 def poles():
@@ -10,16 +10,23 @@ def poles():
             pier(o,.098,.299)
             start = flange(o,.098,.101,mat='iron')
             o.post('shaft','iron',0,0,start,height,.101,.075,24)
-            o.post('flex','metal',.115,0,.26,1.5,.018)
+            o.post('flex','metal',.21,0,.26,1.05,.018)
         else:
             o.post('shaft','wood',0,0,-.18,height,.139,.093,20)
         if style=='camera':
-            o.box('cabinet','zinc',(.271,0,1.86),(.284,.532,.77))
-            o.rod('gooseneck','metal',(.10,0,3.51),(.74,0,3.51),.038)
-            o.post('drop','metal',.74,0,3.28,3.53,.034)
-            o.post('camera','trim',.74,0,3.12,3.29,.12,.055)
-            o.post('dome','slate',.74,0,3.01,3.12,.066,.113)
+            o.box('cabinet','zinc',(.271,0,1.42),(.284,.532,.74))
+            # The camera pipe rises from the cabinet, bends over and drops.
+            x,y = .67,-.26
+            o.post('gooseneck','metal',.15,0,1.79,3.05,.026)
+            arc = [(.15+(x-.15)*(1-cos(a))/2,y*(1-cos(a))/2,3.05+.24*sin(a)) for a in np.linspace(0,pi,11)]
+            for p,q in zip(arc,arc[1:]):
+                o.rod('gooseneck','metal',p,q,.026)
+            o.box('relay','trim',(.2,.02,2.92),(.13,.17,.24))
+            o.post('camera','trim',x,y,2.86,3.05,.07,.045)
+            o.post('dome','trim',x,y,2.72,2.86,.075,.11)
             o.box('sensor','metal',(.167,0,5.51),(.16,.22,.16))
+            for x,y in ((-.17,-.17),(-.24,.05)):
+                o.box('antenna','trim',(x,y,4.2),(.09,.13,1.6))
         if style=='antenna':
             o.post('conduit','zinc',.164,0,-.026,height-.28,.025)
             o.box('junction','zinc',(.178,0,.938),(.151,.248,.321))

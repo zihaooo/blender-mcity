@@ -1,38 +1,211 @@
-"""Buildings / gantry. Dimensions in metres."""
-from parts import Instance, cos, ground, np, pi, sin
+"""Buildings / gantry. Dimensions in metres.
+
+Two square columns stand on a footing at each end, joined by ties and one
+diagonal per bay. A box truss of steel angles rests on a beam between them.
+Each face of the truss is a plain zigzag; the back face is shifted by one
+node, so every node of one chord faces a node of the opposite chord.
+Heights in the site data are MAP z, measured on photos of both drives that
+were unrolled onto the faces of the truss and of the end frames.
+"""
+from parts import Instance, Matrix, Vector, atan2, cos, ground, np, pi, sin
 from components.traffic_signs.overhead.model import guide_boards
 
+TUBE = .254
+CHORD, WEB, SHEET = .102, .076, .01
 
-def gantry(x1,x2,y,top):
-    o = Instance('gantry','building',(x1,y,top))
-    span = x2-x1
-    for x in (0,span):
-        bottom = ground(x+x1,y)-top
-        for dy in (-1.08,1.08):
-            o.post('column','metal',x,dy,bottom-.18,0,.143,n=16)
-            o.post('footing','concrete',x,dy,bottom-.25,bottom+.34,.32)
-        for h in np.arange(-2,bottom,-2):
-            o.rod('tie','steel',(x,-1.08,h),(x,1.08,h),.078)
-            o.rod('truss','metal',(x,-1.08,h),(x,1.08,h+1.92),.067)
-    steps = round(span/1.42)
-    for x in np.linspace(0,span,steps+1):
-        for h in (0,-1.93):
-            o.rod('cross_member','metal',(x,-1.08,h),(x,1.08,h),.048)
-    for x in (0,span):
-        bottom=ground(x1+x,y)-top
-        for dy in (-1.08,1.08):
-            o.post('base_plate','zinc',x,dy,bottom+.34,bottom+.38,.26,n=20)
-            for a in np.arange(6)*pi/3:
-                o.post('anchor','metal',x+.202*cos(a),dy+.202*sin(a),bottom+.38,bottom+.435,.021,n=6)
 
-    for k in (-1,1):
-        dy = k*1.08
-        for z in (0,-1.93):
-            o.rod('chord','metal',(0,dy,z),(span,dy,z),.097)
-        for i,x in enumerate(np.linspace(0,span,steps+1)):
-            o.rod('vertical','metal',(x,dy,0),(x,dy,-1.93),.06)
-            o.rod('tie','metal',(x,dy,0),(x,-dy,-1.93),.046)
-            if i<steps:
-                o.rod('diagonal','metal',(x,dy,-1.93*(i%2)),(x+span/steps,dy,-1.93*((i+1)%2)),.062)
+def prism(o, label, mat, outline, normal, thick, path=None):
+    """Plate with a flat outline, centred on the outline's plane."""
+    pts = [Vector(p) for p in outline]
+    shift = Vector(normal).normalized()*thick/2
+    area = sum((a.cross(b) for a,b in zip(pts,pts[1:]+pts[:1])),Vector())
+    if area.dot(shift) < 0:
+        pts.reverse()
+    n = len(pts)
+    faces = [tuple(reversed(range(n))),tuple(range(n,2*n))]
+    faces += [(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)]
+    o.add(label,mat,[p-shift for p in pts]+[p+shift for p in pts],faces,path)
+
+
+def angle(o, label, mat, a, b, face, leg, trim=0):
+    """L-section from a to b: one leg flat on the face, the other behind it."""
+    a, b = Vector(a), Vector(b)
+    along = (b-a).normalized()
+    a, b = a+along*trim, b-along*trim
+    out = Vector(face)
+    out = (out-along*out.dot(along)).normalized()
+    side = along.cross(out)
+    turn = Matrix((along,side,out)).transposed()
+    mid, length = (a+b)/2, (b-a).length
+    o.box(label,mat,mid,(length,leg,SHEET),turn)
+    o.box(label,mat,mid+side*(leg-SHEET)/2-out*(leg-SHEET)/2,(length,SHEET,leg),turn)
+
+
+def footing(o, x, y0, y1, grade, seat):
+    """Block with a slight batter."""
+    low = min(grade,seat)-.35
+    corners = [(-1,-1),(1,-1),(1,1),(-1,1)]
+    mid, half = (y0+y1)/2, (y1-y0)/2
+    points = [(x+a*(.47 if level==low else .45),mid+b*(half+(.47 if level==low else .45)),level)
+              for level in (low,seat) for a,b in corners]
+    o.add('footing','concrete',points,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
+
+
+def column(o, x, y, seat, top):
+    o.box('column','metal',(x,y,(seat+top)/2),(TUBE,TUBE,top-seat))
+    o.box('base_plate','zinc',(x,y,seat+.055),(.64,.64,.04))
+    o.box('cap','zinc',(x,y,top+.01),(TUBE+.03,TUBE+.03,.02))
+    half = TUBE/2
+    for a in (-1,1):
+        for b in (-1,1):
+            # Two flared stiffeners per side, in line with the walls of the tube.
+            wing = [(half,.075),(.305,.075),(.305,.09)]+[(half+.012+.17*(1-sin(t)),.45-.36*cos(t)) for t in np.linspace(.12,pi/2,8)]+[(half,.45)]
+            prism(o,'stiffener','metal',[(x+a*u,y+b*(half-.02),seat+h) for u,h in wing],(0,1,0),.014)
+            prism(o,'stiffener','metal',[(x+a*(half-.02),y+b*u,seat+h) for u,h in wing],(1,0,0),.014)
+            o.post('anchor','metal',x+.24*a,y+.24*b,seat-.02,seat+.12,.016,n=8)
+            o.post('nut','iron',x+.24*a,y+.24*b,seat+.004,seat+.034,.03,n=6)
+
+
+def end(o, x, columns, top, seat, ties, beam, first):
+    """End frame. The diagonals start under the beam at column `first`."""
+    z = min(ground(o.start.x+x,o.start.y+y) for y in columns)-o.start.z
+    footing(o,x,*columns,z,seat)
+    for y in columns:
+        column(o,x,y,seat,top)
+    inner = (columns[0]+TUBE/2,columns[1]-TUBE/2)
+    o.beam('beam','metal',(x,inner[0],beam),(x,inner[1],beam),.1,.2)
+    for side,y in zip((1,-1),inner):
+        o.box('bracket','metal',(x,y+side*.09,beam-.1),(.014,.18,.4))
+    for h in ties:
+        angle(o,'tie','zinc',(x,inner[0],h),(x,inner[1],h),(1,0,0),WEB)
+    level, side = [beam-.1,*sorted(ties,reverse=True)], first
+    for k,h in enumerate(level):
+        # Bolted plate where two diagonals meet at the column.
+        y, into = inner[side], 1-2*side
+        low, high = (h-.4,h) if k==0 else (h-.28,h+.28)
+        if k == len(level)-1:
+            low = h
+        o.box('gusset','metal',(x+.014,y+into*.09,(low+high)/2),(.012,.18,high-low))
+        for v in np.arange(low+.06,high-.03,.11):
+            for u in (.05,.11):
+                o.rod('bolt','iron',(x+.018,y+into*u,v),(x+.032,y+into*u,v),.012,n=6)
+        if k+1 < len(level):
+            other = inner[1-side]
+            o.beam('diagonal','gantry_brace',(x,y+into*.05,h-.24),(x,other-into*.05,level[k+1]+.18),.04,.1)
+        side = 1-side
+    return z
+
+
+def lattice(o, truss):
+    """Box truss from the two ends of the front top chord, its width and its depth."""
+    a, b = (Vector(p)-o.start for p in truss['front'])
+    along = (b-a).normalized()
+    back = Vector((-along.y,along.x,0)).normalized()
+    if back.y < 0:
+        back.negate()
+    up = Vector((0,0,1))
+    def at(x, rear, low):
+        """Node on a chord at MAP x."""
+        t = (x-truss['front'][0][0])/(b.x-a.x)
+        return a.lerp(b,t)+back*truss['width']*rear-up*truss['depth']*low
+    x0, x1 = truss['front'][0][0], truss['front'][1][0]
+    for rear in (0,1):
+        for low in (0,1):
+            face = back if rear else -back
+            p, q = (at(x,rear,low) for x in truss['chords'])
+            angle(o,'chord','metal',p,q,face,CHORD)
+            for x in truss['splices']:
+                # Bolted flanges where the shop lengths meet.
+                s = at(x,rear,low)
+                turn = Matrix.Rotation(atan2(along.y,along.x),3,'Z')
+                for d in (-.022,.022):
+                    o.box('splice','metal',s+along*d,(.018,.2,.24),turn)
+                for u in (-.07,.07):
+                    for v in (-.09,.09):
+                        c = s+back*u+up*v
+                        o.rod('splice_bolt','iron',c-along*.05,c+along*.05,.012,n=6)
+    # Even nodes: front bottom and back top. Odd nodes: front top and back bottom.
+    xs = [truss['node']+k*truss['pitch'] for k in range(truss['panels'])]
+    nodes = [x0,*xs,x1]
+    inset = back*.012
+    for k,(x,y) in enumerate(zip(nodes,nodes[1:])):
+        odd = (k-1)%2
+        for rear in (0,1):
+            face = back if rear else -back
+            low = 1-odd if rear==0 else odd
+            shift = -face*.014
+            angle(o,'web','metal',at(x,rear,low)+shift,at(y,rear,1-low)+shift,face,WEB,.07)
+        # Laterals of the top and bottom faces zigzag between the same nodes.
+        for low in (0,1):
+            rear = 1-odd if low==0 else odd
+            angle(o,'lateral','metal',at(x,rear,low),at(y,1-rear,low),up if low==0 else -up,WEB*.85,.07)
+    for k,x in enumerate(xs):
+        odd = k%2
+        angle(o,'sway','metal',at(x,0,1-odd),at(x,1,odd),along,WEB*.8,.09)
+        for rear in (0,1):
+            # Node plate: wide along the chord, narrowing towards the webs.
+            low = 1-odd if rear==0 else odd
+            into = up if low else -up
+            face = back if rear else -back
+            c = at(x,rear,low)-face*.004
+            outline = [c+along*u+into*v for u,v in ((-.2,-.03),(.2,-.03),(.2,.06),(.11,.2),(-.11,.2),(-.2,.06))]
+            prism(o,'node_plate','metal',outline,face,.01)
+            for u in (-.13,-.08,.08,.13):
+                p = c+along*u*(.95 if abs(u)>.1 else .9)+into*(.07 if abs(u)>.1 else .13)
+                o.rod('bolt','iron',p+face*.004,p+face*.019,.011,n=6)
+    for x in (x0,x1):
+        for rear in (0,1):
+            angle(o,'end_post','metal',at(x,rear,0),at(x,rear,1),along*(1 if x==x1 else -1),WEB)
+        for low in (0,1):
+            angle(o,'end_tie','metal',at(x,0,low),at(x,1,low),along*(1 if x==x1 else -1),WEB)
+            o.rod('end_brace','metal',at(x,0,low)+inset,at(x,1,1-low)-inset,.017,n=8)
+    return along, at
+
+
+def gantry(x1,x2,y,top,frame):
+    o = Instance('gantry','building',(x1,y,0))
+    west,east = ([v-y for v in pair] for pair in frame['columns'])
+    grade = None
+    for k,(x,columns) in enumerate(((0,west),(x2-x1,east))):
+        z = end(o,x,columns,top,frame['seats'][k],frame['ties'][k],frame['beam'],frame['first'][k])
+        if grade is None:
+            grade = z
+    along, at = lattice(o,frame['truss'])
+    # Packing between the beam and the lower chords.
+    under = frame['beam']+.1
+    for x in (0,x2-x1):
+        for rear in (0,1):
+            c = at(x+x1,rear,1)
+            o.box('packing','metal',(c.x,c.y,(under+c.z-CHORD/2)/2),(.12,.12,max(.02,c.z-CHORD/2-under)))
+    for h in frame['struts']:
+        # Two pipes between the west columns carry the radio injectors.
+        o.rod('strut','zinc',(.17,west[0],h),(.17,west[1],h),.021,n=10)
+    for yy in west:
+        # Cables from the radios run down the inside of the west columns.
+        o.post('riser','wire',.17,yy,grade+1.0,top-.4,.02,n=8,path='misc')
+    for run in frame['conduits']:
+        # Bright conduit up one column. It swings away from the base at its foot.
+        points = [o.local(p) for p in run]
+        for p,q in zip(points,points[1:]):
+            o.rod('conduit','aluminium',p,q,.026,n=12,path='misc')
+        for p in points[1:-1]:
+            o.post('conduit','aluminium',p.x,p.y,p.z-.02,p.z+.02,.026,n=12,path='misc')
+        for h in np.linspace(points[1].z+.5,points[0].z-.4,4):
+            o.box('strap','zinc',(points[0].x,points[0].y,h),(.07,.07,.03),path='misc')
+    for x,yy,foot,w,d,h,mat in frame['cabinets']:
+        # Service boxes at the west end. Those at grade stand on a pad.
+        q = Vector((x-x1,yy-y,ground(x,yy)+foot+h/2))
+        o.box('cabinet',mat,q,(d,w,h),path='misc')
+        o.box('hood','zinc',q+Vector((0,0,h/2+.02)),(d+.05,w+.05,.04),path='misc')
+        for side in (-1,1):
+            o.box('door',mat,q+Vector((side*(d/2+.006),0,0)),(.012,w-.06,h-.08),path='misc')
+        if foot<.2:
+            o.box('pad','concrete',q-Vector((0,0,h/2+.02)),(d+.2,w+.2,.14),path='misc')
+        else:
+            for v in (-.1,0,.1):
+                o.post('cable','wire',q.x,q.y+v,q.z-h/2-.32,q.z-h/2,.012,n=6,path='misc')
     o.finish()
-    guide_boards(y,top)
+    def reach(bx,by):
+        front, back = (at(bx,rear,0).y+y for rear in (0,1))
+        return min(abs(by-front),abs(by-back))
+    guide_boards(frame['boards'],atan2(along.y,along.x),reach)

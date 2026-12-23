@@ -5,7 +5,7 @@ from components.traffic_signs.stop.model import stop
 from components.traffic_signs.regulatory.model import give_way, keep, speed, one_way_sign, parking, weight, children
 from components.traffic_signs.guide.model import blade
 from components.traffic_signs.warning.model import warning, cross_ahead, share
-from .support import mount
+from .support import mount, telescoped
 
 
 def posted():
@@ -15,6 +15,7 @@ def posted():
         mount(o,top)
         o.finish()
     chevrons = iter(site['chevron_width_in'])
+    walkers = iter(site['walk_width_in'])
     parking_types = iter(site['parking_panels'])
     warnings = {'chevron','both','walk_left','walk_right','roundabout','left','right','winding','stop_ahead','freeway'}
     for x,y,az,z,kind in site['posted_signs']:
@@ -23,9 +24,12 @@ def posted():
                     'info' if kind=='shuttle' else 'regulatory')
         o = Instance(kind+'_sign','traffic_sign/'+category,base((x,y)),direction(az))
         o.obj['source'] = 'components/traffic_signs/'+category+'/model.py'
-        width = next(chevrons) if kind=='chevron' else None
+        width = next(chevrons) if kind=='chevron' else next(walkers) if kind.startswith('walk') else None
         top = {'one_way_yield':.45, 'one_way':.115, 'parking':.19, 'parking_main':.19}
-        mount(o,z+top.get(kind,.33 if width==24 else .24))
+        if kind=='children':
+            telescoped(o,z,36,76)
+        else:
+            mount(o,z+top.get(kind,.33 if kind=='chevron' and width==24 else .24))
         if kind=='stop' and [x,y]==site['portable_stop']:
             # Freestanding post on the highway shoulder between two bags.
             for angle in (0,pi/2):
@@ -59,7 +63,7 @@ def posted():
             parking(o,z,next(parking_types))
             if kind=='parking_main':
                 o.post('clamp','metal',0,0,z+.16,z+.354,.024,path='traffic_sign/post')
-                blade(o,z+.354,'Main St',pi/2,blank_back=True,badge=False)
+                blade(o,z+.36,'Main St',pi/2,blank_back=True,badge=False)
         elif kind=='shuttle':
             shuttle(o,z)
         elif kind=='children':

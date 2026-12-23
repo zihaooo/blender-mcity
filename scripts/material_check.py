@@ -42,10 +42,17 @@ OBJECT = {'manufactured', 'wood', 'masonry', 'glass', 'fabric', 'cladding'}
 ACCEPT = {
     'asphalt': 'asphalt', 'pad': 'asphalt', 'lane': 'concrete', 'concrete': 'concrete', 'curb': 'concrete',
     'gravel': 'gravel', 'grass': 'grass', 'soil': 'soil', 'hedge': 'foliage', 'leaf': 'foliage', 'pine': 'foliage',
+    'cloth': 'fabric', 'banner': 'fabric', 'banner_blue': 'fabric',
+    'roofing': 'cladding', 'driftwood': 'wood', 'container': 'cladding',
+    **{f'bark_{n}': 'wood' for n in ('birch', 'dark', 'lilac', 'pine', 'spruce')},
     'bark': 'wood', 'wood': 'wood', 'ply': 'wood cladding', 'dark_ply': 'wood cladding', 'brick': 'masonry',
     'plinth': 'concrete masonry', 'tactile': 'manufactured concrete', 'fence': 'fabric', 'siding': 'cladding',
     'store': 'cladding manufactured', 'cream': 'cladding manufactured', 'mint': 'cladding', 'ochre': 'cladding',
-    'trim': 'manufactured cladding wood', 'awning': 'fabric cladding', 'blue': 'marking concrete',
+    'trim': 'manufactured cladding wood', 'awning': 'fabric cladding', 'blue': 'marking concrete', 'blue_paint': 'marking', 'marker_base': 'manufactured', 'garage_siding': 'cladding', 'office_siding': 'cladding', 'shop_blue': 'cladding', 'print_cream': 'cladding', 'shingle': 'cladding',
+    'sheathing': 'cladding', 'membrane': 'cladding',
+    # Tones of the printed panels on facade_003, the lemon trim of facade_002, and field stones.
+    **{f'print_{n}': 'cladding' for n in ('rose', 'blue', 'glass', 'umber', 'pale', 'taupe', 'door', 'awning', 'stone')},
+    'pale_yellow': 'cladding manufactured', 'boulder': 'concrete masonry',
     'window': 'glass', 'window_back': 'glass cladding', 'pane': 'glass', 'clear': 'glass', 'logo': 'marking manufactured',
     'bronze': 'manufactured cladding', 'slate': 'manufactured cladding fabric', 'navy': 'manufactured cladding',
     'oxide': 'manufactured cladding', 'vermilion': 'manufactured cladding', 'green_dark': 'manufactured cladding',
@@ -330,7 +337,9 @@ def judge(opts, key, seen_kind, name, show=False):
     area = dict(zip([row and row['name'] for row in table], visible_area(opts, table)))
     rows = []
     for k in key:
-        accept = ACCEPT.get(k['material'], 'manufactured').split()
+        # Leaves and needles carry the species in their names: leaf_elm, needle_blue_new.
+        plant = k['material'].startswith(('leaf_', 'needle_'))
+        accept = ['foliage'] if plant else ACCEPT.get(k['material'], 'manufactured').split()
         if k['material'] in ('white', 'yellow') and k['assembly'].startswith(('segment', 'intersection', 'highway', 'roundabout')):
             accept = ['marking']
         kind = seen_kind[k['n']]

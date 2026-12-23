@@ -18,6 +18,8 @@ from components.misc.blue_cabinet.model import blue_cabinets
 from components.buildings.swing_gate.model import gates
 from components.misc.snow_maker.model import snow_maker
 from components.misc.covered_unit.model import covered_unit
+from components.misc.radio.model import radios
+from components.misc.yard_equipment.model import yard_equipment
 from components.traffic_signs.warning.model import solar_crossings
 from components.traffic_signs.guide.model import street_names
 from components.traffic_signs.construction.model import work_zone
@@ -47,6 +49,8 @@ def build():
     gates()
     snow_maker()
     covered_unit()
+    radios()
+    yard_equipment()
     solar_crossings()
     street_names()
     work_zone()

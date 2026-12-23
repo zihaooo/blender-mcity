@@ -89,8 +89,10 @@ Keep both drives read-only. Check permanent features across dates and keep the J
       blur in it, so they get a looser test.
     - The bird's-eye view may also inform the layout (boundaries, markings). Never copy or remesh its geometry, and
       never use its colours as textures.
-14. **Trees are the least important objects.** Keep few, validated, simple trees inside the facility; outside the
-    fence, at most a low-detail tree band.
+14. **Vegetation is handled by two dedicated agents** (user, 2026-12-23). Other agents leave it to them.
+    - **"tree builder":** trees and shrubs seen in the July data, with the photos as reference, in
+      `components/vegetation/tree/`.
+    - **"grass builder":** all grass, both the lawn and the tall grass, in `components/vegetation/tall_grass/`.
 15. **Look before showing.** Before reporting a stage, look at a top-down render of the scene yourself, not only at the
     metrics.
 16. **Git:** remote `git@github.com:zihaooo/blender-mcity.git`. Commit **docs and code only** (plus the small text
@@ -288,6 +290,42 @@ ids (`head_050`). Reusable assets live in `components/<category>/<type>/` with p
 - `background/`: tree line and terrain beyond the fence, distant buildings, the water tower
 - `_eval/` (never exported): evaluation cameras, the Sun lamp, helpers
 
+### 4.1 Layout files (all in MAP metres)
+
+| File in `layout/` | What it holds |
+|---|---|
+| `edges.json` | design outlines ("rings") of the road perimeter and the city blocks |
+| `road_edges.json` | the measured pavement edge as a smooth offset from each ring, curb-and-gutter widths (one value, or `[station, width]` knots where the gutter pan tapers), curb-top widths (also one value or knots), shoulder widths; read by `components/roads/surface/edges.py` |
+| `roads.json` | paved stubs, concrete areas, gravel track, beds and patches, walks, roundabouts, medians, intersections; `refuge_tactile`: the red plates in the paths through the medians |
+| `pedestrian.json` | curb ramps, red pads (given as an axis and size or as an outline, with the flush curb strip in front), median openings. `lift` is the measured height of a plate or path above street level, in metres |
+| `markings.json` | stripes, stencils, crosswalks, hatches |
+| `road_grade.json` | correction of the height under roads, gravel and walks on a 1 m grid. Fitted by `scripts/road_grade.py` from three sources: the camera tracks of both drives (constant camera height above the lane, about 1 cm), the agreement of the photos at trial heights along the edges, and tight groups of SfM points. Edge heights that contradict the lane beside them are left out. `--posts FILE` keeps the slow edge measurements for a refit |
+| `terrain_grade.json` | correction of the grass height on a 1 m grid; zero on pavement, curbs and walks. It also covers sloping gravel shoulders and beds. Fitted by `scripts/terrain_grade.py` from the lowest SfM points of both drives and the fence feet |
+| `hill.json` | the grassed hill behind the north-east fence, on a 6 m grid; fitted to its skyline in the July photos. `src/mcity/ground.py` adds it to the terrain |
+| `placements/site.json` | buildings, barriers, furniture, signs, lamps; guardrail runs with their measured rail height (`top_z`) |
+| `placements/vegetation.json` | trees and shrubs inside the site, measured in the July photos, and the woodland outside it. Written by `scripts/vegetation.py`, which rewrites only the `outside` group |
+| `placements/facades.json` | openings, panels and trim of the building fronts |
+| `placements/fences.json` | fence posts and rails, gates, banners |
+| `placements/signal_supports.json`, `placements/traffic_light_heads.json` | signal posts, arms, span wires; the 73 heads |
+| `placements/devices.json`, `placements/equipment.json` | radios, cameras and sensors on poles; yard equipment |
+
+Measure ground edges on the orthophotos of `scripts/edge_ortho.py`. Use road level for asphalt, gravel and paint, and
+the version 11.5 cm higher for curb tops and walks. The ground height must be right first: an edge read at a wrong height
+lands 2 to 4 cm to the side per centimetre. After any change of
+the height grid, move every outline by that slope times the height change, or read it again. Drawn at road level, a curb top is displaced by up to 40 cm.
+Upright surfaces (fences, facades) are unrolled with `scripts/face_ortho.py`.
+The curb top ends at its joint with the walk, a thin light or dark line that is visible in both drives. Read it on a strip
+unrolled along the curb: its distance from the curb face varies by up to 20 cm. Do not infer it from a standard width.
+An edge that reads differently from the front than along itself has the wrong height. Views along the edge give its place;
+the joints of the slab, compared between photos from many directions, give its height.
+A straight edge line beside a shaded pavement edge shows whether the traced edge bulges.
+Guardrails, barriers and manholes hide or imitate the edge of a shoulder. Read shoulders on strips that reach 4 to
+6 m from the asphalt, in both drives, before trusting a fit.
+`work/site.npz` and `work/foundations.npy` hold the bare ground. The height of curbs, walks, ramps and the lawn beside curbs comes on top of it, from
+`components/roads/sidewalk/profile.py`. The lawn lies level with the curb top at the curb and falls back to the ground within 1 m.
+The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells. Rebuild it with `scripts/mesh.py` when
+`src/mcity/ground.py`, `road_grade.json`, `terrain_grade.json` or `n24_grade.json` changes.
+
 ## 5. Evaluation protocol (every stage)
 
 - **Cameras:** evaluate the full shared sample in rule 5. Each pose and lens comes from its own calibrated rig.
@@ -309,9 +347,14 @@ ids (`head_050`). Reusable assets live in `components/<category>/<type>/` with p
 - **Stage 1 scorecard** (user, December 2026): score every version on completeness, surface kind, base colour and position,
   with `scripts/stage1_score.py`. Always state how much of the scene each score was measured on.
   - Surface kind and colour: `scripts/material_check.py`.
-  - Position: curbs, road and ground edges against `layout/edge_reference.json`; markings with
+  - Position: curbs, road and ground edges against `layout/edge_reference_final.json`; markings with
     `scripts/position_lines.py`; place and facing of objects with `scripts/position_objects.py`.
-  - The points in `layout/edge_reference.json` are for scoring only. Never use them to correct the layout.
+  - `scripts/evaluate_stage1.py --scene FILE --version vNN --output eval/stage1/evaluation_vNN` runs every
+    measurement on a saved scene and writes the table. It stops once for the surface crops, which are read by eye.
+    Compare two versions only when both were scored with the same scripts.
+  - `layout/edge_reference_final.json` is the ground-edge ruler since v18: repeated blind readings at the measured surface
+    height. `edge_reference.json`, `edge_reference_photo.json` and the `_true` files are earlier rulers, kept for comparison.
+    All of these, and the sets in `eval/stage1/edges_*`, are for scoring only. Never use them to correct the layout.
 - **Low-confidence heatmap:** a top-down map of the whole site, coloured by how uncertain the model is there. It
   combines:
   - camera coverage (views, distance, angle);

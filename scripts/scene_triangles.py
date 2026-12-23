@@ -18,6 +18,10 @@ objects = [o for o in bpy.context.scene.objects if o.type in ('MESH', 'FONT') an
 names = sorted({s.material.name for o in objects for s in o.material_slots if s.material})
 assemblies = sorted({(o.parent or o).name for o in bpy.context.scene.objects})
 material, assembly = ({k: i for i, k in enumerate(x)} for x in (['']+names, assemblies))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from blender_common import whole
+
+whole()
 graph = bpy.context.evaluated_depsgraph_get()
 V, T, M, A, count = [], [], [], [], 0
 for o in objects:

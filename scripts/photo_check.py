@@ -30,7 +30,7 @@ def boundary_samples(path):
     a = order[paired] % len(tri)
     b = order[paired+1] % len(tri)
     names = m['names'][m['ids']]
-    terrain = np.isin(names, ['grass', 'gravel', 'island', 'curb']) | np.char.startswith(names,'sidewalk')
+    terrain = np.isin(names, ['grass', 'gravel', 'island', 'curb', 'curb_drop']) | np.char.startswith(names,'sidewalk')
     use = (terrain[a] != terrain[b]) | (m['paint_ids'][a] != m['paint_ids'][b])
     use |= ((names[a] == 'gravel') & (names[b] == 'grass') |
             (names[b] == 'gravel') & (names[a] == 'grass') |

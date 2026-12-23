@@ -6,6 +6,14 @@ over those edges, d being the angle to the photograph's edge at the same pixel, 
 true edge gives 1 and random texture 0. One 3-D shift is fitted to all photographs
 together, then a turn about the vertical axis with the shift free to follow.
 
+That first turn is coarse. It only gates the position, as it always has (coarse_turn).
+The scored turn is measured apart, on the part of the object that shows it: the panel of a
+sign, the top of a lamp, the whole of a signal head. The part is drawn at about 220 pixels
+into up to 18 photographs spread over all bearings, with sunlit and shaded faces told apart,
+and every turn within 40 degrees is tried with the shift free to follow. The instants are
+then resampled 60 times. turn_sd is the scatter of the answers, and a turn that scatters by
+more than TURN_SD counts as not measured: its turn_lead is 0 and turn_lead_raw keeps the value.
+
 Fences, guardrails, barriers and cables are cut into five-metre pieces, and only the
 offset across them is used. Half of the instants against the other half gives the
 repeatability. --jitter moves and turns every object by a known random amount first.
@@ -45,6 +53,9 @@ GROUPS = {
     'structure': {'facade', 'gantry', 'tunnel', 'bus_stop', 'pavilion', 'yard_garage', 'yard_office', 'test_frame'},
 }
 REACH = .6
+TURNS = np.arange(-40, 40.1, 2.5)
+TURN_SD = 4.      # degrees; set from the known-turn test: below it 97% of heads and 98% of signs come back within 5 degrees
+SUN = {'fns': (110, 53)}   # azimuth and elevation of the July sun; November is left unshaded
 
 
 def group(fam):
@@ -81,7 +92,7 @@ def units(path, seed=3, density=16000):
         s, w = np.sqrt(rng.random(len(j))), rng.random(len(j))
         xyz = p[j]*(1-s)[:, None]+q[j]*(s*(1-w))[:, None]+r[j]*(s*w)[:, None]
         paint = m[k][j]
-        base = dict(name=str(name), family=fam, group=group(fam), index=i, origin=pose[i][:3, 3],
+        base = dict(name=str(name), family=fam, group=group(fam), index=i, origin=pose[i][:3, 3], faces=k,
                     facing=not long and fam not in ROUND and group(fam) not in ('barrier and fence', 'structure'))
         if not long:
             centre = np.r_[(lo[:2]+hi[:2])/2, (lo[2]+hi[2])/2]
@@ -289,6 +300,217 @@ def grid(half, step, tall, rise):
 
 
 WIDE, MID, FINE = grid(REACH, .05, .3, .06), grid(.06, .02, .06, .02), grid(.015, .005, .02, .01)
+
+
+def dense(unit, seed=5, count=260000):
+    """Many surface points of the part that shows which way the object faces, with normals."""
+    v, t, m = (SHARED[k] for k in ('v', 't', 'm'))
+    rng, faces = np.random.default_rng(seed), unit['faces']
+    p, q, r = (v[t[faces, j]] for j in range(3))
+    normal = np.cross(q-p, r-p)
+    size = np.linalg.norm(normal, axis=1)
+    lamp, sign = unit['family'] == 'lamp', unit['group'] == 'sign'
+    j = rng.choice(len(faces), count*(4 if lamp else 2 if sign else 1), p=size/size.sum())
+    s, w = np.sqrt(rng.random(len(j))), rng.random(len(j))
+    xyz = p[j]*(1-s)[:, None]+q[j]*(s*(1-w))[:, None]+r[j]*(s*w)[:, None]
+    keep = np.ones(len(j), bool)
+    if lamp:
+        keep = xyz[:, 2] > xyz[:, 2].max()-1.1
+    elif sign and unit['family'] not in {'guide_board', 'exit_board'}:   # what reaches beyond the post, above the stand
+        wide = (np.hypot(*(xyz-unit['origin'])[:, :2].T) > .12) & (xyz[:, 2] > unit['origin'][2]+(.3 if unit['family'].startswith('construction') else .55))
+        if wide.sum() > 500:
+            keep = xyz[:, 2] > np.percentile(xyz[wide, 2], .5)-.03
+    xyz = xyz[keep]
+    return dict(unit, xyz=xyz.astype('f'), normal=(normal[j]/np.maximum(size[j], 1e-12)[:, None])[keep].astype('f'),
+                paint=m[faces][j][keep], centre=(xyz.min(axis=0)+xyz.max(axis=0))/2)
+
+
+def paint_dense(points, codes, pose, view, box, scale):
+    """Code seen at each pixel, the point index behind it and its depth."""
+    uv, z = project(points, pose, view)
+    q = np.floor((uv-box[:2])*scale+.5).astype(int)
+    w, h = box[2:]
+    ok = np.flatnonzero((z > .5) & (q >= 0).all(axis=1) & (q[:, 0] < w) & (q[:, 1] < h))
+    ok = ok[np.argsort(-z[ok])]
+    index, deep = np.zeros((h, w), 'i4'), np.full((h, w), 1e9, 'f')
+    index[q[ok, 1], q[ok, 0]] = ok+1
+    deep[q[ok, 1], q[ok, 0]] = z[ok]
+    front = cv2.erode(deep, np.ones((3, 3), 'u1'))
+    index[deep > front+.12] = 0
+    img = np.where(index > 0, codes[index-1], 0).astype('f')
+    fill = cv2.morphologyEx((index > 0).astype('u1'), cv2.MORPH_CLOSE, np.ones((5, 5), 'u1'))
+    for _ in range(2):
+        hole = (img == 0) & (fill > 0)
+        img = np.where(hole, cv2.dilate(img, np.ones((3, 3), 'u1')), img)
+    visible = ok[z[ok] < front[q[ok, 1], q[ok, 0]]+.01]
+    return cv2.medianBlur(img.astype('u2'), 3), visible
+
+
+def weighted_outline(img, tone):
+    """outline() with every edge weighted by the contrast it should have."""
+    soft = cv2.GaussianBlur(tone[img], (0, 0), 1.)
+    gx, gy = (cv2.Sobel(soft, cv2.CV_32F, *d, scale=1/8) for d in ((1, 0), (0, 1)))
+    size = gx**2+gy**2
+    best = size.argmax(axis=2)[:, :, None]
+    gx, gy, size = (np.take_along_axis(g, best, 2)[:, :, 0] for g in (gx, gy, size))
+    f, kernel = img.astype('f'), np.ones((3, 3), 'u1')
+    edge = (cv2.dilate(f, kernel) != f) | (cv2.erode(f, kernel) != f)
+    step, size = np.sqrt(size), np.maximum(size, 1e-6)
+    return edge*step/(step+3), (gx**2-gy**2)/size, 2*gx*gy/size
+
+
+def prepare_turn(unit, views, asm_folder, most=18, target=220, reach_m=.27):
+    """Enlarged crops for the turn: the best photograph of each 15 degree sector first, then the second best."""
+    centre = unit['centre']
+    box3 = unit['xyz'].min(axis=0), unit['xyz'].max(axis=0)
+    corners = np.array([[box3[i][0], box3[j][1], box3[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+    options = []
+    for k, view in enumerate(views):
+        if view.get('drive') == 'n24' and (unit['family'] in MOVABLE or unit['family'].startswith('construction')):
+            continue
+        pose = np.array(view['pose'])
+        d = np.linalg.norm(centre-pose[:3, 3])
+        if not 2.5 < d < 40 or ((corners-pose[:3, 3]) @ pose[:3, 2]).min() < 1.5:
+            continue
+        uv, _ = project(np.vstack([corners, centre]), pose, view)
+        lo, hi = uv.min(axis=0), uv.max(axis=0)
+        if (uv[-1] < 40).any() or (uv[-1] > [1880, 1160]).any():
+            continue
+        inside = np.prod(np.minimum(hi, [1915, 1195])-np.maximum(lo, 4))/max(np.prod(hi-lo), 1)
+        if inside < .75 or max(hi-lo) < 22:
+            continue
+        options.append((min(max(hi-lo), 400)*inside, k, d, lo, hi, np.arctan2(*(pose[:2, 3]-centre[:2]))))
+    options.sort(key=lambda o: -o[0])
+    seen, ranked = {}, []
+    for o in options:
+        sector = int((o[5]+np.pi)/np.radians(15))
+        seen[sector] = seen.get(sector, 0)+1
+        ranked.append((seen[sector], -o[0], o))
+    ranked.sort(key=lambda r: r[:2])
+    chosen = []
+    for rank, _, o in ranked[:most*6]:
+        if len(chosen) >= most or rank > 6:
+            break
+        view = views[o[1]]
+        pose = np.array(view['pose'])
+        lo, hi = np.maximum(o[3], 0), np.minimum(o[4], [1919, 1199])
+        scale = float(np.clip(target/max(hi-lo), .25, 4))
+        reach = int(np.ceil(reach_m*lens(view)[0][0, 0]/o[2]*scale))
+        margin = reach+4
+        x0, y0 = lo-margin/scale
+        w, h = (np.ceil((hi-lo)*scale)+2*margin).astype(int)
+        box = (x0, y0, w, h)
+        xy = np.stack(np.meshgrid(np.arange(w)/scale+x0, np.arange(h)/scale+y0), axis=2).astype('f')
+        ids = cv2.remap(labels(asm_folder, view), xy, None, cv2.INTER_NEAREST, borderValue=0)
+        drawn = paint_dense(unit['xyz'], unit['paint'], pose, view, box, scale)[0] > 0
+        grow = 2*int(np.ceil(scale*1.5))+1
+        own = cv2.dilate((ids == unit['index']+1).astype('u1'), np.ones((grow, grow), 'u1')) > 0
+        if drawn.sum() < 40 or (own & drawn).sum() < .6*drawn.sum():
+            continue
+        cover, times = np.unique(ids[drawn & ~own], return_counts=True)
+        cover = cover[times > 12*scale**2]
+        clear = cv2.dilate(np.isin(ids, cover[cover > 0]).astype('u1'), np.ones((3, 3), 'u1')) == 0
+        path, hood, _ = view_files(view)
+        x1, y1 = np.maximum(np.floor([x0-6, y0-6]), 0).astype(int)
+        part = cv2.imread(str(path))[y1:int(y0+h/scale+7), x1:int(x0+w/scale+7)]
+        small = scale < .8
+        if small:
+            part = cv2.GaussianBlur(part, (0, 0), .4/scale)
+        lab = cv2.cvtColor(part.astype('f')/255, cv2.COLOR_BGR2Lab)
+        near = xy-np.array([x1, y1], 'f')
+        crop = cv2.remap(lab, near, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        # Edges are found at the photograph's own scale, and only then enlarged.
+        cos2, sin2 = response(crop) if small else [cv2.remap(x, near, None, cv2.INTER_LINEAR) for x in response(lab)]
+        shade = cv2.remap(hood, xy, None, cv2.INTER_NEAREST, borderValue=255) != 0
+        cos2[shade] = sin2[shade] = 0
+        clear &= ~shade
+        chosen.append(dict(view=view, pose=pose, box=box, scale=scale, reach=reach, cos2=cos2, sin2=sin2, clear=clear,
+                           odds=likeness(crop, drawn.astype('u1'), clear), group=(view.get('drive', 'fns'), view['g'])))
+    return chosen
+
+
+def vertex(values, k):
+    """Peak position beside sample k of an even series, in samples."""
+    if not 0 < k < len(values)-1:
+        return 0.
+    a, b, c = values[k-1:k+2]
+    return .5*(a-c)/(a-2*b+c) if a-2*b+c < 0 else 0.
+
+
+def fine_turn(unit, truth_angle, start, resamples=60):
+    """Turn that fits all photographs best, its scatter over resampled instants, and the shift that goes with it."""
+    views, asm_folder, tone = SHARED['views'], SHARED['asm'], SHARED['shaded']
+    whole = dense(unit)
+    tall = unit['family'] == 'lamp'
+    placed = dict(whole, xyz=turned(whole, truth_angle, start).astype('f'), centre=whole['centre']+start)
+    shots = prepare_turn(placed, views, asm_folder, reach_m=.4 if tall else .27)
+    if len(shots) < 2:
+        return None
+    visible = np.zeros(len(whole['xyz']), bool)
+    for a in (-30, 0, 30):
+        points = turned(whole, truth_angle+a, start)
+        for s in shots:
+            visible[paint_dense(points, whole['paint'], s['pose'], s['view'], s['box'], s['scale'])[1]] = True
+    keep = np.flatnonzero(visible)
+    if len(keep) > 90000:
+        keep = np.random.default_rng(0).choice(keep, 90000, replace=False)
+    part = dict(whole, xyz=whole['xyz'][keep])
+    paint, normal = whole['paint'][keep].astype('i4'), whole['normal'][keep]
+    offsets = grid(.2, .04, .32 if tall else .06, .04 if tall else .03)
+    anchor = whole['centre']+start
+    value = np.zeros((len(TURNS), len(shots), len(offsets)), 'f')
+    middle = int(np.abs(TURNS).argmin())
+    norm = np.ones((len(shots), 2))
+    for i in sorted(range(len(TURNS)), key=lambda i: i != middle):
+        rot = np.radians(truth_angle+TURNS[i])
+        points = turned(part, truth_angle+TURNS[i], start)
+        spin = np.array([[np.cos(rot), -np.sin(rot), 0], [np.sin(rot), np.cos(rot), 0], [0, 0, 1]])
+        n = normal @ spin.T
+        for j, s in enumerate(shots):
+            shade = np.zeros(len(points), int)
+            if s['group'][0] in SUN:
+                az, el = np.radians(SUN[s['group'][0]])
+                sun = np.array([np.sin(az)*np.cos(el), np.cos(az)*np.cos(el), np.sin(el)])
+                side = np.sign(((s['pose'][:3, 3]-points)*n).sum(axis=1))   # the side the camera sees
+                shade = np.clip((np.clip((n @ sun)*side, 0, 1)*4).astype(int), 0, 3)
+            img = paint_dense(points, paint*4+shade+1, s['pose'], s['view'], s['box'], s['scale'])[0]
+            r = s['reach']
+            inner = slice(r, -r)
+            edge, c, d = weighted_outline(img, tone)
+            edge = edge*s['clear']
+            kc, kd = ((edge*x)[inner, inner].astype('f') for x in (c, d))
+            lines = cv2.matchTemplate(s['cos2'], kc, cv2.TM_CCORR)+cv2.matchTemplate(s['sin2'], kd, cv2.TM_CCORR)-.08*edge.sum()
+            area = ((img > 0) & s['clear'])[inner, inner].astype('f')
+            cover = cv2.matchTemplate(s['odds'], area, cv2.TM_CCORR)
+            if i == middle:
+                norm[j] = max(edge.sum(), 1), max(area.sum(), 1)
+            uv, _ = project(np.vstack([anchor, anchor+offsets]), s['pose'], s['view'])
+            q = ((uv[1:]-uv[0])*s['scale']+r).astype('f')
+            value[i, j] = cv2.remap(np.asarray(lines/norm[j, 0]+.5*cover/norm[j, 1], 'f'), q[:, None, 0], q[:, None, 1],
+                                    cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[:, 0]
+    step = TURNS[1]-TURNS[0]
+
+    def peak(weight):
+        surface = np.tensordot(value, weight/weight.sum(), axes=([1], [0]))
+        curve = surface.max(axis=1)
+        k = int(curve.argmax())
+        return float(TURNS[k]+step*vertex(curve, k)), curve, k, surface
+    instants = np.unique([f'{d}{g}' for d, g in (s['group'] for s in shots)], return_inverse=True)[1]
+    count = instants.max()+1
+    turn, curve, k, surface = peak(np.ones(len(shots)))
+    lead = float(curve.max()-curve[np.abs(TURNS-turn) > 9].max())
+    rng = np.random.default_rng(0)
+    draws = (np.bincount(rng.integers(0, count, count), minlength=count)[instants].astype('f') for _ in range(resamples))
+    scatter = float(np.sqrt(np.mean([(peak(w)[0]-turn)**2 for w in draws]))) if count >= 3 else np.nan
+    gap = abs(np.subtract(*(peak((instants % 2 == h).astype('f'))[0] for h in (0, 1)))) if count >= 4 else np.nan
+    shape = [len(np.unique(np.round(offsets[:, d], 6))) for d in range(3)]
+    cube = surface[k].reshape(shape)
+    at = np.unravel_index(cube.argmax(), shape)
+    steps = (.04, .04, .04 if tall else .03)
+    move = offsets[surface[k].argmax()]+[steps[d]*vertex(np.moveaxis(cube, d, 0)[(slice(None), *np.delete(at, d))], at[d]) for d in range(3)]
+    return dict(turn=turn, lead=lead, scatter=scatter, gap=gap, shift=np.asarray(start)+move, photos=len(shots), instants=count)
+
+
 NEARBY = grid(.2, .04, .06, .03)
 
 
@@ -381,7 +603,16 @@ def fit(job):
             keep = np.flatnonzero(half == h)
             halves.append(shift([shots[i] for i in keep], [surfaces[i] for i in keep], anchor)[0])
     row.update(dx=best[0], dy=best[1], dz=best[2], score=score, rival=rival, turn=turn if facing else np.nan,
-               turn_lead=lead, turn_gap=split, edge_of_range=bool(np.abs(best[:2]).max() > REACH-.04 or abs(turn) > 38))
+               turn_lead=lead, turn_gap=split, turn_sd=np.nan, edge_of_range=bool(np.abs(best[:2]).max() > REACH-.04 or abs(turn) > 38))
+    if facing:
+        # Keep the coarse turn, on which the position gates rest, beside the finer one that is scored.
+        row.update(coarse_turn=turn, coarse_lead=lead, coarse_gap=split, turn_lead=0., turn_gap=np.nan)
+        found = fine_turn(unit, angle, offset+best)
+        if found is not None:
+            steady = found['scatter'] <= TURN_SD
+            row.update(turn=found['turn'], turn_lead=found['lead'] if steady else 0., turn_gap=found['gap'], turn_sd=found['scatter'],
+                       turn_lead_raw=found['lead'], turn_photos=found['photos'], turn_instants=found['instants'],
+                       top_dz=found['shift'][2]-offset[2])
     if unit['axis'] is not None:
         across = np.array([-unit['axis'][1], unit['axis'][0]])
         row.update(across=float(best[:2] @ across), axis_x=float(unit['axis'][0]), axis_y=float(unit['axis'][1]), horizontal=abs(float(best[:2] @ across)))
@@ -420,12 +651,20 @@ def main():
     code = np.where(rgb <= .0031308, 12.92*rgb, 1.055*np.maximum(rgb, 1e-9)**(1/2.4)-.055).astype('f')
     tone = cv2.cvtColor(code[None], cv2.COLOR_RGB2Lab)[0]
     tone[0] = [-120, 0, 0]
+    # The same material in four strengths of sunlight, for the turn.
+    linear = np.concatenate([rgb*(.45+.78*(k+.5)/4) for k in range(4)])
+    code = np.where(linear <= .0031308, 12.92*linear, 1.055*np.maximum(linear, 1e-9)**(1/2.4)-.055).astype('f')
+    shaded = np.zeros((4*len(rgb)+1, 3), 'f')
+    shaded[1:] = cv2.cvtColor(code[None], cv2.COLOR_RGB2Lab)[0].reshape(4, -1, 3).transpose(1, 0, 2).reshape(-1, 3)
+    shaded[0] = [-40, 0, 0]
+    with np.load(opts.triangles) as f:
+        SHARED.update({k: f[k] for k in ('v', 't', 'm')})
     truth = [None]*len(items)
     if opts.jitter is not None:
         rng = np.random.default_rng(opts.jitter)
         truth = [(float(rng.uniform(-15, 15)) if u['facing'] else 0.,
                   np.r_[rng.uniform(-.25, .25, 2), rng.uniform(-.1, .1)]) for u in items]
-    SHARED.update(items=items, truth=truth, views=views, asm=opts.passes/'asm', tone=tone)
+    SHARED.update(items=items, truth=truth, views=views, asm=opts.passes/'asm', tone=tone, shaded=shaded)
     with ProcessPoolExecutor(opts.jobs, mp_context=get_context('fork')) as pool:
         rows = list(pool.map(fit, range(len(items)), chunksize=2))
     rows.sort(key=lambda r: r['unit'])

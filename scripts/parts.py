@@ -14,25 +14,61 @@ from blender_common import ROOT
 
 placements = ROOT/'layout/placements'
 site = json.loads((placements/'site.json').read_text())
-dtm = np.load(ROOT/'work/foundations.npy')
+dtm = np.load(ROOT/'work/foundations.npy')     # 25 cm grid from (-75, -48)
+assert dtm.shape == (1712, 1104), 'rebuild the ground with scripts/mesh.py'
 counts = Counter()
 materials = {}
 palette = {
-    'warning_yellow':'ee9402','crossing_yellow':'fff405','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
-    'clear':'c9d5dc','lime':'e5ed24','work_orange':'f04620','oxide':'993824','street_green':'08644e','wrap':'0089c5',
-    'zinc':'92999c','slate':'494d50','aluminium':'b7babe','iron':'27282a','wire':'282626',
+    'warning_yellow':'de9c13','crossing_yellow':'fff405','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
+    'clear':'c9d5dc','lime':'e5ed24','work_orange':'d95f34','oxide':'993824','street_green':'08635c','wrap':'0089c5',
+    'zinc':'8f99a2','slate':'4c4c4f','aluminium':'b6babe','iron':'27282a','wire':'282626',
     "mint":"87bfb1","ply":"966846","dark_ply":"625044","cream":"e6d5af","window_back":"cbcbd1",
-    'wood':'756051','brick':'935443','store':'b9b8b1','ochre':'ce7342','siding':'657580',
+    'wood':'646459','brick':'8e6f61','store':'bdb6ab','ochre':'ce7342','siding':'657580',
     'plinth':'a99f91','trim':'e7e5db','window':'394450','awning':'605b58','metal':'7b8084',
-    'navy':'172c4b','shield':'135f48','orange':'ed6116','vermilion':'bf2b25','gold':'efae26',
+    'navy':'272b3c','shield':'0a5e54','orange':'de6b51','vermilion':'ba3045','gold':'eead6d',
     'rubber':'252526','tank':'58a9d5','red_dark':'391818','green_dark':'103028',
-    'amber_dark':'462e15','fence':'454448','bronze':'483c32','soil':'614532','hedge':'455f30',
-    'leaf':'58733d','pine':'35503a','bark':'69523b','pane':'94b0c1','rail':'666668'
+    'amber_dark':'462e15','fence':'454448','cloth':'2b2a2c','banner':'d7dbd9','banner_blue':'4c86ad','bronze':'483c32','soil':'614532','hedge':'505c46',
+    'leaf':'637054','pine':'434e39','bark':'69523b','pane':'94b0c1','rail':'666668',
+    'roofing':'6a5a52','driftwood':'77706a','container':'cf8a70',
+    # Shingle band and rear sheathing of the shop flats.
+    'shingle':'75594c','sheathing':'b4baa8','membrane':'5c5f5d',
+    # Measured in both drives. These replace the swatches of the same name in build.py.
+    'white':'f8f2ef','curb':'d6c7b3','gravel':'b5ac93','yellow':'e6ba8a','steel':'616c73','tactile':'ae7f84',
+    # The test pads are the same asphalt as the roads beside them: no tone step in the photos.
+    'pad':'7b716a',
+    # Pale tan wall of the yard garage. 'siding' is the blue-grey of the painted facades.
+    'garage_siding':'a19a8f',
+    # Beige siding on the front of the yard office, against its white door in g1092 and g4329.
+    'office_siding':'c8b9a8',
+    # Denim blue shop flat at (33.2,139-151), measured against its white window casing.
+    'shop_blue':'637e9b',
+    # Faded townscape print on facade_003, each tone measured against the white areas of the same print.
+    'print_cream':'d4c6c1','print_rose':'967376','print_blue':'71808f','print_glass':'5c5860',
+    'print_umber':'514f53','print_pale':'c7cecb','print_taupe':'9c888f',
+    'print_door':'955270','print_awning':'6a626b','print_stone':'b0adaf',
+    # Yellow plastic of the sand barrels, bollard sleeve and snowmaker. 'yellow' is worn road paint.
+    'barrel_yellow':'e2b648',
+    # Fresh paint of the guard posts at the south gate.
+    'post_yellow':'efb81c',
+    # Yellow window casing and band of facade_002, and a faded sign plaque.
+    'pale_yellow':'e9cc79',
+    # Field stones, mean of the ten boulders.
+    'boulder':'86807a',
+    # Weathered diagonals between the galvanised gantry columns.
+    'gantry_brace':'7e746b',
+    # Cream rubber foot of the in-street pedestrian sign at (70.3,56.7).
+    'marker_base':'e2c195',
+    # Freeway guide signs and route markers, measured against the white legend of the same board.
+    'guide_green':'008c78','route_blue':'0a68ca','route_red':'d2394e','advisory_yellow':'f8c03c',
+    # Hydrants, their faded lower barrels, and the steel plate one of them stands on.
+    'hydrant_red':'b81c34','hydrant_faded':'b5473f','rust':'74503c',
+    # Paint of the accessible stalls. 'blue' is the navy roundabout disk.
+    'blue_paint':'8fd1e8'
 }
 
 
 def ground(x, y):
-    u, v = (x+55)*4, (y+48)*4
+    u, v = (x+75)*4, (y+48)*4
     i,j = int(u),int(v)
     a,b = u-i,v-j
     return float((1-b)*((1-a)*dtm[j,i]+a*dtm[j,i+1])+b*((1-a)*dtm[j+1,i]+a*dtm[j+1,i+1]))

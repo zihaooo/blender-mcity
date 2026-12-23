@@ -111,7 +111,7 @@ for source in (BACKBONE, n24.SFM):
         points = n24.transform(points, n24.july_from_n24())
     support += histogram(points[np.abs(points[:, 2] - z(points)) < .12])
 
-roads = region(~np.isin(names, ['grass', 'island', 'curb']) & ~np.char.startswith(names, 'sidewalk'))
+roads = region(~np.isin(names, ['grass', 'island', 'curb', 'curb_drop']) & ~np.char.startswith(names, 'sidewalk'))
 boundaries = [roads.boundary, region(np.char.startswith(names, 'sidewalk')).boundary]
 for name in ('gravel', 'pad_concrete', 'island'):
     if np.any(names == name):

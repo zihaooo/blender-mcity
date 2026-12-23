@@ -11,9 +11,11 @@ def barriers():
         spec = site['barrier_profiles'].get(str(index),{})
         half=[(12,-1),(12,3),(5,13),(3,31.55),(2.55,32)]
         profile=[(x*.0254,z*.0254) for x,z in half+[(-x,z) for x,z in half[::-1]]]
+        if 'section' in spec:       # cast wall with a plain batter, half widths in metres
+            profile=[(x,z) for x,z in spec['section']+[[-x,z] for x,z in spec['section'][::-1]]]
         for j,(a,b,u,v) in enumerate(zip(samples,samples[1:],sides,sides[1:])):
             gap=spec.get('joint_m',.01)*.5*(b-a).normalized()
-            if spec:
+            if 'tops' in spec:
                 # Two short freestanding units beside the north pad. Top
                 # edges triangulated from g02486/2, g02233/2 and g02246/2.
                 a = a+gap if j else a

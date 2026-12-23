@@ -13,7 +13,7 @@ def blade(obj, x, y, z):
     obj.rod('cap','white',(x,y-.095,z+1.049),(x,y+.095,z+1.049),.0195,n=16)
     obj.post('pin','white',x,y,z+1.06,z+1.087,.013,n=16)
     for sign in (-1,1):
-        obj.box('panel_yellow','yellow',(x+.020*sign,y,z+.667),(.0015,.172,.728))
+        obj.box('panel_yellow','warning_yellow',(x+.020*sign,y,z+.667),(.0015,.172,.728))
     # Flush separate parts so repeated blades share one set of meshes.
     obj.finish()
 

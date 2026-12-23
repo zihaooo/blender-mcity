@@ -10,14 +10,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_common import ROOT, camera, cycles, set_view
+from plant_library import share
 
 sys.path.insert(0,str(ROOT))
 
 # Stage 1 swatches in display sRGB, with no baked-in reference colours.
 PALETTE = {
-    'divider_yellow':'f2c557', 'tactile':'c67570', 'gravel': 'bcaa92', 'asphalt': '806f63', 'concrete': 'bcb2a4', 'lane': 'a29787', 'curb': 'cfc8bc',
-    'steel': '666b6b', 'grass': '708148', 'pad': '978880', 'blue': '102d51',
-    'white': 'f5f3eb', 'yellow': 'f1b92b', 'logo': 'ffcb05',
+    'divider_yellow': 'f2c557', 'asphalt': '7b716a', 'concrete': 'bcb2a4', 'lane': 'a29787', 'grass': '7a7e58', 'blue': '252938', 'logo': 'edcd85',
 }
 
 
@@ -96,13 +95,18 @@ def check_views(scene):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--output', required=True, help='scene/mcity_stage1_vNN.blend')
+    parser.add_argument('--label', required=True, help="for example 'Stage 1 v17'")
+    parser.add_argument('--library', help='folder of the linked plant meshes (default: library/ beside the scene file)')
+    opts = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.name = 'Mcity | Stage 1'
     scene.unit_settings.system = 'METRIC'
     cycles(scene, require_device=False)
     collections(scene)
-    scene['library'] = 'Stage 1 v16'
+    scene['library'] = opts.label
     import parts, signals, structures, roadside
     from components.roads.surface.model import build_surfaces
     PALETTE.update(parts.palette)
@@ -113,6 +117,9 @@ def main():
     structures.build()
     roadside.build()
     print('Site assets', parts.counts, flush=True)
+    target = ROOT / opts.output
+    from components.vegetation.tree.model import plant_meshes
+    share(plant_meshes(), ROOT/opts.library if opts.library else target.parent/'library')
     bpy.context.preferences.filepaths.save_version = 0
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -124,12 +131,10 @@ def main():
                 space.region_3d.view_perspective = 'ORTHO'
                 space.overlay.show_overlays = False
                 space.shading.color_type = 'MATERIAL'
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--output',default='scene/mcity_stage1_v16.blend')
-    args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    target = ROOT / args.output
     target.parent.mkdir(exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True, relative_remap=True)
+    bpy.ops.file.make_paths_relative()
+    bpy.ops.wm.save_mainfile(compress=True)
     print(f'Saved {target} with {len(bpy.data.meshes)} meshes', flush=True)
 
 

@@ -78,7 +78,7 @@ def turn(kind):
     tool = sh.union_all([arc,stem,head]).simplify(.0001)
     if broad and not compound:
         tool = translate(tool,0,-.36)
-    if kind == 'right':
+    if kind.startswith('right'):
         tool = affine_transform(tool,[-1,0,0,1,0,0])
     return tool
 
@@ -112,6 +112,17 @@ def target():
 
 
 @lru_cache(None)
+def accessible():
+    """Wheelchair symbol, traced from the July orthophoto; origin at the wheel centre."""
+    t = np.radians(np.linspace(213, 414, 24))
+    wheel = sh.LineString(.288*np.c_[np.sin(t), -np.cos(t)])
+    body = sh.LineString([(-.085,.55), (-.065,.29)]).buffer(.036, cap_style='flat')
+    parts = [wheel.buffer(.026, cap_style='flat'), sh.Point(-.08,.60).buffer(.078), body]
+    for points, width in [([(-.065,.29), (.185,.29)], .036), ([(-.055,.163), (.245,.163), (.345,-.145), (.49,-.152)], .05)]:
+        parts.append(sh.LineString(points).buffer(width/2, cap_style='flat', join_style='mitre'))
+    return sh.union_all(parts)
+
+
 def stencil(kind):
     if kind == 'target':
         return target()
@@ -121,10 +132,12 @@ def stencil(kind):
         return word(kind)
     if kind == 'through':
         return through(2.90)
-    if kind in ('left','right','combined'):
+    if kind in ('left','right','right_town','combined'):
         return turn(kind)
     if kind == 'rail':
         return railway()
+    if kind == 'accessible':
+        return accessible()
     raise ValueError(kind)
 
 

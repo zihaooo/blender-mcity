@@ -9,6 +9,7 @@ import shapely as sh
 
 from mcity import ROOT
 from components.roads.sidewalk.layout import crossings
+from components.roads.surface.edges import trace
 
 LAYOUT = json.loads((ROOT / 'layout/roads.json').read_text())
 SITE = sh.box(-73, -74, 225, 400)
@@ -53,24 +54,92 @@ def perimeter(spans):
     return region
 
 
+def walk(item):
+    """A paved area from its outline, or a path from its two measured sides."""
+    if 'outline' in item:
+        return perimeter(item['outline'])
+    left, right = (sh.get_coordinates(curve(item[side])) for side in ('left', 'right'))
+    area = sh.Polygon(np.vstack([left, right[::-1]]))
+    if not area.is_valid:
+        raise ValueError(sh.is_valid_reason(area))
+    return area
+
+
+def eased(region, reach=.5, rounds=3):
+    """Cut the corners of a traced area so that its outline reads as one curve."""
+    xy = sh.get_coordinates(region.exterior)[:-1]
+    for _ in range(rounds):
+        after = np.roll(xy, -1, axis=0)
+        step = after-xy
+        length = np.linalg.norm(step, axis=1, keepdims=True)
+        cut = step*np.minimum(.25, reach/np.maximum(length, 1e-9))
+        xy = np.stack([xy+cut, after-cut], axis=1).reshape(-1, 2)
+        reach /= 2
+    return sh.Polygon(xy).simplify(.008)
+
+
+def areas(shape):
+    """Drop the points and lines that clipping can leave."""
+    return sh.union_all([p for p in sh.get_parts(sh.get_parts(shape)) if p.geom_type in ('Polygon', 'MultiPolygon')])
+
+
+MEDIAN_RADII = (.42, 1.36, 1.25, 1.65, .90, .7)
+
+
+def outlines():
+    """Design outlines as closed lines with the unpaved side on their left."""
+    lines = {name: perimeter(spans) for name, spans in EDGES['blocks'].items()}
+    north, south = (LAYOUT['roundabouts'][side] for side in ('north', 'south'))
+    islands = [rounded(p, r) for p, r in zip(LAYOUT['medians'][:6], MEDIAN_RADII)]
+    # The 1.2 m western neck cannot survive the 1.36 m eastern return
+    # radius. Join the two radii along the straight part of the taper.
+    west = sh.box(-20, 150, 60, 180)
+    islands[1] = islands[1].difference(west).union(
+        rounded(LAYOUT['medians'][1], .52).intersection(west)).simplify(.001)
+    lines.update({f'median_{k}': area for k, area in enumerate(islands)})
+    lines['north_disk'] = disk(north['centre'], north['grass'])
+    lines['refuge'] = perimeter(EDGES['refuge'])
+    lines = {name: sh.geometry.polygon.orient(area, 1.).exterior for name, area in lines.items()}
+    lines['outer'] = sh.geometry.polygon.orient(perimeter(EDGES['outer']), -1.).exterior
+    return lines
+
+
+def rolled_rings():
+    """Circles where the rolled curb of the roundabout changes slope, as mesh constraints."""
+    south = LAYOUT['roundabouts']['south']
+    return sh.MultiPolygon([disk(south['centre'], r) for r, _ in south['profile']])
+
+
+def crests():
+    """Lines where the sloped face of the curbs meets their flat top."""
+    lines = [sh.boundary(v['crest']) for v in (trace(name, line) for name, line in outlines().items()) if not v['crest'].is_empty]
+    return sh.union_all(lines)
+
+
 def surfaces():
-    blocks = {name: perimeter(spans) for name,spans in EDGES['blocks'].items()}
-    outer = perimeter(EDGES['outer'])
+    edges = {name: trace(name, line) for name, line in outlines().items()}
+    outer = edges['outer']['area']
+    islands = {k: v for k, v in edges.items() if k.startswith('median') or k == 'refuge'}
+    blocks = {k: v['area'] for k, v in edges.items() if k not in islands and k != 'outer'}
+    medians = sh.union_all([v['area'] for v in islands.values()])
     pavement = outer.difference(sh.union_all(list(blocks.values())))
     # The eastern return is a gravel track. Keep a short concrete apron
     # at the highway and use the surveyed radius of the outside loop.
-    access = pavement.intersection(sh.Polygon([(133.0,93.2),(133.03,99.55),(132.34,100.8),
-        (131.2,106),(131.2,151.8),(157.5,151.8),(160.51,150.96),
-        (161.79,149.78),(167.93,150.98),(177,101)]))
+    access = pavement.intersection(sh.Polygon(LAYOUT['gravel_track']))
     pavement = pavement.difference(access)
     # Paved service aprons adjoining the office ramp and garage door.
-    yard = sh.Polygon([(-51,200),(-51,206),(-40,206),(-40,216),(-25.75,221),
-                       (-24.95,218.3),(-25.37,215.24),(-25.58,215.04),(-25.44,202),(-26,200)])
-    pavement = pavement.union(yard)
+    yard = sh.Polygon(LAYOUT['yard'])
+    stubs = sh.union_all([sh.Polygon(p) for p in LAYOUT['paved_stubs'].values()])
+    pavement = sh.union_all([pavement, yard, stubs])
+    # Stone in gores and repairs, cut out of the asphalt. A casting set in it stays.
+    footings = sh.union_all([sh.Polygon(p) for p in LAYOUT['concrete']['segment_paver'].values()])
+    pavement = sh.union_all([pavement, footings])
+    patches = sh.union_all([sh.Polygon(p) for p in LAYOUT['gravel_patches'].values()]).difference(footings)
+    pavement = pavement.difference(patches)
     north, south = (LAYOUT['roundabouts'][side] for side in ('north', 'south'))
     highway = sh.Polygon([(108,279),(132,279),(131,75),(127,10),(121,-15),
                           (109,-15),(109,65)])
-    layers = {'segment':pavement,'highway':highway.intersection(pavement)}
+    layers = {'segment': pavement, 'highway': highway.intersection(pavement)}
     pads = {'northeast':sh.box(110.1,277.7,195,350),
             'southeast':sh.Polygon([(49.5,-11),(48,28),(74,50),(110,50),(110,-9)]),
             'west_apron':sh.box(-53,183,-25.4,204)}
@@ -81,149 +150,42 @@ def surfaces():
     for idx, (x,y,dx,dy) in enumerate(LAYOUT['intersections']):
         layers[f'intersection_{idx:02}'] = sh.box(x-dx,y-dy,x+dx,y+dy).intersection(pavement)
     layers['pad_office'] = yard
-    layers['segment_driveway'] = sh.Polygon([(-26.35,215.74),(-25.65,215.32),(-12.66,215.1),
-                                             (-10.28,218.97),(-26.32,219.5)]).intersection(pavement)
     layers['bridge'] = sh.box(*LAYOUT['bridge']).intersection(pavement)
     layers['crossing'] = sh.Polygon([(-25,132.3),(-25,136),(-11,133.8),(-11,130.1)]).intersection(pavement)
-    # Pale concrete lane on the west side of the high-speed straight.
-    layers['highway_concrete'] = sh.Polygon([(109,10),(116.4,10),(118.7,280),(109,280)]).intersection(pavement)
     for which, item in [('north',north),('south',south)]:
         layers['roundabout_'+which] = disk(item['centre'],item['edge']).intersection(pavement)
     layers['roundabout_apron'] = disk(south['centre'], south['apron'])
     layers['roundabout_blue'] = disk(south['centre'], south['blue'])
-    islands = [rounded(p,r) for p,r in zip(LAYOUT['medians'][:6],(.42,1.36,1.25,1.65,.90,.7))]
-    # The 1.2 m western neck cannot survive the 1.36 m eastern return
-    # radius. Join the two radii along the straight part of the taper.
-    west = sh.box(-20,150,60,180)
-    islands[1] = islands[1].difference(west).union(
-        rounded(LAYOUT['medians'][1],.52).intersection(west)).simplify(.001)
-    medians = sh.union_all(islands+[disk(north['centre'], north['grass']),perimeter(EDGES['refuge'])])
-    strips = []
-    for name, points in LAYOUT['walks'].items():
-        area = sh.Polygon(points)
-        if name in LAYOUT['walk_cutouts']:
-            area = area.difference(rounded(LAYOUT['walk_cutouts'][name],1.5))
-        strips.append(area.intersection(blocks[name]))
-    # Raised walks follow the same junction radii as the driving surface.
-    walk = sh.union_all(strips)
-    curb = medians.boundary.buffer(.105)
-    for name in ['upper_town','main_block','west_north','west_field','west_split']:
-        curb = curb.union(blocks[name].boundary.buffer(.09))
-    # The rail approach and south bend have gravel shoulders. The walk
-    # beside the western facade ends at the grass, along with its curb.
-    west = blocks['west_block'].boundary.intersection(sh.union_all([
-        sh.box(-10.1,106,17,149), sh.box(-5.91,148,17,155)]))
-    # g01437/1 and g05194/1 show the lane-closure stand on stone.
-    # The concrete return starts at the north end of this shoulder.
-    west_straight = sh.box(-25,10,-20.94,42)
-    west_shoulder = sh.box(-25,-12,-12,12).union(west_straight)
-    outer_west = blocks['outer_west'].boundary.difference(west_shoulder)
-    curb = curb.union(west.buffer(.09)).union(outer_west.buffer(.09))
-    # The west side of the pedestrian crossing has a painted shoulder.
-    south = blocks['south_block'].boundary.difference(sh.box(56,50,78,76.3))
-    curb = curb.union(south.buffer(.09))
-    # On the splitter the outer surveyed line is the asphalt joint. Inset
-    # the riser by one gutter width, including around the nose.
-    split = blocks['east_split'].buffer(-.24)
-    curb = curb.union(split.boundary.buffer(.09))
-    # Separate the gravel from the paved pad and the continuous grass verge.
-    # Curb ends where the shoulder turns to gravel north of the splitter.
-    gate = blocks['south_gate']
-    kerb = gate.boundary.intersection(sh.Polygon([(-13,-32),(-13,20),(58,49),
-                (60,42),(40,18),(29,10),(7,-4),(12,-32)]))
-    curb = curb.union(kerb.buffer(.09))
-    gutter = kerb.buffer(.36,cap_style='flat').intersection(pavement)
-    # North crossing at the two drums. The curb returns on either side
-    # of the dropped landing, with the pan continuing across its toe.
-    north_walk = blocks['north_west'].boundary.intersection(sh.box(54,212,70,222))
-    curb = curb.union(north_walk.buffer(.085,cap_style='flat'))
-    gutter = gutter.union(north_walk.buffer(.46,cap_style='flat').intersection(pavement))
-    gutter = gutter.union(blocks['east_split'].buffer(.09).difference(split))
-    for key in ('main_block','upper_town'):
-        gutter = gutter.union(blocks[key].buffer(.36).intersection(pavement))
-    circular = blocks['west_field'].union(blocks['south_block'])
-    gutter = gutter.union(circular.buffer(.36).intersection(pavement).intersection(sh.box(-11,50,54,79)))
-    gutter = gutter.union(west.buffer(.36).intersection(pavement))
-    gutter = gutter.union(medians.intersection(sh.box(16,56,29,73)).buffer(.34))
-    gutter = gutter.union(medians.intersection(sh.box(61,161,75,168)).buffer(.34))
-    # The western splitter and the inside curve share a concrete pan.
-    for name in ('west_split','outer_west','west_field'):
-        rim = blocks[name].boundary.intersection(sh.box(-23.32,37,3,57.5))
-        if name=='outer_west':
-            rim = rim.difference(west_shoulder)
-        gutter = gutter.union(rim.buffer(.39).intersection(pavement))
-    layers['curb_gutter'] = gutter
-    layers['segment_concrete'] = sh.box(28.2,95,73.5,108.5).intersection(pavement)
-    layers['gravel'] = perimeter(EDGES['gravel']).intersection(gate).union(access)
-    # West highway verge, east side of the bridge approach and uncurbed
-    # western bend. Keep the pull-off and the driveway mouths open.
-    for name, bounds, width in [
-            ('south_gate',(107,114,111,154),.62), ('south_gate',(85,114,86.98,146),.39),
-            ('outer_west',(-25,-9,-19.7,12),1.21), ('west_block',(-20,114,-13,127),.79)]:
-        block = blocks[name]
-        strip = block.boundary.intersection(sh.box(*bounds)).buffer(width)
-        layers['gravel'] = layers['gravel'].union(strip.intersection(block))
-    verge = blocks['outer_west']
-    strip = verge.boundary.intersection(west_straight).buffer(1.21,cap_style='flat')
-    layers['gravel'] = layers['gravel'].union(strip.intersection(verge))
-    # The entry flares into a broad stone verge below the western W-beam.
-    # Trim to the actual asphalt curve, including the radius at the gate.
-    entrance = sh.Polygon(EDGES['gate_gravel'])
-    layers['gravel'] = layers['gravel'].union(entrance.difference(outer))
-    outlet = outer.boundary.intersection(sh.box(-24.4,-37.4,-6.7,-30.6))
-    layers['gravel'] = layers['gravel'].union(outlet.buffer(.68).difference(outer))
-    # The light apron at the foot of the rail approach is flush with the asphalt.
-    layers['segment_paver'] = sh.Polygon([(-16.95,114.65),(-17.62,108.21),
-        (-10.08,108.1),(-10.08,112.1),(-15.66,115.45)]).intersection(pavement)
-    layers['segment_apron'] = pavement.intersection(sh.Polygon(
-        [(130.19,101.24),(133.25,99.26),(133.1,94.8),(131.17,93.94)]))
-    layers['gravel'] = layers['gravel'].union(sh.Polygon([
-        (60.65,42.67),(64.32,44.02),(68.82,46.53),(75.2,50.77),(78.16,52.63),
-        (76.14,54.8),(72.12,50.58),(64.16,45.95)]).intersection(gate))
-    for key in ('bypass_north','bypass_south'):
-        verge = blocks[key]
-        layers['gravel'] = layers['gravel'].union(verge.difference(verge.buffer(-.46)))
-    loop = blocks['north_loop']
-    shoulder = loop.boundary.intersection(sh.box(83,204,109.5,290))
-    layers['gravel'] = layers['gravel'].union(shoulder.buffer(.66).intersection(loop))
-    # Cut tyres at the western highway edge stand on the stone strip.
-    pad_edge = loop.boundary.intersection(sh.box(110,175,112,312))
-    layers['gravel'] = layers['gravel'].union(pad_edge.buffer(.74).intersection(loop))
-    layers['gravel'] = layers['gravel'].union(sh.Polygon(LAYOUT['east_repair']))
-    # A light stone verge follows the outer ramp stripe and the tunnel walls.
-    ramp = outer.boundary.intersection(sh.box(132.8,192,177,284))
-    layers['gravel'] = layers['gravel'].union(ramp.buffer(.84).difference(outer))
-    # Shoulders on both sides of the south ramp. Keep the white lines
-    # on pavement through the approach to the merge.
-    outer_road = outer.boundary.intersection(sh.box(130,20,141,91))
-    inner_road = blocks['south_ramp'].boundary.intersection(sh.box(128.8,26,136,65))
-    layers['gravel'] = layers['gravel'].union(outer_road.buffer(1.05).difference(outer))
-    layers['gravel'] = layers['gravel'].union(inner_road.buffer(.61).intersection(blocks['south_ramp']))
-    # At the merge the ramp stripe follows the tapered stone strip
-    # well beyond the attenuator. The concrete footing ends before drum 9.
-    gore = blocks['south_ramp']
-    stone = gore.intersection(sh.box(125,60.94,131,78))
-    west_lip = gore.boundary.intersection(sh.box(124,36,127,61.45))
-    layers['gravel'] = layers['gravel'].union(stone).union(west_lip.buffer(.54).intersection(gore))
-    layers['segment_paver'] = layers['segment_paver'].union(
-        sh.Polygon(LAYOUT['attenuator_slab']).intersection(pavement))
-    tunnel = sh.LineString([(-26.02,67.54),(-23.89,85.93)]).buffer(4.4,cap_style='flat')
-    layers['gravel'] = layers['gravel'].union(tunnel.difference(pavement))
-    layers['sidewalk'] = walk
+    # Flush concrete in the roadway: lanes, aprons and footings.
+    for name, group in LAYOUT['concrete'].items():
+        layers[name] = sh.union_all([sh.Polygon(p) for p in group.values()]).intersection(pavement)
+    rolled = disk(south['centre'], south['ring']).difference(layers['roundabout_blue'])
+    layers['curb_gutter'] = sh.union_all([v['gutter'] for v in edges.values()]+[rolled])
+    gravel = [v['gravel'].intersection(v['area']) for k, v in edges.items() if k != 'outer']
+    gravel += [edges['outer']['gravel'].difference(outer)]
+    # A shoulder stops at a paved stub that crosses it.
+    gravel = [sh.union_all(gravel).difference(stubs), access, patches]
+    # Stone areas wider than a shoulder, beside the road.
+    beds = [eased(perimeter(p)) for p in LAYOUT['gravel_beds'].values()]
+    stone = sh.union_all(gravel+[sh.union_all(beds).difference(pavement)])
+    # Fill the slits left where a bed meets a shoulder.
+    slits = stone.buffer(.25).buffer(-.25).difference(sh.union_all([stone, pavement]))
+    slits = slits.buffer(-.03).buffer(.04).difference(pavement)
+    layers['gravel'] = sh.union_all([stone, slits])
+    layers['sidewalk'] = sh.union_all([walk(item).intersection(blocks[item['block']]) for item in LAYOUT['walks'].values()])
     layers['island'] = medians
     walks = sh.union_all([sh.Polygon(verts) for verts in LAYOUT['crossing_walks']]).difference(pavement)
     layers['sidewalk_refuge'] = walks
     layers['sidewalk_warning'] = sh.Polygon(LAYOUT['crossing_tactile']).intersection(walks)
-    layers['sidewalk_cut'] = perimeter(EDGES['refuge']).buffer(.105).intersection(
-        sh.Polygon([(76.44,60.93),(73.94,58.08),(71.32,60.08),(73.7,62.84)]))
-    # Tactile warning panel and lowered return at the refuge.
-    refuge = layers['sidewalk_cut']
-    layers['sidewalk_tactile'] = sh.Polygon([(74.94,60.87),(73.68,59.16),
-          (73.24,59.47),(74.52,61.25)]).intersection(refuge)
+    refuge = edges['refuge']['area']
+    layers['sidewalk_cut'] = refuge.intersection(
+        sh.Polygon([(76.3,60.08),(74.74,58.08),(71.22,60.86),(72.91,62.62)]))
+    # Tactile warning panels on both sides of the refuge.
+    cut = layers['sidewalk_cut']
+    layers['sidewalk_tactile'] = sh.MultiPolygon([sh.Polygon(p) for p in LAYOUT['refuge_tactile']]).intersection(cut)
     layers['sidewalk_pad'] = sh.Polygon()
-    for x,y in [(30.3,112.28),(30.52,149.72)]:
-        patch = sh.box(x-.3,y-.65,x+.3,y+.65)
-        layers['sidewalk_pad'] = layers['sidewalk_pad'].union(patch.intersection(walk))
-    layers['curb'] = curb.difference(refuge.buffer(.035))
-    crossings(layers, blocks, perimeter)
-    return layers
+    # A raised curb also separates the cut-through from the grass on its two sides.
+    beside = cut.buffer(.15, join_style='mitre').intersection(refuge).difference(cut)
+    layers['curb'] = sh.union_all([v['curb'] for v in edges.values()]).difference(cut.buffer(.035)).union(beside)
+    crossings(layers, blocks, edges, perimeter)
+    return {name: areas(shape) for name, shape in layers.items()}

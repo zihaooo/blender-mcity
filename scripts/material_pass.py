@@ -13,6 +13,7 @@ from pathlib import Path
 import sys
 
 import bpy
+from mathutils import Vector
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,6 +51,8 @@ def main():
     parser.add_argument('--kind', choices=('material', 'normal', 'sun'), required=True)
     parser.add_argument('--sample', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--sun', type=float, nargs=2, metavar=('AZIMUTH', 'ELEVATION'),
+                        help='With --kind sun: aim the Sun lamp there, in degrees, for photos of another date')
     parser.add_argument('--worker', type=int, default=0)
     parser.add_argument('--workers', type=int, default=1)
     opts = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
@@ -90,6 +93,11 @@ def main():
         shader.inputs['Specular IOR Level'].default_value = 0
         for layer in scene.view_layers:
             layer.material_override = white
+        if opts.sun:
+            az, el = np.radians(opts.sun)
+            for lamp in (o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN'):
+                lamp.rotation_mode = 'QUATERNION'
+                lamp.rotation_quaternion = Vector((np.sin(az)*np.cos(el), np.cos(az)*np.cos(el), np.sin(el))).to_track_quat('Z', 'Y')
     scene.view_settings.view_transform = 'Raw'
     scene.render.dither_intensity = 0
     scene.cycles.samples = 1

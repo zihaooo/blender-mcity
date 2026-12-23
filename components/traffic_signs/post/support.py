@@ -1,18 +1,17 @@
 """Perforated sign post and anchor socket."""
+import math
 from components.street_lamps.pole.foundation import grade
 from components.traffic_signs.panel.model import IN, Matrix, Vector, pi, sin, cos
 
 
-def mount(o,top):
-    """Two-inch square post, with hollow walls and 7/16 inch holes on 1 inch pitch."""
+def perforated(o,top,count,half=IN):
+    """Square tube with hollow walls and 7/16 inch holes on 1 inch pitch. Half is half its width."""
     path='traffic_sign/post'
     # Build four pierced sheet walls. Use a regular grid around each opening
     # so each hole has a connected inner wall and the post remains hollow.
-    import math
     n=12
     r=7/32*IN
     thick=.0027
-    count=math.ceil(top/IN)
     verts,faces,ids=[],[],{}
     def vertex(x,y,z):
         key=tuple(round(value,7) for value in rot @ Vector((x,y,z)))
@@ -25,7 +24,7 @@ def mount(o,top):
         for i in range(count):
             center=top-(i+.5)*IN
             loops=[]
-            for x in [IN,IN-thick]:
+            for x in [half,half-thick]:
                 outer,inner=[],[]
                 for j in range(n):
                     a=(j+.5)*2*pi/n
@@ -42,6 +41,12 @@ def mount(o,top):
                 if (i==0 and j in (1,2,3)) or (i==count-1 and j in (7,8,9)):
                     faces.append((a[k],a[j],c[j],c[k]))
     o.add('perforated_post','metal',verts,faces,path)
+
+
+def mount(o,top):
+    """Two-inch square post in an anchor socket."""
+    path='traffic_sign/post'
+    perforated(o,top,math.ceil(top/IN))
     # Open galvanized slip sleeve, retaining bolt, washer and lock nut.
     # Align the cross pin with a through hole above the finished verge.
     z = grade(o)
@@ -54,3 +59,17 @@ def mount(o,top):
     o.rod('stud','iron',(-.046,0,pin),(.034,0,pin),.005,n=12,path=path)
 
 
+def telescoped(o,z,drop,ground_joint):
+    """Three nested tubes on one hole grid, in inches from the plate centre z.
+
+    The 1 3/4 inch upper tube carries the plate on two bolts 21 inches apart and ends drop inches
+    below its centre. A 1 1/2 inch tube slides out of it into a 1 3/4 inch ground sleeve.
+    """
+    path='traffic_sign/post'
+    wide,slim = .875*IN,.75*IN
+    perforated(o,z+11*IN,11+drop,wide)
+    perforated(o,z-(drop-6)*IN,ground_joint-drop+12,slim)
+    sleeve = z-ground_joint*IN
+    perforated(o,sleeve,math.ceil(sleeve/IN)+1,wide)
+    bolt = z-(drop-1.5)*IN
+    o.rod('bolt','zinc',(wide,0,bolt),(wide+.007,0,bolt),.0105,.006,n=16,path=path)

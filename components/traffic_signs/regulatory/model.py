@@ -1,23 +1,58 @@
 """Traffic signs / regulatory. Dimensions in metres."""
-from parts import Instance, base, direction, site
+from parts import Instance, Matrix, base, cos, direction, pi, sin, site
 from components.traffic_signs.panel.model import IN, INK, blank, board, fillet, panel, rectangle, walker
 from components.traffic_signs.panel.alphabet import legend
+from components.traffic_signs.post.support import mount
+
+
+def yield_marker(o):
+    # Two-sided plastic paddle. The long side of its rubber base runs along the road.
+    o.box('base','marker_base',(0,0,.023),(.84,.33,.046))
+    o.box('boot','rubber',(0,0,.075),(.30,.20,.06))
+    o.post('spring','rubber',0,0,.098,.29,.065,n=20)
+    for side in (-1,1):
+        panel(o,'paddle','white',0,.692,rectangle(.225,.824,.05),side,.021)
+        panel(o,'border','lime',.021,.71,rectangle(.215,.715,.012),side)
+        panel(o,'face','white',.021+INK,.716,rectangle(.172,.405,.012),side)
+        x = .021+2*INK
+        panel(o,'keyline','iron',x,.716,rectangle(.166,.399,.01),side,holes=[rectangle(.156,.389,.008)])
+        panel(o,'yield','vermilion',x,.836,[(-.068,.052),(.068,.052),(0,-.066)],side,
+              holes=[[(-.042,.037),(.042,.037),(0,-.036)]])
+        walker(o,x,.612,side,.29)
+        o.text('TO',(side*(x+INK),0,.741),.036,'iron',side=side)
+        o.text('WITHIN / CROSSWALK',(side*(x+INK),0,.435),.03,'iron',side=side)
+
+
+def stop_marker(o, pointed=False):
+    # R1-6a, 12 x 36 in, on a perforated post that stands on a steel cross.
+    # The older plate is taller, tapers to a point and carries the STATE LAW line.
+    for turn in (0,pi/2):
+        o.box('foot','zinc' if pointed else 'red_dark',(0,0,.022),(.71,.06,.044),Matrix.Rotation(turn,3,'Z'))
+    mount(o,1.12)
+    outline = rectangle(12*IN,36*IN,1.5*IN)
+    if pointed:
+        w = 6*IN
+        outline = fillet([(-w,-.455),(-.035,-.6),(.035,-.6),(w,-.455),(w,.457),(-w,.457)],.02)
+    x = blank(o,.743,outline,'lime',IN)
+    panel(o,'face','white',x,.757,rectangle(.222,.606,.012))
+    x += INK
+    r = .0925/cos(pi/8)
+    panel(o,'octagon','vermilion',x,.915,[(r*cos(pi/8+i*pi/4),r*sin(pi/8+i*pi/4)) for i in range(8)])
+    o.text('STOP',(x+2*INK,0,.915),.075,'white')
+    o.text('FOR',(x+INK,0,.77),.05,'iron')
+    walker(o,x,.612,scale=.36)
+    o.text('WITHIN',(x,0,.413),.042,'iron')
+    o.text('CROSSWALK',(x,0,.36),.042,'iron')
+    if pointed:
+        o.text('STATE',(x,0,1.15),.05,'iron')
+        o.text('LAW',(x,0,1.095),.05,'iron')
 
 
 def markers():
-    for x,y,bearing in site['yield_posts']:
+    for x,y,bearing,kind in site['yield_posts']:
         o = Instance('pedestrian_marker','traffic_sign/regulatory',base((x,y)),direction(bearing))
-        o.box('base','logo',(0,0,.023),(.386,.93,.046))
-        o.box('boot','rubber',(0,0,.069),(.202,.306,.06))
-        o.post('spring','iron',0,0,.098,.302,.045)
-        for side in (-1,1):
-            panel(o,'border','lime',0,.728,rectangle(.286,.906,.07),side,.023)
-            panel(o,'face','white',.023,.728,rectangle(.241,.545,.036),side)
-            panel(o,'yield','vermilion',.024,.881,[(-.09,.075),(.09,.075),(0,-.084)],side,
-                  holes=[[(-.056,.055),(.056,.055),(0,-.045)]])
-            walker(o,.025,.614,side,.437)
-            o.text('STATE LAW',(side*.027,0,1.068),.044,'iron',side=side)
-            o.text('TO',(side*.027,0,.768),.052,'iron',side=side)
+        o.obj['variant'] = kind
+        {'yield':yield_marker, 'stop':stop_marker, 'stop_pointed':lambda o: stop_marker(o,True)}[kind](o)
         o.finish()
 
 
@@ -108,13 +143,31 @@ def parking(o,z,style):
               [(0,-.008),(.061,-.008),(.061,-.021),(.093,0),(.061,.021),(.061,.008),(0,.008)]])
 
 
+def runner(o,x,z):
+    """Running child, in millimetres from the plate centre. A thin gap parts the head and shoulders."""
+    head,r = (-49.3,76.7),33.9
+    body = [(-56.5,26),(-70.4,-10),(-112.7,-.5),(-113.4,-14),(-64.6,-35.7),(-39.4,1.7),(-8,-27),
+            (-55.8,-82.6),(-66,-156),(-47.2,-163.4),(-29.7,-94.7),(17.9,-56),(42,-112),(121.9,-92.4),
+            (113.6,-73.7),(58,-79.5),(43.9,-21),(13.3,25),(45.7,26.6),(89.9,4.4),(92.7,17.2),(53,44.9)]
+    neck = [(head[0]+(r+1.8)*cos(a*pi/180),head[1]+(r+1.8)*sin(a*pi/180)) for a in range(-38,-77,-4)]
+    panel(o,'figure','iron',x,z,[(.001*u,.001*v) for u,v in body+neck])
+    panel(o,'figure','iron',x,z,[(.001*(head[0]+r*cos(i*pi/32)),.001*(head[1]+r*sin(i*pi/32)))
+                                for i in range(64)])
+
+
 def children(o,z):
-    x=board(o,z,24*IN,32*IN)
-    walker(o,x,z,scale=.80)
-    for h,line in [(.302,'SLOW'),(-.302,'CHILDREN')]:
-        legend(o,line,x,z+h,.083)
+    # Measured in the close side views at g1115/2, g1117/2, g4349/2 and N24 12704/2, 12707/4.
+    # The real sheet is also creased along the post, with both sides bent back about 3 degrees.
+    x = board(o,z,18*IN,24*IN,offset=.875*IN,inset=.5*IN,border=.375*IN)
+    runner(o,x,z)
+    legend(o,'SLOW',x,z+.192,4*IN,series='D',spacing=.8)
+    legend(o,'CHILDREN',x,z-.2165,2*IN,series='D')
+    for s in (-1,1):
+        h = z+s*10.5*IN
+        o.rod('bolt','zinc',(x,0,h),(x+.007,0,h),.0105,.006,n=16)
 
 
 def weight(o,z):
-    x=board(o,z,.649,.69)
-    o.text('5 TON / LIMIT / ON NON-TRUCK / ROUTES',(x+.002,0,z),.085,'iron')
+    x=board(o,z,24*IN,18*IN)
+    for h,line,size in [(.13,'5 TON',.137),(.02,'LIMIT',.137),(-.076,'ON NON-TRUCK',.075),(-.15,'ROUTES',.082)]:
+        o.text(line,(x+.002,0,z+h),size,'iron')
