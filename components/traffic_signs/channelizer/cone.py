@@ -1,6 +1,6 @@
 """Measured channelizing cones. Dimensions are in metres."""
 from math import cos, pi, radians, sin
-from parts import Instance, base, direction, ground, site
+from mcity.blender.parts import Instance, base, direction, ground, site
 from components.traffic_signs.panel.alphabet import legend
 
 
@@ -53,6 +53,7 @@ PROFILES = {
     'collared_18': (.463,.270,.094,.030),
     'weighted_18': (.447,.26,.092,.028),
     'weighted_28': (.687,.341,.132,.024),
+    'plain_12': (.315,.205,.078,.026),
 }
 
 
@@ -84,10 +85,11 @@ def cone(o,variant,twists,print_angles):
         # Wrap the stencil around the taper with a constant offset from the wall.
         verts,_ = o.parts[o.path,'legend_mcity','sign_ink']
         start = len(verts)
-        legend(o,'MCITY',0,z+.069,.025,'sign_ink',width=.105)
+        level = .13 if variant=='weighted_28' else .069
+        legend(o,'MCITY',0,z+level,.025,'sign_ink',width=.105)
         def wrap(x,y,h):
             r = radius(h-z)+.0007+x
-            a = y/radius(.069)+angle
+            a = y/radius(level)+angle
             return r*cos(a),r*sin(a),h
         verts[start:] = [wrap(*v) for v in verts[start:]]
 
@@ -96,7 +98,7 @@ def cones():
     for i,(x,y,bearing,variant,count,stamp,*offset) in enumerate(site['cones'],1):
         # The gore and barrier cones straddle the raised lane stripe.
         height = offset[0] if offset else 0
-        o = Instance('cone','traffic_sign/channelizer',base((x,y),height),direction(bearing))
+        o = Instance('cone',base((x,y),height),direction(bearing))
         o.obj['variant'] = variant
         o.obj['stack_count'] = count
         # The printed legend can be clocked differently from the square base.

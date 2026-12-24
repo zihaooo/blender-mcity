@@ -1,8 +1,9 @@
 """Traffic signs / regulatory. Dimensions in metres."""
-from parts import Instance, Matrix, base, cos, direction, pi, sin, site
-from components.traffic_signs.panel.model import IN, INK, blank, board, fillet, panel, rectangle, walker
+from mcity.blender.parts import Instance, Matrix, base, cos, direction, pi, sin, site
+from components.traffic_signs.panel.model import IN, INK, blank, board, fillet, panel, rectangle, stroke, walker
 from components.traffic_signs.panel.alphabet import legend
-from components.traffic_signs.post.support import mount
+from components.traffic_signs.post.support import grade, perforated
+from mathutils import Vector
 
 
 def yield_marker(o):
@@ -23,36 +24,75 @@ def yield_marker(o):
         o.text('WITHIN / CROSSWALK',(side*(x+INK),0,.435),.03,'iron',side=side)
 
 
-def stop_marker(o, pointed=False):
+def stop_marker(o, pointed=False, cross=None, turn=0, lean=(0,0)):
     # R1-6a, 12 x 36 in, on a perforated post that stands on a steel cross.
     # The older plate is taller, tapers to a point and carries the STATE LAW line.
-    for turn in (0,pi/2):
-        o.box('foot','zinc' if pointed else 'red_dark',(0,0,.022),(.71,.06,.044),Matrix.Rotation(turn,3,'Z'))
-    mount(o,1.12)
+    # cross is its finish, turn its bearing relative to the plate, lean the offset of the plate top.
+    path = 'traffic_control/sign/post'
+    cross = cross or ('zinc' if pointed else 'red_dark')
+    z = grade(o)
+    span = .88 if cross=='zinc' else .7
+    w = 1.25*IN
+    for i in range(2):
+        rot = Matrix.Rotation(-turn*pi/180+i*pi/2,3,'Z')
+        # The second bar is cut in two, so that it butts against the first.
+        gap = w/2 if i else 0
+        for side in ((-1,1) if i else (0,)):
+            size = span/2-gap if i else span
+            mid = side*(gap+size/2)
+            if cross=='zinc':
+                o.box('foot',cross,rot @ Vector((mid,0,z+w/2)),(size,w,w),rot,path)
+                for s in ((side,) if i else (-1,1)):   # open end of the square tube
+                    o.box('mouth','iron',rot @ Vector((s*(span/2+.0004),0,z+w/2)),(.0008,w-.006,w-.006),rot,path)
+            else:                                      # angle iron, one flange flat on the road
+                o.box('foot',cross,rot @ Vector((mid,0,z+.0025)),(size,w,.005),rot,path)
+                o.box('foot',cross,rot @ Vector((mid,.0025-w/2,z+(w+.005)/2)),(size,.005,w-.005),rot,path)
+    # The post slips over a stub that is welded to the cross.
+    low = w if cross=='zinc' else .005
+    o.box('stub',cross,(0,0,z+(low+.184)/2),(.043,.043,.184-low),path=path)
+    top = 1.095 if pointed else 1.175
+    perforated(o,z+top,int((top-.085)/IN))
+    # Layout read from the faces resampled at g3426/3 and g2129/3, and g4129/2 and g2131/5.
     outline = rectangle(12*IN,36*IN,1.5*IN)
     if pointed:
         w = 6*IN
-        outline = fillet([(-w,-.455),(-.035,-.6),(.035,-.6),(w,-.455),(w,.457),(-w,.457)],.02)
-    x = blank(o,.743,outline,'lime',IN)
-    panel(o,'face','white',x,.757,rectangle(.222,.606,.012))
+        outline = fillet([(-w,-.44),(-.035,-.608),(.035,-.608),(w,-.44),(w,.482),(-w,.482)],.02)
+    x = blank(o,z+.743,outline,'lime',IN)
+    middle,wide,high = (z+.762,.255,.613) if pointed else (z+.75,.241,.61)
+    panel(o,'face','white',x,middle,rectangle(wide,high,.018))
     x += INK
-    r = .0925/cos(pi/8)
-    panel(o,'octagon','vermilion',x,.915,[(r*cos(pi/8+i*pi/4),r*sin(pi/8+i*pi/4)) for i in range(8)])
-    o.text('STOP',(x+2*INK,0,.915),.075,'white')
-    o.text('FOR',(x+INK,0,.77),.05,'iron')
-    walker(o,x,.612,scale=.36)
-    o.text('WITHIN',(x,0,.413),.042,'iron')
-    o.text('CROSSWALK',(x,0,.36),.042,'iron')
     if pointed:
-        o.text('STATE',(x,0,1.15),.05,'iron')
-        o.text('LAW',(x,0,1.095),.05,'iron')
+        panel(o,'keyline','iron',x,middle,rectangle(wide,high,.018),holes=[rectangle(wide-.016,high-.016,.011)])
+    level,r = (.935,.083) if pointed else (.905,.0895)
+    r /= cos(pi/8)
+    panel(o,'octagon','vermilion',x,z+level,[(r*cos(pi/8+k*pi/4),r*sin(pi/8+k*pi/4)) for k in range(8)])
+    legend(o,'STOP',x+INK,z+level,.058 if pointed else .064,'white',width=.155)
+    lines = [('FOR',.77,.046,.124),('WITHIN',.398,.045,.16),('CROSSWALK',.343,.036,.245),
+             ('STATE',1.178,.05,.19),('LAW',1.118,.046,.127)] if pointed else [
+             ('FOR',.755,.036,.093),('WITHIN',.405,.035,.135),('CROSSWALK',.348,.035,.24)]
+    for line,h,size,width in lines:
+        legend(o,line,x,z+h,size,width=width)
+    walker(o,x,z+(.615 if pointed else .6),scale=.385 if pointed else .355)
+    for h in ((1.075,.47) if pointed else (1.17,.33)):
+        o.rod('bolt','zinc',(x,0,z+h),(x+.006,0,z+h),.0085,.006,n=16)
+    if pointed:
+        panel(o,'slot','iron',x-INK,z+.195,rectangle(.012,.055,.005))
+    # The cross lies flat and everything above it leans.
+    for verts,_ in o.parts.values():
+        verts[:] = [(a+lean[0]*max(0,c-z-.05)/1.15,b+lean[1]*max(0,c-z-.05)/1.15,c) for a,b,c in verts]
 
 
 def markers():
-    for x,y,bearing,kind in site['yield_posts']:
-        o = Instance('pedestrian_marker','traffic_sign/regulatory',base((x,y)),direction(bearing))
+    for x,y,bearing,kind,*extra in site['yield_posts']:
+        o = Instance('pedestrian_marker',base((x,y)),direction(bearing))
         o.obj['variant'] = kind
-        {'yield':yield_marker, 'stop':stop_marker, 'stop_pointed':lambda o: stop_marker(o,True)}[kind](o)
+        if kind=='yield':
+            yield_marker(o)
+        else:
+            # The lean is given east and north, the bearing of the cross on the map.
+            finish,turn,(e,n) = extra or (None,bearing,(0,0))
+            a = bearing*pi/180
+            stop_marker(o,kind=='stop_pointed',finish,turn-bearing,(e*sin(a)+n*cos(a),-e*cos(a)+n*sin(a)))
         o.finish()
 
 
@@ -141,6 +181,28 @@ def parking(o,z,style):
     for sign in (-1,1):
         panel(o,'direction',red,x,z-.194,[(sign*u,v) for u,v in
               [(0,-.008),(.061,-.008),(.061,-.021),(.093,0),(.061,.021),(.061,.008),(0,.008)]])
+
+
+def no_parking(o,z):
+    # R8-3, 12 in square. Measured at g4113/2, g4115/2, N24 4731/2 and 4747/4.
+    x = board(o,z,12*IN,12*IN,offset=IN,inset=.012,border=.0075,r=1.4*IN)
+    legend(o,'P',x,z,.150,series='E',y=.016)
+    def circle(r):
+        return [(r*cos(i*pi/36),r*sin(i*pi/36)) for i in range(72)]
+    panel(o,'ring','vermilion',x,z,circle(.1225),holes=[circle(.1015)])
+    d = .102*.70711
+    stroke(o,x+INK,z,[(-d,d),(d,-d)],.02,mat='vermilion')
+    for s in (-1,1):
+        o.rod('bolt','zinc',(x,0,z+s*.112),(x+.006,0,z+s*.112),.0085,.006,n=16)
+
+
+def buses_only(o,z):
+    # On the back of the speed sign at (53.4,95.2). Measured at g4656/5, g4659/5, g4662/5 and N24 558/4, 561/4, 564/4.
+    x = board(o,z,12*IN,18*IN,side=-1,offset=IN,inset=.008,border=.0055,r=1.5*IN,ink='vermilion')
+    for word,h,width in (('SCHOOL',.115,.225),('BUSES',0,.195),('ONLY',-.123,.150)):
+        legend(o,word,x,z+h,3*IN,mat='vermilion',series='B',side=-1,width=width)
+    for h in (.183,-.190):
+        o.rod('bolt','zinc',(-x,0,z+h),(-x-.006,0,z+h),.0085,.006,n=16)
 
 
 def runner(o,x,z):

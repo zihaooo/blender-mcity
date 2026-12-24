@@ -1,13 +1,12 @@
 """Traffic lights / head. Dimensions in metres."""
-from parts import Instance, Matrix, ROOT, Vector, cos, direction, materials, np, sin, uv_map
+from mcity.blender.parts import Instance, Matrix, ROOT, Vector, cos, direction, materials, np, pi, sin, uv_map
 from components.traffic_signs.panel.model import panel, rectangle
 import bmesh
 import bpy
 
 
-HEAD = 'traffic_light/head'
-POLE = 'traffic_light/pole'
-WIRE = 'traffic_light/wire'
+HEAD = 'traffic_control/signal_head'
+DEPTH = .82    # measured depth of the housing against the drawing
 
 
 def components():
@@ -26,6 +25,10 @@ def components():
                 # The weathered housing colour measured in the photographs.
                 m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = materials['gold'].diffuse_color
         bpy.data.objects.remove(ob)
+    for v in parts['housing'].vertices:
+        # The housings in both drives are flatter at the back than the drawing.
+        if v.co.x < -.01:
+            v.co.x = -.01+(v.co.x+.01)*DEPTH
     parts['section'] = section(parts['housing'])
     return parts
 
@@ -48,6 +51,13 @@ def section(housing):
     return mesh
 
 
+def plate(o, width, height):
+    """Backplate with round corners, black in front and yellow behind."""
+    outline = rectangle(width,height,.05)
+    panel(o,'plate','iron',-.0125,0,outline,depth=.0065)
+    panel(o,'plate_back','gold',-.017,0,outline,depth=.0045)
+
+
 def special(o,kind,template):
     if kind=='pedestrian':
         # A 14 in single-section case, with the black egg-crate shade.
@@ -67,8 +77,7 @@ def special(o,kind,template):
     elif kind=='five':
         # The plate is flush with the doors. Its back is yellow.
         lamps = [(0,.395,'red')]+[(y,z,col) for y in (-.206,.206) for z,col in [(-.017,'amber'),(-.373,'green')]]
-        o.box('border','gold',(-.0145,0,0),(.005,1.,1.335))
-        o.box('plate','iron',(-.009,0,0),(.006,1.,1.335))
+        plate(o,1.,1.335)
     else:
         cols = ['red','green'] if kind=='pair' else ['red','amber','green','green']
         lamps = [(0,.3556*((len(cols)-1)*.5-i),c) for i,c in enumerate(cols)]
@@ -90,27 +99,47 @@ def special(o,kind,template):
         o.post('coupling','gold',-.08,0,.37,.44,.049)
         for side in (-1,1):
             o.beam('yoke','gold',(-.08,0,.392),(-.08,.25*side,.392),.036)
-    elif kind=='five':
-        o.box('spine','metal',(-.15,0,-.06),(.045,.04,.72))
 
 
-def heads_model(heads):
+def body(o, kind, template, hung):
+    """Fill a head instance. Heads on a span have their own hanger instead of the wide mast bracket."""
+    if kind not in ('plate','stack'):
+        special(o,kind,template)
+        return
+    for name,mesh in template.items():
+        if name not in ('section','backplate','mount_top') or (name=='mount_top' and kind=='stack' and not hung):
+            o.attach(name,mesh,HEAD)
+    if kind=='plate':
+        plate(o,.616,1.328)
+
+
+def twin(template, xyz, yaw):
+    """Second face of a back-to-back pair. It is not in the list of heads. Returns the middle of its top."""
+    o = Instance('span_head',xyz,yaw)
+    body(o,'stack',template,True)
+    o.finish()
+    return o.start+Matrix.Rotation(yaw,3,'Z')@Vector((-.083,0,.54))
+
+
+def heads_model(heads, hung):
     template = components()
     position, top, used = {}, {}, []
     for row in heads:
         i,kind = row['id'],row['kind']
         yaw = direction(row['facing_deg'])
-        o = Instance('head',HEAD,row['xyz'],yaw,i)
+        # A head that swings from a single hanger leans forward about its middle lens.
+        lean = row.get('lean_deg',0)*pi/180
+        o = Instance('head',row['xyz'],yaw,i)
+        o.obj.rotation_euler.y = lean
         o.obj['variant'] = kind
         o.obj['fit_views'] = row['views']
         o.obj['bearing'] = row['facing_deg']
-        if kind in ('plate','stack'):
-            for name,mesh in template.items():
-                if name!='section' and (name!='backplate' or kind=='plate'):
-                    o.attach(name,mesh,HEAD)
-        else:
-            special(o,kind,template)
+        body(o,kind,template,i in hung)
         o.finish()
         position[i] = o.start - Vector((.12*cos(yaw),.12*sin(yaw),0))
-        top[i] = position[i]+Vector((0,0,dict(pair=.36,four=.71,cluster=.43,pedestrian=.177).get(kind,.54)))
-    return position,top,used
+        if i in hung:
+            high = Vector((-.083,0,dict(four=.71,cluster=.44).get(kind,.54)))
+            top[i] = o.start+Matrix.Rotation(yaw,3,'Z')@Matrix.Rotation(lean,3,'Y')@high
+        else:
+            top[i] = position[i]+Vector((0,0,dict(pair=.36,four=.71,cluster=.43,pedestrian=.177).get(kind,.54)))
+    return position,top,used,template

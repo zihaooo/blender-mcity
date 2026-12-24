@@ -5,12 +5,12 @@ same mast. Keep the ink in the reader's coordinate frame on *both* faces.
 """
 from math import cos, sin, pi, radians
 from components.street_lamps.pole.foundation import pedestal, pier
-from parts import Instance, Matrix, Vector, direction, site
+from mcity.blender.parts import Instance, Matrix, Vector, direction, site
 from components.traffic_signs.panel.model import INK, board, diamond, disc, panel, rectangle
 
 from .graphics import ARROW
 
-POST = 'traffic_sign/post'
+POST = 'traffic_control/sign/post'
 YELLOW = 'crossing_yellow'
 
 
@@ -36,7 +36,7 @@ def walker(o, z, s):
 
 def arrow(o, z, hand, s):
     # W16-7P. Reverse only the arrow for drivers approaching from the far side.
-    # scripts/fit_arrow.py. Both directions share the same print adjustment.
+    # scripts/archive/fit_arrow.py. Both directions share the same print adjustment.
     outline = [(1.025*u+6,v-17) for u,v in ARROW]
     x = board(o,z,.9144,.4572,YELLOW,s,.086,.0127,.01905,.044)
     panel(o,'diagonal_arrow','sign_ink',x,z,[(-s*hand*u*.001,v*.001) for u,v in outline],s)
@@ -105,7 +105,7 @@ def button(o):
 def solar_crossings():
     for x,y,az,hand,cfg in site['solar_crossings']:
         z = cfg['base_z']
-        o = Instance('solar_crossing','traffic_sign/warning',(x,y,z),direction(az))
+        o = Instance('solar_crossing',(x,y,z),direction(az))
         # Small measured lean from the base-to-socket line in MAP coordinates.
         axis = Vector((*cfg['lean'],4.96)).normalized()
         tilt = Vector((0,0,1)).rotation_difference(axis).to_matrix()
@@ -129,8 +129,8 @@ def solar_crossings():
         if cfg['radio']:
             # Visible only on the eastern mast (g03204/5 and g03179/0).
             o.box('module_bracket','metal',(.074,0,4.035),(.046,.086,.343),path=POST)
-            o.box('module','aluminium',(.127,0,4.035),(.073,.151,.33),path='misc')
-            o.box('module_cover','zinc',(.17,0,4.035),(.025,.133,.244),path='misc')
+            o.box('module','aluminium',(.127,0,4.035),(.073,.151,.33),path='roadside_unit/antenna')
+            o.box('module_cover','zinc',(.17,0,4.035),(.025,.133,.244),path='roadside_unit/antenna')
             for h in (3.90,4.17):
                 o.post('strap','metal',0,0,h,h+.02,.062,n=24,path=POST)
             clamp(101)

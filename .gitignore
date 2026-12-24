@@ -27,23 +27,26 @@
 !/components/**/README.md
 !/components/traffic_lights/heads_map_xyz.csv
 
-# Build and review scripts, hand-authored viewer templates and map configs
+# Scripts, the workflow, and hand-authored viewer templates and map configs
 !/scripts/
-!/scripts/*.py
-!/scripts/catalogue.html
-!/scripts/detail_review.html
-!/scripts/inspection.html
-!/scripts/marked_index.html
-!/scripts/roadside_review.html
-!/scripts/*_regions.json
+!/scripts/README.md
+!/scripts/*/
+!/scripts/*/*.py
+!/scripts/archive/README.md
+!/scripts/archive/*.html
+!/scripts/archive/*_regions.json
+!/workflow/
+!/workflow/Snakefile
+!/workflow/*.py
+!/workflow/profiles/
+!/workflow/profiles/**/
+!/workflow/profiles/**/*.yaml
 
 # Small measured inputs for rebuilding the scene and selecting review views
 !/layout/
-!/layout/*.json
-!/layout/placements/
-!/layout/placements/*.json
-!/layout/placements/limbs/
-!/layout/placements/limbs/*.json
+!/layout/objects.csv
+!/layout/**/
+!/layout/**/*.json
 
 # Keep all evaluation files local, including Markdown reports and inventories.
 /eval/
@@ -75,3 +78,7 @@ backup[._-]*
 *.orig.*
 *.swp.*
 *~*
+
+# "build/" above means build products; this folder holds source.
+!/scripts/build/
+!/scripts/build/*.py

@@ -1,10 +1,10 @@
 """Backgrounds / water tower. Dimensions in metres."""
-from parts import Instance, base, site
+from mcity.blender.parts import Instance, base, site
 
 
 def water_tower():
     x,y = site['water_tower']
-    o = Instance('water_tower','background',base((x,y)))
+    o = Instance('water_tower',base((x,y)))
     levels = [(o.start.z-.6,3.2),(o.start.z+3,1.9),(51,1.85),(54,2.12),(56,3.2),
               (59.5,7.24),(61.2,7.93),(65.6,7.9),(68,6.7),(69.9,4.6),(70.7,1.5),(70.94,.28)]
     for (z,r),(h,s) in zip(levels,levels[1:]):

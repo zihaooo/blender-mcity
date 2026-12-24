@@ -1,6 +1,6 @@
 """Flexible work-zone signs on independent, hinged stands."""
 from math import radians, sqrt
-from parts import Instance, Matrix, Vector, base, direction, site
+from mcity.blender.parts import Instance, Matrix, Vector, base, direction, site
 from components.traffic_signs.panel.model import INK, fillet, panel
 from .stand import POST, ballast, folding_stand, support
 from .symbols import instruction
@@ -40,7 +40,7 @@ def sheet(o,z,size,kind,roll,pitch):
 def work_zone():
     for row,hardware in zip(site['work_signs'],site['work_stands'],strict=True):
         x,y,az,kind,z,size,roll,pitch = row
-        o = Instance('construction_'+kind,'traffic_sign/construction',base((x,y)),direction(az))
+        o = Instance('construction_'+kind,base((x,y)),direction(az))
         o.obj['variant'] = kind
         if kind=='stand':
             joint = Vector((0,0,.76))

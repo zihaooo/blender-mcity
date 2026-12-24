@@ -1,0 +1,12 @@
+# Limits of this machine: 32 threads, 123 GB of memory, one graphics card, shared with other work.
+cores: 20
+resources:
+  - mem_mb=95000
+  - gpu=1
+printshellcmds: true
+show-failed-logs: true
+# Compare files by content up to this size, so that a step that gives the same result again starts nothing after it.
+max-checksum-file-size: 100000000
+rerun-triggers: [mtime, input, code, params]
+default-resources:
+  - tmpdir="work/tmp"

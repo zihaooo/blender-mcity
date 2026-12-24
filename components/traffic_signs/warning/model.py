@@ -1,11 +1,20 @@
 """Traffic signs / warning. Dimensions in metres."""
-from parts import cos, pi, sin
-from components.traffic_signs.panel.model import IN, INK, arrow, blank, board, diamond, panel, rectangle, stroke, walker
+from mcity.blender.parts import cos, pi, sin
+from components.traffic_signs.panel.model import IN, INK, Vector, arrow, blank, board, diamond, fillet, panel, rectangle, stroke, walker
 from .crossing import solar_crossings
 
 
 def ped(o,z,hand,side=1,size=30):
     # A 30 in crossing sign, or the 24 in one with its smaller arrow plaque.
+    # '30s' is the plain yellow 30 in sign above the small plaque.
+    if size=='30s':
+        x = diamond(o,z,'crossing_yellow',30*IN,side)
+        walker(o,x,z,side)
+        fasteners(o,x+INK,z,.86)
+        low = z-.674
+        x = board(o,low,24*IN,12*IN,'crossing_yellow',side)
+        arrow(o,x,low,(-hand*.145,.09),(hand*.15,-.09),.062,side)
+        return
     k = size/30
     # The large one is fluorescent above a faded plaque.
     x = diamond(o,z,'crossing_yellow' if size==30 else 'warning_yellow',size*IN,side,.095)
@@ -50,6 +59,23 @@ def chevron(o,z,width):
     fasteners(o,x+INK,z,spacing*IN)
 
 
+def circulate(o,x,z):
+    # Three arrows on one ring, fitted in the rectified plates of g4569/2, g4579/2, g6036/1 and N24 2771/0 to 2786/2.
+    # Each head is a straight triangle whose base and tip both lie on the ring.
+    ring,width,base,tip,half = .289,.085,1.303,1.923,.133
+    center = Vector((.018,-.012))
+    for k in range(3):
+        def p(t,r=ring):
+            return center+r*Vector((cos(1.033+k*2*pi/3+t),sin(1.033+k*2*pi/3+t)))
+        u = (p(tip)-p(base)).normalized()
+        out = Vector((u.y,-u.x))
+        head = fillet([p(base)+half*out,p(tip),p(base)-half*out],.012)
+        m = len(head)//3
+        outer = [p((base+.041)*i/16,ring+width/2) for i in range(17)]
+        inner = [p((base-.055)*i/16,ring-width/2) for i in range(17)]
+        panel(o,'arrow','iron',x,z,[*outer,*head[:m],p(tip),*head[2*m:],*reversed(inner)])
+
+
 def warning(o,z,kind,width=None):
     if kind.startswith('walk'):
         ped(o,z,1 if kind=='walk_right' else -1,size=width)
@@ -73,15 +99,9 @@ def warning(o,z,kind,width=None):
             else:
                 arrow(o,x+INK,z,((pts[-1][0]-.05)*s,pts[-1][1]),(.295*s,pts[-1][1]),.087)
         elif kind=='roundabout':
-            for k in range(3):
-                a = k*2*pi/3
-                def p(t):
-                    return (.247*cos(t),.247*sin(t))
-                stroke(o,x,z,[p(a+j*.06) for j in range(21)],.06)
-                arrow(o,x+INK,z,p(a+1),p(a+1.8),.068)
+            circulate(o,x,z)
             small = diamond(o,z-.91,'warning_yellow',.361)
             walker(o,small,z-.91,scale=.44)
-            o.post('lower_mount','metal',0,0,z-1.08,z-.68,.035,path='traffic_sign/post')
         elif kind=='stop_ahead':
             o.rod('octagon','vermilion',(x,0,z-.102),(x+.012,0,z-.102),.202,n=8,phase=pi/8)
             arrow(o,x,z,(0,.13),(0,.392),.081)
@@ -94,7 +114,6 @@ def warning(o,z,kind,width=None):
 def cross_ahead(o,z):
     x=diamond(o,z,'gold',.762)
     walker(o,x,z)
-    o.post('mount','metal',0,0,z+.16,z+1.36,.025,path='traffic_sign/post')
     x=board(o,z+1.165,30*IN,18*IN,'marker_base')
     arrow(o,x,z+1.165,(-.162,-.135),(.171,.131),.085)
 

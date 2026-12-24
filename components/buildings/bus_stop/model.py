@@ -1,47 +1,131 @@
-"""Buildings / bus stop. Dimensions in metres."""
-from parts import Instance, base, site
+"""Buildings / bus stop. Dimensions in metres.
+
+Fitted to four close views of both drives. Local +Y faces the road and +X lies
+to the left as seen from it. The glass screen stands in the middle of the front,
+and the two entrances are beside it.
+"""
+from mcity.blender.parts import Instance, Matrix, Vector, np, pi, site
+
+HALF, DEEP = 1.885, .924     # corner posts, from the middle to their axes
+SCREEN = (-.863,.885)        # posts of the front screen
+REAR = ((-.935,.2),(.01,.12),(.945,.2))   # position and width of the rear uprights
+SILL, HEAD = .25, 2.2        # lower and upper edge of the glass
+RIM = (2.22,2.37)            # fascia
+
+
+def screen(o,a,b):
+    """Glass between two points of the plan, framed at the sill and at the head."""
+    p,q = Vector((*a,0)),Vector((*b,0))
+    for z,h in ((SILL-.045,.09),(HEAD+.03,.06)):
+        o.beam('rail','iron',p+Vector((0,0,z)),q+Vector((0,0,z)),.05,h)
+    mid = Vector((0,0,(SILL+HEAD)/2))
+    o.beam('glass','clear',p+mid,q+mid,.01,HEAD-SILL)
 
 
 def shelter():
-    o = Instance('bus_stop','building',base(site['bus_stop']))
-    for x in (-2.32,-1.17,0,1.17,2.32):
-        o.box('support','iron',(x,-.92,1.23),(.068,.068,2.55))
-    for x in (-2.32,2.32):
-        o.box('support','iron',(x,.92,1.23),(.068,.068,2.55))
-        for z in (.28,1.17,2.35):
-            o.box('rail','iron',(x,0,z),(.048,1.87,.056))
-    for z in (.28,1.17,2.35):
-        o.box('rail','iron',(0,-.92,z),(4.7,.05,.055))
-    o.box('canopy','iron',(0,0,2.54),(4.95,2.31,.155))
-    for j in range(6):
-        o.box('seat_slat','bronze',(0,-.64+.084*j,.512),(3.45,.072,.054))
-    for j in range(4):
-        o.box('backrest','bronze',(0,-.69,.673+j*.083),(3.45,.052,.062))
-    for x in (-2.32,-1.17,0,1.17,2.32):
-        o.box('rafter','iron',(x,0,2.43),(.058,2.22,.081))
-        o.box('shoe','metal',(x,-.92,.048),(.162,.153,.096))
-    for x in (-1.17,1.17):
-        o.box('entry','iron',(x,.92,1.23),(.053,.053,2.46))
-    for y in (-.92,.92):
-        o.box('header','iron',(0,y,2.395),(4.68,.08,.107))
-    # Each glass pane is a separate thin sheet, kept transparent in Stage 1.
-    for x in (-1.746,-.585,.585,1.746):
-        o.box('rear_glass','clear',(x,-.92,1.318),(1.096,.01,2.052))
-    for x in (-2.32,2.32):
-        o.box('side_glass','clear',(x,0,1.318),(.01,1.774,2.052))
-    for x in (-1.38,0,1.38):
-        o.box('stanchion','iron',(x,-.687,.712),(.06,.054,.462))
-        o.box('bench','iron',(x,-.42,.25),(.06,.34,.5))
-    for x in (-1.17,1.17):
-        o.box("timetable","trim",(x,.956,1.657),(.212,.027,.373))
-        for i in range(5):
-            o.box("schedule","slate",(x,.972,1.76-.039*i),(.161,.004,.009))
-    for x in (-1.746,1.746):
-        o.box("front_glass","clear",(x,.92,1.318),(1.096,.01,2.052))
-        o.box("rail","iron",(x,.92,.282),(1.133,.064,.063))
-    for x in (-2.32,-1.17,1.17,2.32):
-        o.box("shoe","metal",(x,.92,.048),(.155,.155,.096))
-    for x in (-2.32,2.32):
-        o.box("mullion","iron",(x,0,1.318),(.064,.059,2.052))
-    o.box("reveal","iron",(0,0,2.422),(4.91,2.284,.045))
+    x,y = site['bus_stop']
+    o = Instance('bus_stop',(x,y,site['bus_stop_floor']),-.009)
+    front = [(-HALF,DEEP),(SCREEN[0],DEEP),(SCREEN[1],DEEP),(HALF,DEEP)]
+    for u,v in front+[(s*HALF,-DEEP) for s in (-1,1)]:
+        o.box('support','iron',(u,v,1.12),(.075,.075,2.24))
+        o.box('sleeve','iron',(u,v,.07),(.092,.092,.14))
+        o.box('shoe','metal',(u,v,.008),(.17,.15,.016))
+        for s in (-1,1):
+            o.post('anchor','metal',u+s*.066,v,.016,.03,.011,n=6)
+    for u,w in REAR:
+        # Only the narrow one in the middle reaches the floor; the wide ones end at the lower rail.
+        low = SILL-.09 if w>.15 else 0
+        o.box('support','iron',(u,-DEEP+.01,(low+2.24)/2),(w,.055,2.24-low))
+        if not low:
+            o.box('shoe','metal',(u,-DEEP+.01,.008),(w+.08,.13,.016))
+    # Front screen, back and both ends. Upright bars stand between the panes.
+    screen(o,front[1],front[2])
+    screen(o,(-HALF,-DEEP),(HALF,-DEEP))
+    middle = (SILL+HEAD)/2
+    o.box('mullion','iron',(.007,DEEP,middle),(.055,.055,HEAD-SILL))
+    for s in (-1,1):
+        screen(o,(s*HALF,-DEEP),(s*HALF,DEEP))
+        o.box('mullion','iron',(s*HALF,0,middle),(.05,.05,HEAD-SILL))
+    roof(o)
+    bench(o)
+    # Timetables on the uprights, a notice on the screen and the stop flag on the end glass.
+    for (u,_),tall in zip(REAR,(.33,.375,.33)):
+        o.box('timetable_frame','banner_blue',(u,-DEEP+.05,1.53+tall/2),(.235,.026,tall))
+        o.box('timetable','cream',(u,-DEEP+.066,1.688),(.2,.008,.285))
+        for i in range(3):
+            o.box('schedule','slate',(u,-DEEP+.071,1.6+.035*i),(.16,.003,.006))
+    o.box('notice','white',(-.742,DEEP+.009,1.262),(.155,.006,.145))
+    o.box('notice_head','navy',(-.742,DEEP+.009,1.367),(.155,.006,.065))
+    for z,h,m in ((2.025,.29,'warning_yellow'),(1.785,.19,'banner_blue')):
+        o.box('stop_flag',m,(-HALF-.016,.64,z),(.012,.29,h))
+    word = o.text('BUS',(-HALF-.024,.64,2.01),.13,'iron')
+    word.rotation_euler = (pi/2,0,-pi/2)
+    a_frame(o,-1.385,'NOTICE')
+    a_frame(o,1.36,'NO PARKING')
     o.finish()
+
+
+def roof(o):
+    """Deep fascia around a shallow dome of white translucent plastic."""
+    low,high = RIM
+    L,D = HALF+.071,DEEP+.055
+    for s in (-1,1):
+        o.box('fascia','iron',(0,s*(D-.0225),(low+high)/2),(2*L,.045,high-low))
+        o.box('fascia','iron',(s*(L-.0225),0,(low+high)/2),(.045,2*D-.09,high-low))
+    nx,ny = 25,13
+    a,b = L-.045,D-.045
+    top = [(u*a,v*b,high-.02+.23*(1-abs(u)**2.6)*(1-abs(v)**2.6))
+           for v in np.linspace(-1,1,ny) for u in np.linspace(-1,1,nx)]
+    n = len(top)
+    faces = []
+    for j in range(ny-1):
+        for i in range(nx-1):
+            k = j*nx+i
+            faces.append((k,k+1,k+nx+1,k+nx))
+            faces.append((n+k+nx,n+k+nx+1,n+k+1,n+k))
+    rim = [*range(nx),*[j*nx+nx-1 for j in range(1,ny)],
+           *[(ny-1)*nx+i for i in range(nx-2,-1,-1)],*[j*nx for j in range(ny-2,0,-1)]]
+    faces += [(q,p,p+n,q+n) for p,q in zip(rim,rim[1:]+rim[:1])]
+    o.add('dome','white',top+[(u,v,z-.012) for u,v,z in top],faces)
+
+
+def bench(o):
+    """Narrow shelf along the back on triangular brackets."""
+    back,lip = -DEEP+.04,-.42
+    o.box('bench','iron',(0,(back+lip)/2,.488),(3.64,lip-back,.044))
+    for u in (-1.79,*[r[0] for r in REAR],1.79):
+        side = [(back,.24),(lip+.02,.466),(back,.466)]
+        o.add('bench_bracket','iron',[(u+s*.012,v,z) for s in (-1,1) for v,z in side],
+              [(0,2,1),(3,4,5),(0,1,4,3),(1,2,5,4),(2,0,3,5)])
+
+
+def a_frame(o,u,label):
+    """Folded plastic floor sign leaning on the back glass, behind the bench."""
+    w,h,t = .65,.77,.05
+    foot,lean = -.715,.215
+    arc = [(-.255*np.cos(a),.27*np.sin(a)) for a in np.linspace(0,pi,17)]
+    shape = [(w/2,0),(w/2,h-.02),(w/2-.02,h),(-w/2+.02,h),(-w/2,h-.02),(-w/2,0),*arc]
+    turn = Matrix.Rotation(lean,3,'X')
+
+    def place(a,d,b):
+        return Vector((u,foot,0))+turn@Vector((a,d,b))
+
+    n = len(shape)
+    o.add('a_frame','trim',[place(a,d,b) for d in (0,-t) for a,b in shape],
+          [tuple(range(n-1,-1,-1)),tuple(range(n,2*n)),
+           *[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]])
+    if label=='NOTICE':
+        o.box('a_frame_label','mail_blue',place(0,.003,.585),(.47,.006,.115),turn)
+        lines = [('NOTICE',.585,.122,'white'),('DO NOT FEED',.47,.05,'iron'),('GEESE',.36,.045,'iron')]
+    else:
+        # A window with the notice behind it: its edges cut off the P and most of the G.
+        o.box('a_frame_label','metal',place(.009,.002,.48),(.345,.004,.256),turn)
+        o.box('a_frame_notice','aluminium',place(.009,.003,.48),(.331,.006,.242),turn)
+        o.box('a_frame_print','slate',place(.014,.0065,.59),(.27,.003,.01),turn)
+        o.box('a_frame_print','navy',place(-.151,.0065,.511),(.011,.003,.048),turn)
+        lines = [('ARKIN',.507,.103,'navy')]
+    for words,b,size,mat in lines:
+        text = o.text(words,place(.014 if words=='ARKIN' else 0,.008,b),size,mat)
+        if words=='ARKIN':
+            text.data.offset = .0022      # bold
+        text.rotation_euler = (pi/2-lean,0,pi)

@@ -1,0 +1,117 @@
+# One command from the layout to the checked scene. Runs only what is missing or whose inputs changed.
+#
+#   snakemake --config version=v23                 ground, grass, scene, checks and a copy of the sources
+#   snakemake --config version=v23 -n              only say what would run, and why
+#   snakemake evaluation --config version=v23      also measure and score it (hours of GPU and up to 90 GB of memory)
+#
+# Not in here: scripts/measure/. Those steps read the photographs, write layout/fitted/ and work/, and need a person to
+# look at the result. scripts/README.md says which script writes which file.
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(workflow.basedir)))
+from needs import code, layout
+
+workdir: Path(workflow.basedir).parent
+
+BLENDER = config.get('blender', '/opt/blender-5.3.0-linux-x64/blender')+' -b --python-exit-code 1'
+PYTHON = 'env PYTHONPATH=src:. .venv/bin/python'
+VERSION = config.get('version')
+STAGE = config.get('stage', 1)
+SCENE = f'scene/mcity_stage{STAGE}_{{version}}'
+SCORES = f'eval/stage{STAGE}/evaluation_{{version}}'
+
+
+def needs(script, without=()):
+    """The code of a step and the layout files it reads."""
+    return code(script)+[f for f in layout(script) if Path(f).stem not in without]
+
+
+def of_version(*patterns):
+    if VERSION is None:
+        sys.exit('Say which version: snakemake --config version=v23')
+    return [p.format(version=VERSION) for p in patterns]
+
+
+rule scene:
+    input: lambda _: of_version(SCENE+'.checked.json', f'scene/sources/mcity_stage{STAGE}_{{version}}.json')
+
+rule evaluation:
+    input: lambda _: of_version(SCORES+'/scorecard/scorecard.md')
+
+
+rule ground:
+    """Triangles of the ground, paving, curbs and paint, and the height grid under all objects."""
+    input:
+        needs('scripts/build/mesh.py'),
+        'work/ground.npz', 'data/mcity_fns/sfm/backbone/sfm_full.npz'
+    output: 'work/site.npz', 'work/foundations.npy'
+    resources: mem_mb=8000
+    shell: PYTHON+' scripts/build/mesh.py'
+
+rule tall_grass:
+    """Clumps of the tall stands, clear of all paving."""
+    input:
+        needs('scripts/build/tall_grass.py', without=('grass_clumps', 'lawn_average', 'woodland', 'lawn', 'vegetation')),
+        rules.ground.output, 'work/ref_objects.npz', 'work/lawn_colour.npz', 'data/mcity_fns/sfm/backbone/sfm_backbone.npz'
+    output: 'layout/fitted/grass_clumps.json'
+    resources: mem_mb=8000
+    shell: PYTHON+' scripts/build/tall_grass.py'
+
+rule lawn:
+    """Places of the short blades, and the colour map of the mown lawns."""
+    input:
+        needs('scripts/build/lawn.py'),
+        rules.ground.output, 'work/survey_views.json', 'work/lawn_colour.npz'
+    output: 'work/lawn.npz'
+    resources: mem_mb=8000
+    shell: PYTHON+' scripts/build/lawn.py'
+
+rule lawn_average:
+    """Average colour of the lawn texture, for the colour check."""
+    input:
+        needs('scripts/build/lawn_average.py', without=('lawn_average', 'grass_clumps', 'woodland', 'vegetation')),
+        rules.ground.output, rules.lawn.output
+    output: 'layout/fitted/lawn_average.json'
+    resources: mem_mb=8000, gpu=1
+    shell: BLENDER+' --python scripts/build/lawn_average.py'
+
+rule build:
+    """The scene. Reads the whole layout except the review samples and rulers."""
+    input:
+        needs('scripts/build/build.py', without=('grass_clumps', 'lawn_average')),
+        'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
+        rules.ground.output, rules.lawn.output, rules.lawn_average.output, rules.tall_grass.output,
+        'work/s_iter.json', 'sky/mcity_sky.blend', 'components/traffic_lights/head/econolite_3x12.npz',
+        'components/traffic_lights/head/econolite_3x12_backplate.npz'
+    output: SCENE+'.blend'
+    log: SCENE+'.log'
+    resources: mem_mb=16000
+    shell: BLENDER+' --python scripts/build/build.py -- --output {output} --label "Stage '+str(STAGE)+' {wildcards.version}" > {log} 2>&1'
+
+rule record:
+    """The sources of this version, kept beside the scene, which becomes read-only."""
+    input: SCENE+'.blend', SCENE+'.checked.json'
+    output: f'scene/sources/mcity_stage{STAGE}_{{version}}.json', f'scene/sources/mcity_stage{STAGE}_{{version}}.tgz'
+    shell: 'python3 scripts/build/record.py {input[0]}'
+
+rule check:
+    """All checks of the saved scene. Stops the run when one finds something new."""
+    input: SCENE+'.blend', code('scripts/check/verify.py'), 'layout/known_findings.json', 'layout/objects.csv'
+    output: SCENE+'.checked.json'
+    resources: mem_mb=16000
+    shell: BLENDER+' {input[0]} --python scripts/check/verify.py -- --output {output}'
+
+rule evaluate:
+    """Measures and scores. Stops once for the surface crops, which a person reads (see AGENTS.md section 5)."""
+    input: scene=SCENE+'.blend', checked=SCENE+'.checked.json', sample='work/review.json'
+    output: SCORES+'/scorecard/scorecard.md'
+    params:
+        folder=SCORES,
+        seed=lambda w: ''.join(c for c in w.version if c.isdigit())*2,
+        readings=lambda w: f'--readings {SCORES}/readings'.format(version=w.version) if Path(f'{SCORES}/readings'.format(version=w.version)).is_dir() else '',
+        review=lambda w: f'--object-review {SCORES}/readings/object_review.csv'.format(version=w.version) if Path(f'{SCORES}/readings/object_review.csv'.format(version=w.version)).is_file() else ''
+    threads: 20
+    resources: mem_mb=90000, gpu=1
+    shell: PYTHON+' scripts/score/evaluate_stage1.py --scene {input.scene} --version {wildcards.version} --output {params.folder}'
+           ' --seed {params.seed} --jobs {threads} {params.readings} {params.review}'

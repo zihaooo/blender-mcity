@@ -1,5 +1,5 @@
 """Traffic signs / channelizer. Dimensions in metres."""
-from parts import Instance, base, site, cos, sin, pi
+from mcity.blender.parts import Instance, base, site, cos, sin, pi
 from .cone import cones
 from .drum import drums
 from .impact import impact_barrels
@@ -36,5 +36,5 @@ def channelizers():
     drums()
     impact_barrels()
     for xy,offset in zip(site['ballast'],site['ballast_knot_offsets_m'],strict=True):
-        o = Instance('sandbag','traffic_sign/channelizer',base(xy))
+        o = Instance('sandbag',base(xy))
         ballast(o,*offset)

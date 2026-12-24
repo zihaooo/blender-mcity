@@ -4,7 +4,8 @@ Wood and leaves are separate parts in separate collections: hide vegetation/*/le
 Trees with a file in layout/placements/limbs/ carry the limbs traced in the leafless November photos; the leaves grow on them.
 """
 import json
-from parts import Instance, ROOT, bpy, collection, dtm, np, pi
+from mcity.blender.parts import Instance, ROOT, bpy, collection, dtm, np, pi
+from mcity.plan import vegetation
 from components.vegetation.tree.growth import grow
 from components.vegetation.tree.kinds import MATERIALS, SPECIES
 from components.vegetation.tall_grass.model import MATERIALS as GRASSES, tall_grass
@@ -98,35 +99,35 @@ def traced(name, row):
     if np.hypot(data['at'][0]-x, data['at'][1]-y) > .6:
         raise ValueError(f'{file.name} belongs to a tree at {data["at"]}, not {x, y}')
     c, d, k = np.cos(yaw*pi/180), np.sin(yaw*pi/180), width/s['width']
-    turn = np.array([[c, -d, 0], [d, c, 0], [0, 0, 1]])/[k, k, height/s['height']]      # MAP offsets to the unscaled model
+    # MAP offsets to the unscaled model. The limbs are scaled to the July height, so that their leaves end at the July crown.
+    turn = np.array([[c, -d, 0], [d, c, 0], [0, 0, 1]])/[k, k, data['height']/s['height']]
     limbs = [dict(length=l['length']/k, line=np.array(l['line']) @ turn) for l in data['limbs']]
     return dict(data.get('fit', {}), traced=limbs)
 
 
-def plant(name, path, row, collection_path):
+def plant(name, row):
     kind, seed, x, y, height, width, yaw = row
     s = SPECIES[kind]
-    o = Instance(name, path, (x, y, ground(x, y)), yaw*pi/180)
+    o = Instance(name, (x, y, ground(x, y)), yaw*pi/180)
     o.obj.scale = (width/s['width'], width/s['width'], height/s['height'])
     o.obj['species'] = o.obj['variant'] = kind
     own = traced(o.obj.name, row)
     evergreen = s['habit'] != 'broadleaf' or bool(s.get('needles')) or s.get('evergreen', False)
     for part, mesh in model(kind, seed, own and o.obj.name, own).items():
-        o.attach(part, mesh, layer(collection_path, part, evergreen))
+        o.attach(part, mesh, layer(o.path, part, evergreen))
 
 
 def plant_meshes():
-    """All meshes shared by plants, for the library file. The strip of grass under the far trees belongs to the scene."""
-    from components.vegetation.tall_grass.model import library
-    return [m for parts_ in models.values() for m in parts_.values()]+list(library.values())
+    """All shared tree and shrub meshes, for the library file. The strip of grass under the far trees belongs to the scene."""
+    return [m for parts_ in models.values() for m in parts_.values()]
 
 
 def foliage():
     from components.backgrounds.tree_line.model import woodland
-    plan = json.loads((ROOT/'layout/placements/vegetation.json').read_text())
+    plan = vegetation()
     for row in plan['inside']:
-        plant('tree', 'vegetation/tree', row, 'vegetation/tree')
+        plant('tree', row)
     for row in plan['shrubs']:
-        plant('shrub', 'vegetation/shrub', row, 'vegetation/shrub')
+        plant('shrub', row)
     woodland(plan)
     tall_grass()

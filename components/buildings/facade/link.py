@@ -1,12 +1,12 @@
 """Ribbed wall that closes the corner between the shop flat and the townscape."""
-from parts import Instance, Vector, angle, base, np, site
+from mcity.blender.parts import Instance, Vector, angle, base, np, site
 
 
 def end_wall():
     row = site['facade_link']
     height = row['height']
     for a,b,door in row['panels']:
-        o = Instance('end_wall','building',base(a),angle(a,b))
+        o = Instance('end_wall',base(a),angle(a,b))
         length = (Vector(b)-Vector(a)).length
         o.box('sill','steel',(length/2,0,.07),(length,.09,.08))
         if door:

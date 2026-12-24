@@ -12,7 +12,7 @@ from . import ROOT, DRIVE
 
 N24 = ROOT / 'data/mcity_n24'
 SFM = N24 / 'sfm/backbone_r3'
-ALIGNMENT = ROOT / 'layout/n24_registration.json'
+ALIGNMENT = ROOT / 'layout/fitted/n24_registration.json'
 CAMS = tuple(range(6))
 
 
@@ -122,7 +122,7 @@ def poses(backbone=True):
 
 def review_views():
     from .camera import pinhole
-    config = json.loads((ROOT/'layout/n24_review.json').read_text())
+    config = json.loads((ROOT/'layout/review/n24_review.json').read_text())
     selected = sorted(set(config['additional_instants'] + [g for g, c in config['regression_views']]))
     ids, track = poses(False)
     for g in selected:

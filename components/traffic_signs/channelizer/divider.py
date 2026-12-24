@@ -1,7 +1,7 @@
 """Modular low separator and the three two-sided flexible delineators."""
 from math import cos, sin, pi, dist
 
-from parts import Instance, angle, base, ground, site
+from mcity.blender.parts import Instance, angle, base, ground, site
 
 
 def blade(obj, x, y, z):
@@ -22,7 +22,7 @@ def divider():
     spec = site['divider']
     a,b = spec['ends']
     yaw = angle(a,b)
-    obj = Instance('divider','traffic_sign/channelizer',base(a),yaw)
+    obj = Instance('divider',base(a),yaw)
     obj.obj['variant'] = 'raised_separator'
     n = spec['modules']
     pitch = dist(a,b)/n

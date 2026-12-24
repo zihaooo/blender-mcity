@@ -7,7 +7,7 @@ takes its own width, as measured on the rectified photos of the boards.
 from math import cos, pi, sin
 from components.traffic_signs.panel.model import panel
 
-STROKE = {'EM':(.2,.18),'D':(.165,.155)}
+STROKE = {'EM':(.2,.18),'D':(.165,.155),'C':(.155,.145)}
 
 
 def bar(x0, y0, x1, y1):
@@ -38,6 +38,18 @@ def shapes(ch, w, series='EM'):
     h = .75
     s, r = t*.95, v*.92          # lowercase strokes
     half = w/2
+    if ch == 'B':
+        rx = min(w*.5,.27)
+        rows = [bar(t*.5,y,w-rx,y+v) for y in (0,.5-v/2,1-v)]
+        return [bar(0,0,t,1),*rows,ring(w-rx,.75-v/4,rx*.95,.25+v/4,t,v,-90,90),ring(w-rx,.25+v/4,rx,.25+v/4,t,v,-90,90)]
+    if ch == 'C':
+        return [ring(half,.5,half,.51,t,v,42,318)]
+    if ch == 'D':
+        rx = min(w*.55,.34)
+        return [bar(0,0,t,1),bar(t*.5,0,w-rx,v),bar(t*.5,1-v,w-rx,1),ring(w-rx,.5,rx,.5,t,v,-90,90)]
+    if ch == '&':
+        return [ring(w*.45,.775,w*.27,.235,t*.92,v),ring(w*.42,.26,w*.42,.27,t,v,62,372),
+                slant(w-1.3*t,w,0,w*.24,w*.24+1.25*t,.66),slant(w*.2,w*.2+1.3*t,.42,w*.5,w*.5+1.2*t,.66)]
     if ch in 'O0':
         return [ring(half,.5,half,.51,t,v)]
     if ch == 'G':
@@ -79,6 +91,20 @@ def shapes(ch, w, series='EM'):
     if ch in 'EF':
         rows = [(1-v,w),(.5-v*.45,w*.86)]+([(0,w)] if ch=='E' else [])
         return [bar(0,0,t,1),*(bar(t*.5,y,x,y+v) for y,x in rows)]
+    if ch == 'c':
+        return [ring(half,h/2,half,h/2+.01,s,r,45,315)]
+    if ch == 'o':
+        return [ring(half,h/2,half,h/2+.01,s,r)]
+    if ch == 'b':
+        return [ring(half,h/2,half,h/2+.01,s,r),bar(0,0,s,1)]
+    if ch == 'p':
+        return [ring(half,h/2,half,h/2+.01,s,r),bar(0,-.24,s,h)]
+    if ch == 'y':
+        return [slant(half-.55*s,half+.55*s,.1,0,1.1*s,h),slant(w*.24,w*.24+1.1*s,-.24,w-1.1*s,w,h)]
+    if ch == 'i' and series == 'C':
+        return [bar(0,0,w,h),([(half+.095*cos(i*pi/10),.905+.095*sin(i*pi/10)) for i in range(20)],[])]
+    if ch == 'l' and series == 'C':
+        return [bar(0,0,w,1)]
     if ch == 'i':
         return [bar(0,0,w,h),bar(0,.83,w,1)]
     if ch == 'l':
@@ -120,11 +146,11 @@ def shapes(ch, w, series='EM'):
     raise ValueError(ch)
 
 
-def letters(o, x, base, height, row, mat='white', series='EM', label='legend'):
+def letters(o, x, base, height, row, mat='white', series='EM', label='legend', side=1, rotation=None):
     """Row of (character, centre, width) in metres on the sign face."""
     for ch,centre,width in row:
         # Strokes overlap, so each lies a hair above the one before.
         for k,(outer,holes) in enumerate(shapes(ch,width/height,series)):
             def place(loop):
                 return [(centre-width/2+u*height,v*height) for u,v in loop]
-            panel(o,label,mat,x+.0004*k,base,place(outer),holes=[place(loop) for loop in holes])
+            panel(o,label,mat,x+.0004*k,base,place(outer),side,holes=[place(loop) for loop in holes],rotation=rotation)

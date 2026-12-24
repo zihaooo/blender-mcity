@@ -1,6 +1,6 @@
 """Short and long corrugated crash cushions at the highway divider ends."""
 from math import cos, pi, sin
-from parts import Instance, Matrix, Vector, angle, base, site
+from mcity.blender.parts import Instance, Matrix, Vector, angle, base, site
 from components.roads.surface.sweep import sweep
 from components.traffic_signs.panel.model import panel
 
@@ -121,7 +121,7 @@ def wrap(o,length,d,long):
 def cushions():
     for start,end,nose,bays in site['crash_cushions']:
         xyz = base(start)
-        o = Instance('impact_cushion','road/barrier',xyz,angle(start,end))
+        o = Instance('impact_cushion',xyz,angle(start,end))
         o.obj['variant'] = f'{bays}_bay'
         delta = base(end)-xyz
         length = delta.xy.length

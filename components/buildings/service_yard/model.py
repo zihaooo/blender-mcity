@@ -1,10 +1,10 @@
 """West service yard. Local +X faces east, Y runs along the gable."""
-from parts import Instance, Matrix, np, site
+from mcity.blender.parts import Instance, Matrix, np, site
 
 
 def shell(name, front, width, depth, eave, peak, paint, body=None):
     """Gabled box. With `body`, only the front is clad: a container behind a siding face."""
-    o = Instance(name, 'building', front)
+    o = Instance(name,front)
     half = width/2
     o.box('foundation', 'plinth', (-depth/2, 0, -.15), (depth, width, .50))
     section = [(-half, .095), (half, .095), (half, eave), (0, peak), (-half, eave)]

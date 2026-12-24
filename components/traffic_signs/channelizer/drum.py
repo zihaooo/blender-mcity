@@ -1,6 +1,6 @@
 """Site drum families with moulded grips, stepped walls and tyre rings."""
 from math import cos, pi, sin
-from parts import Instance, base, direction, ground, site
+from mcity.blender.parts import Instance, base, direction, ground, site
 from components.traffic_signs.panel.model import fillet, panel
 from .cone import turn
 
@@ -96,7 +96,7 @@ def drums():
     for i,(xy,(bearing,style)) in enumerate(rows,1):
         # The gutter under drum 5 is up to 3.4 mm above the smoothed grade.
         offset = site['drum_contact_offsets_m'].get(str(i),0.)
-        o = Instance('drum','traffic_sign/channelizer',base(xy,offset),direction(bearing))
+        o = Instance('drum',base(xy,offset),direction(bearing))
         o.obj['variant'] = style
         short = i in site['drum_short_shells']
         assert not short or style=='flat'

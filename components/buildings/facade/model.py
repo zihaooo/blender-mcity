@@ -1,7 +1,7 @@
 """Temporary town scenery. Local -Y is the public side of every flat."""
 import json
 
-from parts import Instance, Vector, angle, base, cos, ground, np, pi, placements, sin
+from mcity.blender.parts import Instance, Vector, angle, base, cos, ground, np, pi, placements, sin
 
 layout = json.loads((placements/'facades.json').read_text())
 # The layout names each tone after a real object. These are the tones measured on the flats:
@@ -158,7 +158,7 @@ def facade(a,b,h,style,sections):
     if style=='historic':
         a,b=b,a
     length=(Vector(a)-Vector(b)).length
-    o=Instance('facade','building',base((Vector(a)+Vector(b))/2),angle(a,b))
+    o=Instance('facade',base((Vector(a)+Vector(b))/2),angle(a,b))
     o.obj['style']=style
     plain,tall=style=='plain',style=='historic'
     shop=layout.get(style) if style in ('west','east') else None

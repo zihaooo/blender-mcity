@@ -1,8 +1,8 @@
 """Folding steel stands and tied ballast. +X points toward oncoming traffic."""
 from math import cos, pi, sin
-from parts import Matrix, Vector, ground
+from mcity.blender.parts import Matrix, Vector, ground
 
-POST = 'traffic_sign/post'
+POST = 'traffic_control/sign/post'
 
 
 def folding_stand(o,offset,reach,angle,spread):
@@ -30,7 +30,7 @@ def folding_stand(o,offset,reach,angle,spread):
     return Vector((*offset,.191))
 
 
-def ballast(o,x,y,angle,lift=0,scale=1,tilt=0,draped=False):
+def ballast(o,x,y,angle,lift=0,scale=1,tilt=0,draped=False,mat='orange'):
     # Irregular flattened section, gathered neck and flared loose end.
     sections = [(-.211,.053,.021,.042),(-.18,.102,.058,.067),(-.086,.134,.089,.092),
                 (.018,.131,.08,.086),(.096,.102,.067,.085),(.149,.067,.048,.098),
@@ -76,7 +76,7 @@ def ballast(o,x,y,angle,lift=0,scale=1,tilt=0,draped=False):
     if tilt:
         shift.z += lift-min((rot @ Vector(v)+shift).z for v in verts)
         verts = [rot @ Vector(v)+shift for v in verts]
-    o.add('sandbag','orange',verts,faces)
+    o.add('sandbag',mat,verts,faces)
     def knot(d,z):
         return rot @ Vector((x+scale*d*cos(angle),y+scale*d*sin(angle),lift+scale*z))+shift
     if draped:

@@ -1,15 +1,24 @@
 """Misc / bollard. Dimensions in metres."""
-from parts import Instance, base, site
+from components.street_lamps.pole.foundation import cast_base
+from mcity.blender.parts import Instance, Matrix, base, cos, direction, pi, sin, site
 
 
 def bollards():
-    for xy in [(74.82,198.83)]:
-        o = Instance('bollard','misc',base(xy))
-        o.post('boot','iron',0,0,-.049,.08,.177)
-        o.post('post','barrel_yellow',0,0,.081,1.06,.066)
-        o.post('cap','slate',0,0,1.06,1.09,.07)
+    # Plastic sleeve with a rounded top and two blue bands. The rows give the height of the top;
+    # the foot runs on below the ground, so that raised lawn beside a curb does not shorten it.
+    r = .09
+    for x,y,top,*sticker in site['sleeve_bollards']:
+        o = Instance('bollard',base((x,y)))
+        z = top-o.start.z
+        dome = [(z-.05+.05*sin(a),r*(.58+.42*cos(a))) for a in (i*pi/12 for i in range(7))]
+        cast_base(o,'post','post_yellow',[(-.25,r),*dome])
+        for drop in (.095,.275):
+            o.post('band','navy_band',0,0,z-drop-.008,z-drop+.008,r+.0015,n=32)
+        for bearing in sticker:
+            a = direction(bearing)
+            o.box('sticker','white',((r+.001)*cos(a),(r+.001)*sin(a),z-.175),(.006,.06,.06),Matrix.Rotation(a,3,'Z'))
         o.finish()
-    o = Instance('gate_bollard','misc',base(site['gate_post']))
+    o = Instance('gate_bollard',base(site['gate_post']))
     o.post('post','yellow',0,0,-.14,1.86,.079)
     o.post('cap','gold',0,0,1.86,1.906,.079,.024)
     o.finish()

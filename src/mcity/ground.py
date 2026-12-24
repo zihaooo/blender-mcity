@@ -42,7 +42,7 @@ def regularizer():
 
 def verge():
     """Measured correction beside the pavement, bilinear on a 1 m grid; zero on the pavement."""
-    data = json.loads((ROOT/'layout/terrain_grade.json').read_text())
+    data = json.loads((ROOT/'layout/fitted/terrain_grade.json').read_text())
     x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
     field = np.zeros((len(y), len(x)))
     for x0, y0, cm in data['rows']:
@@ -50,9 +50,20 @@ def verge():
     return RegularGridInterpolator((y, x), field, bounds_error=False, fill_value=0.)
 
 
+def corrections():
+    """What the fits miss on banks, ditches and narrow lawns, bilinear on a 0.25 m grid (scripts/measure/ground_correction.py)."""
+    data = json.loads((ROOT/'layout/fitted/ground_corrections.json').read_text())
+    x, y = (np.arange(data[k][0], data[k][1]+data['step']/2, data['step']) for k in 'xy')
+    field = np.zeros((len(y), len(x)))
+    for x0, y0, mm in data['rows']:
+        i, j = (round((a-b[0])/data['step']) for a, b in ((x0, x), (y0, y)))
+        field[j, i:i+len(mm)] = np.array(mm)*.001
+    return RegularGridInterpolator((y, x), field, bounds_error=False, fill_value=0.)
+
+
 def road_grade():
     """Measured correction under the roads, gravel and walks, a cubic spline on a 1 m grid."""
-    data = json.loads((ROOT/'layout/road_grade.json').read_text())
+    data = json.loads((ROOT/'layout/fitted/road_grade.json').read_text())
     x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
     field = np.zeros((len(y), len(x)))
     for x0, y0, mm in data['rows']:
@@ -127,7 +138,7 @@ def surface(include_n24=True, terrain=True, road=True):
         target = np.interp(y, *np.asarray(profile).T) + .004*(x+29)
         grid += yard*(target-grid)
         # Local changes measured in November, tapered back to the July DTM.
-        patches = json.loads((ROOT / "layout/n24_grade.json").read_text())
+        patches = json.loads((ROOT / "layout/fitted/n24_grade.json").read_text())
         for x0, y0, mm in patches["patches"]:
             i, j = int((x0-X[0])/2), int((y0-Y[0])/2)
             grid[j:j+len(mm), i:i+len(mm[0])] += np.array(mm)*.001
@@ -144,6 +155,9 @@ def surface(include_n24=True, terrain=True, road=True):
     if terrain:
         beside = verge()
         parts.append(lambda xy: beside(xy[..., ::-1]))
+    if terrain and road:
+        local = corrections()
+        parts.append(lambda xy: local(xy[..., ::-1]))
     if not terrain:
         return lambda xy: sum(part(xy) for part in parts)
     rise = hill()

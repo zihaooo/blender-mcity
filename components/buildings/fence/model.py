@@ -1,6 +1,6 @@
 """Perimeter fence with screens, banners and gates. The chain-link pattern is deferred."""
 import json
-from parts import Instance, Vector, angle, ground, np, placements
+from mcity.blender.parts import Instance, Vector, angle, ground, np, placements
 
 UP = Vector((0,0,1))
 FACE = 2.36   # top rail above the bottom edge
@@ -17,7 +17,7 @@ def fence(name,run):
     knots = np.array(run['posts'])
     xy,top = knots[:,:2],knots[:,2]
     s = np.r_[0,np.cumsum(np.linalg.norm(np.diff(xy,axis=0),axis=1))]
-    o = Instance('fence','building',(*xy[0],top[0]-FACE),angle(xy[0],xy[1]))
+    o = Instance('fence',(*xy[0],top[0]-FACE),angle(xy[0],xy[1]))
     o.obj['run'] = name
     side = run['side']
 

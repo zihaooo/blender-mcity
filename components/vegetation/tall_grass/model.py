@@ -1,13 +1,16 @@
 """Vegetation / tall grass. Unmown meadow, reeds, cattails and weeds seen in the July photos, from
-layout/placements/tall_grass.json. Every stand is one assembly of shared clumps. Dimensions in metres."""
-import json
-from parts import Instance, ROOT, bpy, np, pi
+layout/placements/tall_grass.json; the clumps from layout/fitted/grass_clumps.json. Every stand is one assembly of
+shared clumps. Dimensions in metres."""
+from mcity.blender.parts import Instance, bpy, np, pi
+from mcity.plan import grass_stands
 from components.vegetation.tree.growth import join, leaves, unit
 
 # Display sRGB of a blade in diffuse light, and the share of light that passes through it.
+# The greens follow the July photos relative to sunlit asphalt: the brightness, and about half of the hue difference of
+# scripts/score/leaf_colour.py. Its full difference makes grass blue-grey, because haze and sky are in it.
 MATERIALS = {
-    'leaf_meadow': ('98a25c', .42), 'leaf_blade': ('8a9b66', .42), 'leaf_straw': ('bcae7e', .35), 'leaf_reed': ('8d9c6c', .4),
-    'leaf_cattail': ('7a9168', .36), 'leaf_weed': ('98ad5c', .42), 'leaf_plume': ('b09a78', .35), 'leaf_mauve': ('d0a4a9', .35),
+    'leaf_meadow': ('7b8d54', .42), 'leaf_blade': ('6b7d5b', .42), 'leaf_straw': ('9f946f', .35), 'leaf_reed': ('738967', .4),
+    'leaf_cattail': ('6f8269', .36), 'leaf_weed': ('7b8b54', .42), 'leaf_plume': ('b09a78', .35), 'leaf_mauve': ('d0a4a9', .35),
     'leaf_yellow': ('d0a93a', .3), 'leaf_daisy': ('d9d8c6', .3),
 }
 # height and width: size of the model. blades: count, length range as a share of the height, width, lean, bend, colour.
@@ -32,6 +35,13 @@ KINDS = {
                     stems=[], heads=[(10, (.72, .85), .15, .024, 'leaf_plume')]),
     'clump': dict(height=1.9, width=2.2, blades=[(620, (.55, 1.05), .014, .28, .55, 'leaf_blade'), (90, (.75, 1.1), .008, .2, .3, 'leaf_straw')],
                   stems=[], heads=[(55, (.9, 1.1), .14, .03, 'leaf_plume')]),
+    # Low growth that closes the strip beside paving, and dry grass.
+    'fringe': dict(height=.4, width=.5, blades=[(110, (.4, 1.), .008, .5, .6, 'leaf_meadow'), (26, (.5, 1.1), .006, .4, .4, 'leaf_straw')],
+                   stems=[(7, (.4, .9), 8, .055, .014, 'leaf_weed')], heads=[(4, (.6, 1.), .026, .03, 'leaf_daisy')]),
+    'fringe_dry': dict(height=.4, width=.5, blades=[(14, (.4, 1.), .008, .5, .6, 'leaf_meadow'), (130, (.5, 1.1), .006, .45, .45, 'leaf_straw')],
+                       stems=[], heads=[(8, (.8, 1.1), .05, .016, 'leaf_plume')]),
+    'dry': dict(height=.55, width=2., blades=[(110, (.35, .8), .009, .3, .4, 'leaf_meadow'), (900, (.5, 1.05), .007, .3, .4, 'leaf_straw')],
+                stems=[(18, (.5, .9), 8, .06, .014, 'leaf_weed')], heads=[(110, (.8, 1.1), .06, .016, 'leaf_plume')]),
 }
 MODELS = 3
 library = {}
@@ -130,6 +140,11 @@ def model(kind, seed):
     return library[kind, seed]
 
 
+def grass_meshes():
+    """All shared grass meshes for the library file: the clumps, and the lawn tiles once lawn() has run."""
+    return list(library.values())
+
+
 def slope(x, y, ground, reach=.6):
     """Tilt that lays a clump on the ground."""
     return np.arctan((ground(x, y+reach)-ground(x, y-reach))/(2*reach)), -np.arctan((ground(x+reach, y)-ground(x-reach, y))/(2*reach))
@@ -137,18 +152,17 @@ def slope(x, y, ground, reach=.6):
 
 def tall_grass():
     from components.vegetation.tree.model import ground
-    plan = json.loads((ROOT/'layout/placements/tall_grass.json').read_text())
-    for stand in plan['stands']:
+    for stand in grass_stands():
         rows = stand['clumps']
         if not rows:
             continue
         x0, y0 = np.mean([r[2:4] for r in rows], 0)
         z0 = ground(x0, y0)
-        o = Instance('tall_grass', 'vegetation/shrub', (x0, y0, z0))
+        o = Instance('tall_grass', (x0, y0, z0))
         o.obj['stand'] = stand['name']
         for i, (kind, seed, x, y, height, width, yaw) in enumerate(rows):
             tilt = slope(x, y, ground)
-            c = o.attach(f'{i:03}', model(kind, seed), 'vegetation/shrub')
+            c = o.attach(f'{i:03}', model(kind, seed), o.path)
             c.location = x-x0, y-y0, ground(x, y)-z0
             c.rotation_euler = *tilt, yaw*pi/180
             c.scale = (width/KINDS[kind]['width'],)*2+(height/KINDS[kind]['height'],)

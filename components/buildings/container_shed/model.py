@@ -5,7 +5,7 @@ Local origin is the north-east corner of the pair at grade, +X points west and
 of a standard 20 ft container.
 """
 from math import pi
-from parts import Instance, Matrix, np, site
+from mcity.blender.parts import Instance, Matrix, np, site
 
 WIDE,LONG,HIGH = 2.44,6.06,2.6
 
@@ -33,7 +33,7 @@ def container(o, x):
 
 def container_shed():
     x,y,z,width = site['container_shed']
-    o = Instance('container_shed','building',(x,y,z),pi)
+    o = Instance('container_shed',(x,y,z),pi)
     for u in (0,width-WIDE):
         container(o,u)
     eave,ridge,over = 2.78,3.72,.22

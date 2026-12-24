@@ -1,5 +1,5 @@
 {
- "note": "Read from July elevations rectified on each flat (scripts/face_ortho.py). Distances along the line in site.json facades, heights in MAP Z. Historic distances start at its east end.",
+ "note": "Read from July elevations rectified on each flat (scripts/measure/face_ortho.py). Distances along the line in site.json facades, heights in MAP Z. Historic distances start at its east end.",
  "west": {
   "openings": [
    [5.1,6.45,4.22,5.9,"print","trim",0],

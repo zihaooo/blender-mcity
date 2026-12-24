@@ -1,11 +1,11 @@
 """Misc / snow maker. Dimensions in metres."""
-from parts import Instance, Vector, base, cos, direction, np, pi, sin, site
+from mcity.blender.parts import Instance, Vector, base, cos, direction, np, pi, sin, site
 
 
 def snow_maker():
     # Portable fan snow maker on a wheeled frame beside the test intersection.
     x,y,az = site['snow_maker']
-    o = Instance('snow_maker','misc',base((x,y)),direction(az))
+    o = Instance('snow_maker',base((x,y)),direction(az))
     o.box('frame','metal',(-.06,0,.38),(1.61,1.08,.117))
     o.box('drive','slate',(0,0,.716),(.978,.875,.55))
     o.post('turntable','iron',0,0,.983,1.106,.395,n=20)

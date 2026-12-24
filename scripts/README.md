@@ -1,0 +1,49 @@
+# Scripts
+
+One command builds a scene from the layout and checks it. It runs only what is missing or whose inputs changed:
+
+```
+snakemake --config version=v24            # ground, grass, scene, checks, copy of the sources: about two minutes
+snakemake --config version=v24 -n         # only say what would run, and why
+snakemake evaluation --config version=v24 # measure and score it, about half an hour
+```
+
+A version is built once: its scene and libraries become read-only, and the sources lie in `scene/sources/`.
+The steps and their limits are in `workflow/`. Snakemake is installed on its own with `uv tool install snakemake`.
+
+| Folder | What its scripts do | Reads | Writes |
+|---|---|---|---|
+| `measure/` | read the photographs and the SfM points; a person looks at the result | `data/`, `layout/`, `work/` | `layout/fitted/`, `work/` |
+| `build/` | turn the layout into the ground, the grass and the scene | `layout/`, `components/`, `work/` | `work/`, `scene/`, two files in `layout/fitted/` |
+| `check/` | test a saved scene without rendering | `scene/`, `layout/` | nothing, or a list of findings |
+| `score/` | render a scene and compare it with the photographs | `scene/`, `data/`, `layout/rulers/` | `eval/` |
+| `archive/` | tools of versions 1 to 16, no longer used | | |
+
+Code that several scripts share lies in `src/mcity/`, code for Blender in `src/mcity/blender/`, one model per object type in `components/`.
+
+## Files in `work/` that a build needs
+
+They are not in Git. Snakemake makes the first three itself.
+
+| File | Made by |
+|---|---|
+| `site.npz`, `foundations.npy` | `build/mesh.py` |
+| `lawn.npz` | `build/lawn.py` |
+| `ground.npz` | `python -m mcity.ground` |
+| `ref_objects.npz`, `sfm_objects.npz`, `survey_views.json` | `measure/survey.py` |
+| `lawn_colour.npz` | `measure/lawn_colour.py` |
+| `canopy_limit.npz` | `measure/canopy.py` |
+| `s_iter.json`, `review.json` | `score/cameras.py`, `score/review_sample.py` |
+
+## After a change
+
+| Changed | Do |
+|---|---|
+| any layout or component file | run the command above with a new version number |
+| objects added, moved by more than 5 mm, or removed | `check/verify.py` lists them. If the change is meant, run `check/register.py -- --write` on the new scene |
+| a new object type | add it to `layout/classes.json`; the build stops at a type it does not know |
+| only the structure of the code | build, then compare with the scene before: `check/same_scene.py` must say THE SAME |
+| a script in `score/` | `check/face_order.py --passes eval/stage1/evaluation_vNN/passes --output work/face_order`: mixed faces must give the same numbers |
+| the height grid | see section 4.1 of `AGENTS.md` for the order of the fits |
+
+`verify.py` runs all checks and reports everything. Findings that are accepted stand in `layout/known_findings.json` with their reason.

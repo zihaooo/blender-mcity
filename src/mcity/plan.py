@@ -1,0 +1,50 @@
+"""Reads the layout files that have two sources.
+
+layout/placements/ holds what was measured and decided by hand, layout/fitted/ what scripts wrote. A script never writes
+into a file with hand-measured values: it writes its own file, and both come together here.
+"""
+import json
+
+from . import ROOT
+
+PLACED, FITTED = ROOT/'layout/placements', ROOT/'layout/fitted'
+WOODLAND, CLUMPS, LAWN_AVERAGE = (FITTED/f'{n}.json' for n in ('woodland', 'grass_clumps', 'lawn_average'))
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def lines(rows, indent='  '):
+    """One row per line, so that a changed row is one changed line."""
+    return '[\n'+indent+(',\n'+indent).join(json.dumps(r) for r in rows)+'\n ]'
+
+
+def vegetation(woodland=WOODLAND):
+    """Trees and shrubs of vegetation.json, and as 'outside' the woodland written by the scripts."""
+    return {**read(PLACED/'vegetation.json'), 'outside': read(woodland)['rows']}
+
+
+def write_woodland(rows, path=WOODLAND):
+    path.write_text('{"about": "Woodland outside the fence. Written by scripts/measure/vegetation.py and tree_skyline.py. Rows as in placements/vegetation.json.",\n'
+                    f' "rows": {lines(rows)}}}\n')
+
+
+def grass_stands(plan=PLACED/'tall_grass.json', clumps=CLUMPS):
+    """The stands of tall_grass.json, each with the clumps that scripts/build/tall_grass.py placed in it."""
+    stands, placed = read(plan)['stands'], read(clumps)['stands']
+    names = [s['name'] for s in stands]
+    if names != list(placed):
+        raise ValueError(f'{clumps.name} belongs to other stands. Run scripts/build/tall_grass.py')
+    return [{**s, 'clumps': placed[s['name']]} for s in stands]
+
+
+def write_clumps(stands, path=CLUMPS):
+    body = ',\n  '.join(f'{json.dumps(name)}: {lines(rows, "   ")}' for name, rows in stands.items())
+    path.write_text('{"about": "Clumps of the tall stands. Written by scripts/build/tall_grass.py. Rows: kind, model, x, y, height, width, yaw in degrees.",\n'
+                    f' "stands": {{\n  {body}}}}}\n')
+
+
+def lawn(plan=PLACED/'lawn.json', average=LAWN_AVERAGE):
+    """Settings of the mown lawns, with the measured average colour of their texture."""
+    return {**read(plan), 'average': read(average) if average.exists() else None}

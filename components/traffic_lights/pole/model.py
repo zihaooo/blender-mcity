@@ -1,18 +1,22 @@
 """Traffic lights / pole. Dimensions in metres."""
+from components.misc.cabinet.strapped import strapped
 from components.street_lamps.pole.foundation import flange, grade, pedestal, pier
-from parts import Instance, Matrix, Vector, base, cos, direction, np, pi, sin, site
+from components.traffic_signs.guide.mast import mast_signs
+from components.traffic_lights.pole.axis import offset, supports as rows, taper, tilt, timber
+from components.traffic_lights.wire.model import curve, tube
+from mcity.blender.parts import Instance, Matrix, Vector, base, cos, direction, np, pi, sin, site
 
 
-POLE = 'traffic_light/pole'
-WIRE = 'traffic_light/wire'
+WIRE = 'traffic_control/signal_wire'
 
 
 def hardware(heads,supports,poles,position,top,heights,used):
     for k,ids in supports['arms']:
         row = supports['mast_arms'][k]
         yaw = direction(next(h['facing_deg'] for h in heads if h['id']==ids[0]))
-        o = Instance('mast_arm',POLE,Vector((*poles[k].xy,row['root_z'])))
-        mast_arm(o,row,yaw,[o.local(position[i]) for i in ids])
+        o = Instance('mast_arm',Vector((*poles[k].xy,row['root_z']))+offset(k,row['root_z']))
+        kinds = {h['id']:h['kind'] for h in heads}
+        mast_arm(o,row,yaw,[(o.local(position[i]),kinds[i]) for i in ids])
         o.finish()
         used.extend(ids)
     for a,ids in supports['mounted']:
@@ -20,75 +24,83 @@ def hardware(heads,supports,poles,position,top,heights,used):
         if k not in poles:
             poles[k] = base(a)
             heights[k] = max(top[i].z for i in ids)+.055
-        o = Instance('bracket',POLE,poles[k])
+        o = Instance('bracket',poles[k]+offset(k,sum(position[i].z for i in ids)/len(ids)))
         for i in ids:
             q = o.local(position[i])
             kind=next(row['kind'] for row in heads if row['id']==i)
-            if kind=='plate':
-                # Backplate fixed to a channel with two bands.
-                for dz in (-.314,.314):
-                    z=q.z+dz
-                    o.rod('seat','metal',(0,0,z),q+Vector((0,0,dz)),.036)
-                o.post('channel','metal',q.x,q.y,q.z-.41,q.z+.41,.039)
-            else:
-                reach=top[i].z-position[i].z
-                mat='iron' if kind=='pedestrian' else 'gold'
-                for side in (-1,1):
-                    z=q.z+side*(reach+.052)
-                    o.rod('arm',mat,(0,0,z),(q.x,q.y,z),.024)
-                    o.post('hub',mat,0,0,z-.046,z+.046,.077,n=16)
-                    o.post('elbow',mat,q.x,q.y,z-.078,z+.078,.039,n=16)
-                    o.post('washer','metal',q.x,q.y,z-.011,z+.011,.047,n=16)
+            reach=top[i].z-position[i].z
+            mat='iron' if kind=='pedestrian' else 'gold'
+            for side in (-1,1):
+                z=q.z+side*(reach+.052)
+                o.rod('arm',mat,(0,0,z),(q.x,q.y,z),.024)
+                o.post('hub',mat,0,0,z-.046,z+.046,.077,n=16)
+                o.post('elbow',mat,q.x,q.y,z-.078,z+.078,.039,n=16)
+                o.post('washer','metal',q.x,q.y,z-.011,z+.011,.047,n=16)
                 if i in (46,66):
                     yaw=next(direction(r['facing_deg']) for r in heads if r['id']==i)
                     rot=Matrix.Rotation(yaw,3,'Z')
-                    o.box('relay','zinc',rot@Vector((-.139,0,q.z+.064)),(.165,.208,.361),rot,'misc')
-                    o.box('cover','aluminium',rot@Vector((-.23,0,q.z+.064)),(.023,.224,.37),rot,'misc')
+                    o.box('relay','zinc',rot@Vector((-.1235,0,q.z+.064)),(.137,.208,.361),rot,'roadside_unit/edge_device')
+                    o.box('cover','aluminium',rot@Vector((-.198,0,q.z+.064)),(.014,.224,.37),rot,'roadside_unit/edge_device')
                     o.post('conduit','metal',-.109*cos(yaw),-.109*sin(yaw),q.z-.317,q.z-.089,.016)
         o.finish()
         used.extend(ids)
     assert sorted(used)==list(range(73))
     for k,p in poles.items():
-        o = Instance('signal_pole',POLE,p)
+        o = Instance('signal_pole',p+offset(k,p.z))
         o.obj['support'] = k
+        if k in rows['lean']:
+            turn = tilt(k)
+            o.obj.rotation_euler = turn.to_euler()
+            o.inv = turn.transposed()
         ht = heights[k]-p.z
-        if k in supports["sensor_arms"]:
-            bearing,mount,tip=supports["sensor_arms"][k]
-            instrument_arm(o,direction(bearing),mount,tip)
-            ht=mount
         if k in supports["tops"]:
             # MAP z of the top, less the cap of the steel poles.
             ht=supports["tops"][k]-p.z-(0 if timber(k) else .043)
-        pole(o,k,ht)
-        for post,anchor in site['guy_anchors']:
-            if post!=k:
-                continue
-            start = o.local(base(anchor,.05))
-            end = Vector((0,0,ht-.56))
-            o.rod('guy','wire',start,end,.012,n=8,path=WIRE)
-            o.rod('sleeve','yellow',start.lerp(end,.06),start.lerp(end,.48),.025,path=WIRE)
-            o.rod('anchor','metal',start-Vector((0,0,.15)),start.lerp(end,.062),.034,path=WIRE)
-        for post,bearing,z,words in site['mast_blades']:
-            if post!=k:
-                continue
-            path = 'traffic_sign/guide'
-            yaw = direction(bearing)
-            along = Vector((-sin(yaw),cos(yaw),0))
-            mid = along*.723+Vector((0,0,z))
-            o.box('blade','street_green',mid,(.032,1.21,.272),Matrix.Rotation(yaw,3,'Z'),path)
-            for side in (-1,1):
-                pivot = mid+side*.022*Vector((cos(yaw),sin(yaw),0))
-                text = o.text(words,pivot,.149,'white',path,side)
-                text.rotation_euler.z += yaw
-            for side in (-1,1):
-                o.box('relay','zinc',(0,.179*side,3.16),(.241,.186,.391),path='misc')
-                o.rod('conduit','slate',(.109,.124*side,.242),(.109,.124*side,3.04),.021,path='misc')
+        pole(o,k,ht,p)
+        for post,anchor,high,guard,drop,*strut in site['guy_anchors']:
+            if post==k:
+                guy(o,o.local(base(anchor,.05)),high-p.z,guard,drop-p.z,*[o.local(q) for q in strut])
+        # The street names hang about 8.5 m up; their brackets close round the post there.
+        mast_signs(k,p+offset(k,8.5),ht)
+        strapped(k,p,ht)
         o.finish()
+
+
+def guy(o, foot, high, guard, drop, strut=None):
+    """Guy wire with its insulator at height drop. The guard covers the lower end, where there is one.
+    A strut carries the wire down almost upright where space is short."""
+    head = Vector((0,0,high))
+    line = [head,strut,foot] if strut else [head,foot]
+    o.post('guy_band','metal',0,0,high-.03,high+.03,.122,n=24,path=WIRE)
+    for a,b in zip(line,line[1:]):
+        o.rod('guy','wire',a,b,.0065,n=8,path=WIRE)
+    d = (line[1]-head).normalized()
+    mid = head+d*((drop-high)/d.z)
+    o.rod('insulator','iron',mid-d*.08,mid+d*.08,.036,n=12,path=WIRE)
+    for t in (-.1,.1):
+        o.rod('guy_grip','zinc',mid+d*(t-.05),mid+d*(t+.05),.013,n=8,path=WIRE)
+    last = line[-2]
+    up = (last-foot).normalized()
+    if guard:
+        o.rod('guard',guard,foot+up*.12,foot+up*min(2.6,(last-foot).length-.39 if strut else (last-foot).length*.8),.024,n=12,path=WIRE)
+    else:
+        o.rod('guy_grip','zinc',foot+up*.28,foot+up*.5,.011,n=8,path=WIRE)
+    # The eye of a bare wire stands clear of the ground; a guard hides the other ones.
+    eye = .05 if guard else .15
+    o.rod('anchor','metal',foot-up*.2,foot+up*(eye+.11),.013,n=8,path=WIRE)
+    o.rod('anchor_eye','metal',foot+up*eye,foot+up*(eye+.07),.03,n=10,path=WIRE)
+    if strut:
+        out = Vector((*strut.xy,0)).normalized()
+        root = Vector((*(out*.1).xy,strut.z))
+        o.rod('strut','zinc',root,strut+out*.03,.03,n=16,path=WIRE)
+        o.box('strut_plate','zinc',out*.125+Vector((0,0,strut.z)),(.02,.12,.2),
+              Matrix.Rotation(np.arctan2(out.y,out.x),3,'Z'),WIRE)
+        o.rod('strut_cap','metal',strut+out*.02,strut+out*.045,.036,n=16,path=WIRE)
 
 
 def mast_arm(o, row, yaw, heads):
     """Tapered arm on a bolted box clamp, with its camera. The origin is where its axis meets the pole."""
-    root, tip = .13, .045
+    root, tip = .096, .046
     end = o.local(row['tip'])
     axis, reach = end.normalized(), end.length
     level = Vector((axis.x,axis.y,0)).normalized()
@@ -99,26 +111,43 @@ def mast_arm(o, row, yaw, heads):
     o.rod('arm_cap','metal',end-axis*.012,end+axis*.014,tip+.008,n=20)
     # Two plates squeeze the pole; the arm is welded to the front one.
     for d in (.2,-.215):
-        o.box('clamp_plate','zinc',level*d,(.028,.54,.54),turn)
+        o.box('clamp_plate','zinc',level*d,(.028,.45,.515),turn)
     o.rod('weld','metal',axis*.212,axis*.23,root+.012,root+.002,28)
     for s in (-1,1):
-        o.box('clamp_side','zinc',level*-.008+side*s*.135,(.39,.014,.47),turn)
-        for v in (-.226,.226):
-            c = side*s*.226+Vector((0,0,v))
+        o.box('clamp_side','zinc',level*-.008+side*s*.158,(.39,.014,.45),turn)
+        for v in (-.218,.218):
+            c = side*s*.193+Vector((0,0,v))
             o.rod('clamp_bolt','metal',c-level*.275,c+level*.26,.013,n=8)
             for d in (-.24,.225):
                 o.rod('clamp_nut','iron',c+level*(d-.011),c+level*(d+.011),.026,n=6)
+    for d in row.get('bands',()):
+        o.rod('arm_band','iron',axis*(d-.01),axis*(d+.01),radius(d)+.003,n=28)
     front = Vector((cos(yaw),sin(yaw),0))
-    for q in heads:
-        # A level stub at the arm holds the upright tube behind the head.
-        d = q.dot(axis)
+    across = Vector((-front.y,front.x,0))
+    for q,kind in heads:
+        # An upright tube is clamped to the face of the arm. Short arms run from its ends to the housing.
+        d = q.dot(across)/axis.dot(across)
         pt = axis*d
-        q = q-front*.11
-        o.rod('bracket','metal',pt,Vector((q.x,q.y,pt.z)),.03,n=14)
         o.rod('clamp','metal',pt-.045*axis,pt+.045*axis,radius(d)+.014,n=20)
-        o.post('stiffener','metal',*q.xy,q.z-.46,max(q.z+.3,pt.z+.09),.025)
+        tube = Vector((pt.x,pt.y,0))+front*(radius(d)+.024)
+        seat = Vector((q.x,q.y,0))+front*.05
+        up = lambda z: Vector((0,0,z))
+        o.box('saddle','metal',tube+up(pt.z)-front*.016,(.05,.075,.11),Matrix.Rotation(yaw,3,'Z'))
+        if kind=='five':
+            low, high = q.z-.553, q.z+.176
+            o.post('tube','metal',*tube.xy,low-.02,max(high,pt.z+radius(d)+.05),.021)
+            for z,end in ((low,.206),(high,.15)):
+                for s in (-1,1):
+                    o.rod('fork','metal',tube+up(z),seat+across*s*end+up(z),.019,n=14)
+                    o.post('foot','metal',*(seat+across*s*end).xy,z-.024,z+.026,.028,n=14)
+        else:
+            low, high = q.z-.565, q.z+.565
+            o.post('tube','metal',*tube.xy,low-.025,high+.025,.021)
+            for z,s in ((low,1),(high,-1)):
+                o.rod('fork','iron',tube+up(z),seat+up(z),.02,n=14)
+                o.post('foot','iron',*seat.xy,z-.026,z+.026,.03,n=14)
     # Detection camera on a post, strapped to the arm. Its spare cable hangs in a loop.
-    path = 'misc'
+    path = 'roadside_unit/camera_detection'
     body = o.local(row['camera'])
     d = body.dot(level)/axis.dot(level)
     seat = axis*d+Vector((0,0,radius(d)))
@@ -141,23 +170,53 @@ def mast_arm(o, row, yaw, heads):
             o.rod('camera_cable','wire',p,q,.007,n=8,path=path)
 
 
-def timber(key):
-    return key.startswith(('gate_','cluster_','east_')) or key in ('west_n','west_s')
+def risers(o, p, key, h, pipes):
+    """Conduits up a timber pole at p: foot, top, radius, bearing of the open end and cables, all measured.
+
+    A pipe ends in a cast hood, or in a box when the bearing is missing. Cables start in the mouth of the hood.
+    """
+    r0,r1 = taper(key)
+    place = lambda x,y,z: o.local((p.x+x,p.y+y,z))
+    for foot,top,r,mouth,cables in pipes:
+        ends = []
+        for q in (o.local(base((p.x+foot[0],p.y+foot[1]),-.15)),place(*top)):
+            # The pipe stands against the shaft or off it on clips, never inside it.
+            far = max(Vector((q.x,q.y)).length,r0+(r1-r0)*max(q.z,0)/h+r+.001)
+            ends.append(Vector((*(Vector((q.x,q.y)).normalized()*far),q.z)))
+        a,b = ends
+        run = (b-a).normalized()
+        mat = 'trim' if r > .04 else 'aluminium'
+        o.rod('conduit',mat,a,b,r,n=20)
+        o.rod('coupling',mat,a.lerp(b,.4),a.lerp(b,.4)+run*.1,r+.006,n=20)
+        for t in (.16,.5,.88):
+            c = a.lerp(b,t)
+            out = Vector((*c.xy,0)).normalized()
+            o.rod('clamp','metal',c-run*.011,c+run*.011,r+.004,n=20)
+            o.beam('clip','metal',out*(r0+(r1-r0)*c.z/h-.02)+Vector((0,0,c.z)),c-out*(r-.004),.035,.02)
+        if mouth is None:
+            continue
+        way = o.inv @ Vector((cos(direction(mouth)),sin(direction(mouth)),0))
+        up = Vector((0,0,1))
+        w = max(1.2*r,.026)
+        o.rod('hood','trim',b-way*w*1.3+up*w*.6,b+way*w*1.1+up*w*1.2,w*1.25,w*1.75,20)
+        o.rod('hood','trim',b+way*w*1.1+up*w*1.2,b+way*w*4.1+up*w*.45,w*1.75,w*1.25,20)
+        o.rod('hood_mouth','iron',b+way*w*4.08+up*w*.46,b+way*w*4.2+up*w*.43,w*1.08,w*1.04,20)
+        lip = b+way*w*4+up*w*.4
+        for i,(thick,points) in enumerate(cables):
+            tube(o,'cable','wire',curve([lip-up*w*.35*i,*[place(*q) for q in points]]),thick)
 
 
-def pole(o,key,h):
+def pole(o,key,h,foot):
     """Measured post families. Local posts use the first mounted head ID."""
     if timber(key):
         o.obj['variant']='timber'
-        o.post('shaft','wood',0,0,-.24,h,.147,.101,20)
         # Timber uprights are directly buried. The conduits run to grade.
-        if key not in ('gate_w','gate_s','gate_n','west_n'):
-            o.post('riser','aluminium',.165,0,-.052,h-.55,.021)
-            o.post('coupling','metal',.165,0,.22,.285,.026,n=16)
-            for z in (.344,1.05):
-                o.box('clip','metal',(.154,0,z),(.072,.056,.015))
+        r,crown = taper(key)
+        o.post('shaft','wood',0,0,-.24,h,r,crown,20)
+        if key in rows['risers']:
+            risers(o,foot,key,h,rows['risers'][key])
         for z in np.arange(.4,h-.55,1.38):
-            o.post('band','metal',0,0,z,z+.021,float(.152-.044*z/h),n=20)
+            o.post('band','metal',0,0,z,z+.021,float(r+.005+(crown-r)*z/h),n=20)
         return
     if key in ('local_46','local_66','local_67','local_68'):
         o.obj['variant']='breakaway'
@@ -185,7 +244,7 @@ def pole(o,key,h):
         return
     mast=key.startswith('mast')
     o.obj['variant']='galvanized'
-    r=.168 if mast else .146
+    r,crown = taper(key)
     exposure = {'west_lower':.074,'west_sw':.052,'west_se':.046,
                 'bridge_sw':.057,'mast_1':.021,'mast_2':.057,'mast_3':.053,
                 'local_16':.053,'local_39':.105,'local_40':.017}
@@ -193,47 +252,23 @@ def pole(o,key,h):
     pier(o,slab,.446 if mast else .422)
     o.obj['base_style']='hex' if mast else 'square'
     z=flange(o,slab,r,6 if mast else 4,'zinc')
-    o.post('shaft','zinc',0,0,z,h,r,.094,24)
-    o.post('cap','metal',0,0,h,h+.043,.106,n=24)
+    o.post('shaft','zinc',0,0,z,h,r,crown,24)
+    o.post('cap','metal',0,0,h,h+.043,crown+.012,n=24)
     if key!='west_lower':
         # Raised inspection cover and two cap screws.
         o.rod('gasket','metal',(0,-r+.018,.553),(0,-r-.008,.553),.105,n=32)
         o.rod('access','zinc',(0,-r-.008,.553),(0,-r-.018,.553),.102,n=32)
         for x in (-.078,.078):
             o.rod('screw','metal',(x,-r-.018,.553),(x,-r-.026,.553),.009,n=6)
-    if key in ('mast_1','mast_4'):
-        o.rod("view_camera","aluminium",(0,0,h-.227),(-.245,0,h-.227),.046,path="misc")
-        o.rod("optic","iron",(-.245,0,h-.227),(-.276,0,h-.227),.039,path="misc")
     if key=='west_lower':
         for a in (.539,.824):
             o.post('strap','aluminium',0,0,a,a+.026,r+.004,n=24)
-        o.box('switch_box','zinc',(0,-.243,.69),(.226,.211,.411),path='misc')
-        o.box('cover','aluminium',(0,-.355,.69),(.241,.023,.423),path='misc')
-        o.box('latch','metal',(.101,-.373,.69),(.025,.02,.079),path='misc')
+        o.box('switch_box','zinc',(0,-.243,.69),(.226,.211,.411),path='roadside_unit/edge_device')
+        o.box('cover','aluminium',(0,-.355,.69),(.241,.023,.423),path='roadside_unit/edge_device')
+        o.box('latch','metal',(.101,-.373,.69),(.025,.02,.079),path='roadside_unit/edge_device')
         for x in (-.054,.054):
             arc=[(x,-.215-.094*cos(a),.497-.172*sin(a)) for a in np.linspace(0,2.35,13)]
             for p,q in zip(arc,arc[1:]):
-                o.rod('flex','wire',p,q,.012,n=8,path='misc')
+                o.rod('flex','wire',p,q,.012,n=8,path='roadside_unit/edge_device')
     elif mast:
         o.box('handhole','metal',(r-.01,0,.558),(.025,.111,.219))
-
-
-def instrument_arm(o,yaw,h,tip):
-    """Four narrow trusses over the town intersection, with sensor bars."""
-    axis=Vector((cos(yaw),sin(yaw),0))
-    along=Vector((-axis.y,axis.x,0))
-    def at(x,z):
-        return axis*x+Vector((0,0,z))
-    for offset in (0,.409):
-        z=h-.232-offset
-        o.rod('spar','metal',at(0,z),at(3.38,tip-.106),.046,.031)
-        o.post('clamp','aluminium',0,0,z-.069,z+.071,.134,n=20)
-    o.rod('web','metal',at(1.79,h-.663+.53*(tip-h+.55)),at(1.79,h-.232+.53*(tip-h+.126)),.024)
-    o.rod('extension','zinc',at(3.38,tip-.106),at(4.81,tip-.106),.032)
-    o.rod('rack','zinc',at(4.58,tip-.104)-along*.473,at(4.58,tip-.104)+along*.473,.031)
-    for y in (-.327,.327):
-        center=at(4.58,tip)+along*y
-        o.beam('monitor','aluminium',center-axis*.126,center+axis*.126,.127,.131,path='misc')
-        o.rod('lens','iron',center+axis*.126,center+axis*.151,.041,path='misc')
-    o.post('receiver','slate',*(axis*3.38).xy,tip-.096,tip+.118,.063)
-    o.post('antenna','trim',0,0,h,h+.23,.034)

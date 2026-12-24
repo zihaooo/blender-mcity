@@ -1,10 +1,10 @@
 """Cabinets at the two ends of the signalized pedestrian path."""
-from parts import Instance, direction, ground
+from mcity.blender.parts import Instance, direction, ground
 
 
 def crossing_cabinet(x,y,cfg):
     z = ground(x,y)
-    o = Instance('cabinet','misc',(x,y,z),direction(cfg['face']))
+    o = Instance('cabinet',(x,y,z),direction(cfg['face']))
     w,d,h = (cfg[k] for k in ('width','depth','height'))
     start = cfg['sill']-z
     o.box('slab','concrete',(0,0,(start-.13)/2),(d+.31,w+.48,start+.13))

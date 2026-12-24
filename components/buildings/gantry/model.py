@@ -7,7 +7,8 @@ node, so every node of one chord faces a node of the opposite chord.
 Heights in the site data are MAP z, measured on photos of both drives that
 were unrolled onto the faces of the truss and of the end frames.
 """
-from parts import Instance, Matrix, Vector, atan2, cos, ground, np, pi, sin
+from mcity.blender.parts import Instance, Matrix, Vector, atan2, cos, ground, np, pi, sin
+from components.traffic_lights.wire.model import curve, tube
 from components.traffic_signs.overhead.model import guide_boards
 
 TUBE = .254
@@ -35,7 +36,7 @@ def angle(o, label, mat, a, b, face, leg, trim=0):
     out = Vector(face)
     out = (out-along*out.dot(along)).normalized()
     side = along.cross(out)
-    turn = Matrix((along,side,out)).transposed()
+    turn = Matrix((along,-side,out)).transposed()     # right-handed, so the faces point outward
     mid, length = (a+b)/2, (b-a).length
     o.box(label,mat,mid,(length,leg,SHEET),turn)
     o.box(label,mat,mid+side*(leg-SHEET)/2-out*(leg-SHEET)/2,(length,SHEET,leg),turn)
@@ -46,7 +47,7 @@ def footing(o, x, y0, y1, grade, seat):
     low = min(grade,seat)-.35
     corners = [(-1,-1),(1,-1),(1,1),(-1,1)]
     mid, half = (y0+y1)/2, (y1-y0)/2
-    points = [(x+a*(.47 if level==low else .45),mid+b*(half+(.47 if level==low else .45)),level)
+    points = [(x+a*(.40 if level==low else .38),mid+b*(half+(.47 if level==low else .45)),level)
               for level in (low,seat) for a,b in corners]
     o.add('footing','concrete',points,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
 
@@ -163,7 +164,7 @@ def lattice(o, truss):
 
 
 def gantry(x1,x2,y,top,frame):
-    o = Instance('gantry','building',(x1,y,0))
+    o = Instance('gantry',(x1,y,0))
     west,east = ([v-y for v in pair] for pair in frame['columns'])
     grade = None
     for k,(x,columns) in enumerate(((0,west),(x2-x1,east))):
@@ -182,28 +183,45 @@ def gantry(x1,x2,y,top,frame):
         o.rod('strut','zinc',(.17,west[0],h),(.17,west[1],h),.021,n=10)
     for yy in west:
         # Cables from the radios run down the inside of the west columns.
-        o.post('riser','wire',.17,yy,grade+1.0,top-.4,.02,n=8,path='misc')
-    for run in frame['conduits']:
-        # Bright conduit up one column. It swings away from the base at its foot.
-        points = [o.local(p) for p in run]
-        for p,q in zip(points,points[1:]):
-            o.rod('conduit','aluminium',p,q,.026,n=12,path='misc')
-        for p in points[1:-1]:
-            o.post('conduit','aluminium',p.x,p.y,p.z-.02,p.z+.02,.026,n=12,path='misc')
-        for h in np.linspace(points[1].z+.5,points[0].z-.4,4):
-            o.box('strap','zinc',(points[0].x,points[0].y,h),(.07,.07,.03),path='misc')
+        o.post('riser','wire',.17,yy,grade+1.0,top-.4,.02,n=8,path='equipment')
+    for radius,run,clamps,face in frame['conduits']:
+        # Bright conduit up one face of a column. It swings clear of the base at its foot.
+        tube(o,'conduit','aluminium',curve([o.local(p) for p in run]),radius,16,'equipment')
+        for cx,cy,z,*coupling in clamps:
+            # Channel across the face of the column and a clip around the conduit.
+            c = o.local((cx,cy,z))
+            if coupling:
+                o.post('coupling','zinc',c.x,c.y,c.z-.055,c.z+.055,radius+.007,n=16,path='equipment')
+                continue
+            o.box('channel','zinc',c+Vector((face*(radius+.012),0,0)),(.024,radius*2+.1,.04),path='equipment')
+            o.post('clip','zinc',c.x,c.y,c.z-.014,c.z+.014,radius+.005,n=16,path='equipment')
+    for x,yy,z,d,w,h,feed in frame.get('boxes',()):
+        # Small box on the side of the base, fed from below. The conduit ends in a fitting beside it.
+        q = Vector((x-x1,yy-y,z))
+        o.box('small_box','white',q,(d,w,h),path='equipment')
+        o.box('lid','white',q-Vector((d/2+.005,0,0)),(.01,w+.012,h+.012),path='equipment')
+        o.box('fitting','cast_alloy',q+Vector((-.01,w/2+.045,.07)),(.06,.07,.13),path='equipment')
+        o.post('feed','zinc',q.x,q.y-.06,ground(x,yy)-.15,z-h/2,feed,n=12,path='equipment')
+    for outline,low,high,holes in frame.get('plates',()):
+        # Drilled steel plate bolted to the side of a column, its outer edge slightly bent.
+        path = [o.local((*p,0)) for p in outline]
+        for p,q in zip(path,path[1:]):
+            normal = Vector((q.y-p.y,p.x-q.x,0))
+            prism(o,'drilled_plate','zinc',[(p.x,p.y,low),(q.x,q.y,low),(q.x,q.y,high),(p.x,p.y,high)],normal,.01,'equipment')
+        for yy,z in holes:
+            o.rod('hole','concrete',(path[0].x-.0056,yy-y,z),(path[0].x+.0056,yy-y,z),.011,n=12,path='equipment')
     for x,yy,foot,w,d,h,mat in frame['cabinets']:
         # Service boxes at the west end. Those at grade stand on a pad.
         q = Vector((x-x1,yy-y,ground(x,yy)+foot+h/2))
-        o.box('cabinet',mat,q,(d,w,h),path='misc')
-        o.box('hood','zinc',q+Vector((0,0,h/2+.02)),(d+.05,w+.05,.04),path='misc')
+        o.box('cabinet',mat,q,(d,w,h),path='equipment')
+        o.box('hood','zinc',q+Vector((0,0,h/2+.02)),(d+.05,w+.05,.04),path='equipment')
         for side in (-1,1):
-            o.box('door',mat,q+Vector((side*(d/2+.006),0,0)),(.012,w-.06,h-.08),path='misc')
+            o.box('door',mat,q+Vector((side*(d/2+.006),0,0)),(.012,w-.06,h-.08),path='equipment')
         if foot<.2:
-            o.box('pad','concrete',q-Vector((0,0,h/2+.02)),(d+.2,w+.2,.14),path='misc')
+            o.box('pad','concrete',q-Vector((0,0,h/2+.02)),(d+.2,w+.2,.14),path='equipment')
         else:
             for v in (-.1,0,.1):
-                o.post('cable','wire',q.x,q.y+v,q.z-h/2-.32,q.z-h/2,.012,n=6,path='misc')
+                o.post('cable','wire',q.x,q.y+v,q.z-h/2-.32,q.z-h/2,.012,n=6,path='equipment')
     o.finish()
     def reach(bx,by):
         front, back = (at(bx,rear,0).y+y for rear in (0,1))

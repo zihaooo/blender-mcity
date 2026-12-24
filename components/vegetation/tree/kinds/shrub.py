@@ -1,7 +1,7 @@
 """Shrubs inside the site. Lengths in metres; see kinds/__init__.py for the fields."""
 MATERIALS = {
-    'leaf_sapling': ('737550', .3), 'leaf_sapling_new': ('8c8a65', .32),
-    'leaf_withered': ('8e5645', .3), 'leaf_withered_new': ('a3715e', .32),
+    'leaf_sapling': ('7f7a60', .3), 'leaf_sapling_new': ('9a8f7a', .32),
+    'leaf_withered': ('a07764', .3), 'leaf_withered_new': ('b59a84', .32),
 }
 
 # The dying row beside the road at (90, 336): slim upright stems, half of them with dry red leaves.

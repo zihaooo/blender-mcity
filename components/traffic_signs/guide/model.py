@@ -1,51 +1,128 @@
 """Traffic signs / guide. Dimensions in metres."""
-from parts import Instance, Matrix, Vector, angle, base, direction, pi, site
+from mcity.blender.parts import Instance, Matrix, Vector, angle, base, direction, pi, site
+from components.traffic_signs.overhead.lettering import letters
+from components.traffic_signs.panel.alphabet import legend
+from components.traffic_signs.panel.model import IN, INK, panel, rectangle
+from components.traffic_signs.post.support import bolted, mount
+
+HEIGHT = 9*IN
+# Lettering of the blades, read from photographs resampled onto the plane of each blade.
+# length, cap height, words of (centre, width) per letter, then the arrow and the shifts of
+# the words on the back. The arrow points up to the outer end on both faces.
+LAYOUT = {
+    'SB State St': (.762,.139,[('SB',(-.345,.071),(-.259,.072)),
+        ('State',(-.152,.071),(-.076,.045),(-.006,.059),(.064,.043),(.134,.060)),('St',(.216,.034),(.252,.019))],
+        .325,-.340,(.084,.120,.106)),
+    'NB State St': (.762,.139,[('NB',(-.306,.069),(-.224,.069)),
+        ('State',(-.119,.067),(-.050,.043),(.016,.057),(.078,.043),(.142,.057)),('St',(.214,.033),(.246,.018))],
+        .327,-.322,(.071,.074,.070)),
+    'Wolverine Ave': (.914,.139,[('Wolverine',(-.374,.089),(-.286,.059),(-.236,.021),(-.180,.060),(-.107,.057),(-.042,.045),
+        (.004,.021),(.055,.056),(.125,.057)),('Ave',(.222,.043),(.270,.036),(.312,.035))],
+        .399,-.385,(.085,.090)),
+    'Pontiac Tr': (.762,.133,[('Pontiac',(-.315,.074),(-.232,.062),(-.156,.060),(-.089,.045),(-.039,.021),(.018,.061),(.094,.061)),
+        ('Tr',(.189,.036),(.222,.024))],.311,-.304,(.105,.101)),
+    'Pontiac Tr/plain': (.762,.133,[('Pontiac',(-.256,.074),(-.173,.062),(-.097,.060),(-.030,.045),(.020,.021),(.077,.061),(.153,.061)),
+        ('Tr',(.248,.036),(.281,.024))]),
+    'Liberty St': (.762,.132,[('Liberty',(-.258,.066),(-.200,.020),(-.145,.059),(-.068,.060),(0,.045),(.063,.045),(.140,.070)),
+        ('St',(.253,.036),(.288,.019))]),
+    'State St': (.610,.133,[('State',(-.212,.069),(-.143,.045),(-.076,.061),(-.008,.045),(.062,.064)),('St',(.152,.036),(.190,.021))]),
+    'Main St': (.610,.130,[('Main',(-.185,.084),(-.097,.059),(-.042,.021),(.012,.058)),('St',(.132,.036),(.171,.020))]),
+    'Carrier & Gable Dr': (.914,.133,[('Carrier',(-.392,.055),(-.330,.049),(-.276,.039),(-.227,.040),(-.187,.019),(-.142,.052),(-.088,.040)),
+        ('&',(.006,.073)),('Gable',(.106,.057),(.170,.049),(.230,.048),(.275,.019),(.321,.049)),('Dr',(.386,.030),(.415,.018))]),
+    'Spence Rd': (.762,.139,[('Spence',(-.264,.073),(-.181,.062),(-.106,.063),(-.028,.058),(.048,.062),(.123,.063)),
+        ('Rd',(.212,.039),(.254,.033))]),
+}
 
 
-# Blade lengths measured on photographs resampled onto the plane of each blade.
-LENGTH = {'State St':.61, 'Main St':.61, 'Wolverine Ave':.914, 'Carrier & Gable Dr':.914}
+def inscription(o,x,z,label,side,rot):
+    length,cap,words,*arrow = LAYOUT[label]
+    low = z-cap/2+(0 if arrow else .005)
+    flip = side<0 and bool(arrow)
+    for i,(text,*spans) in enumerate(words):
+        shift = arrow[2][i] if flip else 0
+        suffix = i==len(words)-1
+        letters(o,x,low+(.034 if suffix else 0),.069 if suffix else cap,
+                [(ch,c+shift,w) for ch,(c,w) in zip(text,spans)],series='C',label='street_name',side=side,rotation=rot)
+    if arrow:
+        hand,centre = (-1,arrow[1]) if flip else (1,arrow[0])
+        shape = [(.0698,0),(0,.0409),(.0028,.0167),(-.0233,.0163),(-.0233,-.0163),(.0028,-.0167),(0,-.0409)]
+        k = .5**.5
+        panel(o,'arrow','white',x,z+.005,[(centre+hand*((u-v)*k-.0103),(u+v)*k-.0103) for u,v in shape],side,rotation=rot)
 
 
-def blade(o,z,label,angle=0,blank_back=False,badge=True):
-    # Freestanding street blades can have a plain galvanized back.
-    rot = Matrix.Rotation(angle,3,'Z')
-    w = LENGTH.get(label,.762)
-    o.box('blade','street_green',(0,0,z),(.011,w,.231),rot)
+def bracket(o,z,rot,up=False):
+    """Cast saddle that grips the edge of a blade, held by four screws."""
+    s = -1 if up else 1   # The jaws point to the blade.
+    o.box('saddle','cast_alloy',rot @ Vector((0,0,z)),(.032,.14,.026),rot,'traffic_control/sign/post')
+    for y in (-.055,-.022,.022,.055):
+        for side in (-1,1):
+            a = rot @ Vector((side*.016,y,z+s*.003))
+            o.rod('screw','zinc',a,a+rot @ Vector((side*.004,0,0)),.0055,n=8,path='traffic_control/sign/post')
+
+
+def cap(o,z):
+    """Cast cap between the square post and the saddle of a blade whose lower edge is at z."""
+    turn = Matrix.Identity(3)
+    o.box('cap','cast_alloy',(0,0,z-.036),(.051,.053,.056),turn,'traffic_control/sign/post')
+
+
+def blade(o,z,label,turn=0,back=None,plain=False):
+    """Street blade centred at height z. back is None for a blade with two faces, 'both' for
+    boards on both sides of the post and 'front' for boards on its front side only."""
+    rot = Matrix.Rotation(turn,3,'Z')
+    key = label+'/plain' if plain and label+'/plain' in LAYOUT else label
+    w = LAYOUT[key][0]
+    x = .0055
+    if back:
+        front,rear = .0226,(-.0256 if back=='both' else .0201)   # on a 1 1/2 inch post
+        o.box('blade','street_green',rot @ Vector((front+.0015,0,z)),(.003,w,HEIGHT),rot)
+        panel(o,'reverse','aluminium',rear,z,rectangle(w,HEIGHT,.03),1,.0025,rotation=rot)
+        x = front+.003
+        for h in (-.106,.106):
+            a = rot @ Vector((x,0,z+h))
+            o.rod('bolt','zinc',a,a+rot @ Vector((.007,0,0)),.0095,.007,n=16)
+            if back=='both':
+                a = rot @ Vector((rear,0,z+h))
+                o.rod('bolt','zinc',a,a-rot @ Vector((.007,0,0)),.0095,.007,n=16)
+        inscription(o,x,z,key,1,rot)
+        return
+    o.box('blade','street_green',(0,0,z),(.011,w,HEIGHT),rot)
+    for h in (-1,1):
+        o.box('hem','street_green',rot @ Vector((0,0,z+h*(HEIGHT/2-.005))),(.018,w,.0104),rot)
     for side in (-1,1):
-        if side<0 and blank_back:
-            o.box('reverse','metal',rot @ Vector((-.009,0,z)),(.008,w,.231),rot)
-            continue
-        stem,_,suffix=label.rpartition(' ')
-        # Street boards have a smaller suffix and Mcity badge at the left.
-        parts = [('M',-.43*w,.097,'gold')] if badge else []
-        parts += [(stem,(-.016 if badge else -.068)*w,.201,'white'),
-                  (suffix,.406*w,.115,'white')]
-        for text,y,size,colour in parts:
-            t=o.text(text,rot @ Vector((side*.009,side*y,z)),size,colour,side=side)
-            t.scale.x=min(.94,(.674*w)/(max(len(text),1)*size*.585))
-            t.rotation_euler.z+=angle
-    for h in (-.111,.111):
-        o.box('hem','street_green',rot @ Vector((0,0,z+h)),(.018,w,.01),rot)
+        inscription(o,x,z,key,side,rot)
 
 
 def street_names():
     for x,y,az,z,label,*cross in site['street_names']:
-        o = Instance('street_name','traffic_sign/guide',base((x,y)),direction(az))
-        from components.traffic_signs.post.support import mount
-        mount(o,z-.118)
-        o.box('clamp','zinc',(0,0,z-.126),(.043,.19,.032),path='traffic_sign/post')
-        blade(o,z,label,blank_back=(label=='Liberty St' and (not cross or cross==['parallel_parking'])),
-              badge=label!='Liberty St')
+        o = Instance('street_name',base((x,y)),direction(az))
+        low = z-HEIGHT/2
+        still = Matrix.Identity(3)
+        if label=='Liberty St' and (not cross or cross==['parallel_parking']):
+            # A front board, with a plain sheet behind it or behind the post.
+            mount(o,z+(.7 if cross else .118))
+            blade(o,z,label,back='front' if cross else 'both')
+        else:
+            (bolted if [x,y] in site['bolted_posts'] else mount)(o,low-.02)
+            cap(o,low)
+            bracket(o,low+.002,still)
+            blade(o,z,label)
         if cross==['parallel_parking']:
-            o.post('parking_post','metal',0,0,z-.13,z+.698,.03,n=8,path='traffic_sign/post')
             turn = Matrix.Rotation(-pi/2,3,'Z')   # the plate stands square to the blade
-            for dx,m,w,h in [(.036,'street_green',.305,.457),(.049,'white',.288,.44)]:
-                o.box('parking',m,turn @ Vector((dx,0,z+.414)),(.014,w,h),turn,'traffic_sign/regulatory')
-            for j,line in enumerate(('PARALLEL','PARKING','ONLY')):
-                text = o.text(line,turn @ Vector((.06,0,z+.522-.108*j)),
-                              .049,'street_green','traffic_sign/regulatory')
-                text.rotation_euler.z -= pi/2
+            centre = z+.414
+            outline = rectangle(12*IN,18*IN,.038)
+            panel(o,'aluminium_blank','aluminium',.0202,centre,outline,1,.0025,path='traffic_control/sign/regulatory',rotation=turn)
+            panel(o,'face','white',.0227,centre,outline,1,path='traffic_control/sign/regulatory',rotation=turn)
+            panel(o,'keyline','street_green',.0227+INK,centre,rectangle(.289,.441,.031),1,
+                  holes=[rectangle(.273,.425,.024)],path='traffic_control/sign/regulatory',rotation=turn)
+            for h,line,width in ((.106,'PARALLEL',.236),(.002,'PARKING',.206),(-.102,'ONLY',.124)):
+                legend(o,line,.0227+INK,centre+h,.059,'street_green',width=width,angle=turn,path='traffic_control/sign/regulatory')
+            for h in (-.19,.19):
+                a = turn @ Vector((.0230,0,centre+h))
+                o.rod('bolt','zinc',a,a+turn @ Vector((.006,0,0)),.0085,.006,n=16,path='traffic_control/sign/regulatory')
         elif cross:
-            o.post('clip','zinc',0,0,z+.1,z+.15,.035)
-            blade(o,z+.25,cross[0],pi/2,badge=False)
+            quarter = Matrix.Rotation(pi/2,3,'Z')
+            bracket(o,z+HEIGHT/2-.002,still,True)
+            bracket(o,z+.25-HEIGHT/2+.002,quarter)
+            blade(o,z+.25,cross[0],pi/2,plain=True)
         o.finish()

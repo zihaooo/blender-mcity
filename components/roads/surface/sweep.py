@@ -1,10 +1,10 @@
 """Section sweeps along a grade. Offsets positive to the left of the run."""
 from mathutils import Vector
-from parts import Instance, base, angle, np
+from mcity.blender.parts import Instance, base, angle, np
 
 
-def run(kind,path,points,pitch):
-    o=Instance(kind,path,base(points[0]),angle(*points[:2]))
+def run(kind,points,pitch):
+    o=Instance(kind,base(points[0]),angle(*points[:2]))
     samples=[]
     for a,b in zip(points,points[1:]):
         length=np.linalg.norm(np.subtract(a,b))

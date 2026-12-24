@@ -1,6 +1,11 @@
 """Furniture along the two return walls of the town streets."""
+from components.traffic_signs.construction.stand import ballast
 from components.traffic_signs.panel.model import panel
-from parts import Matrix, Instance, base, cos, direction, pi, sin, site
+from mcity.blender.parts import Matrix, Instance, base, cos, direction, pi, sin, site
+from .chair import chair
+
+
+WALK = .115     # height of the walks above the bare ground
 
 
 def bench(o):
@@ -71,9 +76,31 @@ def ring(o,z):
                (.286*cos(b),.286*sin(b),z+.012),.018,.024)
 
 
+def table(o, shape='round'):
+    """Cafe table: steel top with a rolled rim on one post with four cast feet."""
+    if shape=='square':     # 71 cm wide, rounded corners
+        h,r = .355,.05
+        arcs = [(sx*(h-r)+r*cos(a+q),sy*(h-r)+r*sin(a+q)) for sx,sy,a in ((1,1,0),(-1,1,pi/2),(-1,-1,pi),(1,-1,3*pi/2))
+                for q in (0,pi/8,pi/4,3*pi/8,pi/2)]
+        n = len(arcs)
+        for label,mat,s,low,high in (('rim','aluminium',1,.712,.74),('top','metal',.965,.735,.7425)):
+            verts = [(s*x,s*y,z) for z in (low,high) for x,y in arcs]
+            o.add(label,mat,verts,[tuple(reversed(range(n))),tuple(range(n,2*n)),*((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))])
+    else:
+        o.post('rim','aluminium',0,0,.712,.74,.383,n=48)
+        o.post('top','metal',0,0,.735,.7425,.37,n=48)
+    o.post('plate','metal',0,0,.695,.714,.12,n=24)
+    o.post('stem','aluminium',0,0,.06,.70,.031,n=20)
+    o.post('hub','metal',0,0,.028,.095,.05,.036,24)
+    for i in range(4):
+        a = i*pi/2
+        path = [(r*cos(a),r*sin(a),z) for r,z in ((.0,.066),(.09,.062),(.18,.045),(.25,.026),(.3,.017))]
+        o.tube('foot','metal',path,[.024,.023,.02,.017,.013])
+
+
 def furniture():
-    for x,y,az,kind in site['furniture']:
-        o=Instance(kind,'misc',base((x,y),.127),direction(az)-pi/2)
+    for x,y,az,kind,*shape in site['furniture']:
+        o=Instance(kind,base((x,y),WALK),direction(az)-pi/2)
         if kind=='bench':
             bench(o)
         elif kind=='bin':
@@ -91,22 +118,17 @@ def furniture():
             o.box('display','trim',(0,.239,.164),(.377,.012,.191))
             o.box('handle','metal',(0,.257,.858),(.173,.046,.053))
         elif kind=='chair':
-            for a in (-1,1):
-                for b in (-1,1):
-                    o.rod('leg','aluminium',(a*.239,b*.227,0),(a*.183,b*.178,.46),.014)
-                o.post('back','aluminium',a*.199,-.185,.44,.864,.014)
-            for j in range(5):
-                o.box('seat','metal',(0,.163-j*.08,.459),(.415,.069,.018))
-            for z in (.668,.772,.846):
-                o.rod('rail','aluminium',(-.19,-.185,z),(.19,-.185,z),.023)
+            chair(o)
         elif kind=='table':
-            o.post('top','aluminium',0,0,.718,.751,.383,n=32)
-            o.post('stem','metal',0,0,.037,.727,.043)
-            for dx,dy in ((0,.341),(.341,0)):
-                o.rod('base','metal',(-dx,-dy,.03),(dx,dy,.03),.026)
+            table(o,*shape)
         else:
             raise ValueError(kind)
         if kind in ('dispenser','rack'):
             for verts,_ in o.parts.values():
                 verts[:] = [(u,v,w*(.91 if kind=='dispenser' else .97)) for u,v,w in verts]
+        o.finish()
+    # Sandbags across the feet of two tables.
+    for x,y,az,mat in site['table_bags']:
+        o=Instance('sandbag',base((x,y),WALK))
+        ballast(o,0,0,direction(az),scale=1.05,draped=True,mat=mat)
         o.finish()

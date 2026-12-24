@@ -6,7 +6,7 @@ markers with 15-inch numerals, 2-inch border. They agree with both drives to 1 c
 Positions, arrows and colours come from the rectified photos.
 """
 from math import atan2, cos, pi, sin, sqrt
-from parts import Instance
+from mcity.blender.parts import Instance
 from components.traffic_signs.panel.model import rectangle, panel, IN
 from components.traffic_signs.panel.alphabet import legend
 from components.traffic_signs.overhead.lettering import letters
@@ -151,7 +151,7 @@ BOARDS = {'Lansing':lansing,'7 Mile':seven_mile,'Gd River Ave':grand_river,'Flin
 def guide_boards(boards,slew,reach):
     """Boards at their MAP centre, facing north (1) or south (-1). `reach` gives the distance back to the truss."""
     for x,y,z,w,h,place,facing,mounts in boards:
-        o = Instance('guide_board','traffic_sign/overhead',(x,y,z),facing*pi/2+slew)
+        o = Instance('guide_board',(x,y,z),facing*pi/2+slew)
         o.obj['variant'] = place
         sign(o,w,h,reach=reach(x,y),mounts=mounts)
         BOARDS[place](o)
@@ -159,7 +159,7 @@ def guide_boards(boards,slew,reach):
 
 
 def exit_board(x,y,z):
-    o = Instance('exit_board','traffic_sign/overhead',(x+5.81,y+.233,z-.945),pi/2)
+    o = Instance('exit_board',(x+5.81,y+.233,z-.945),pi/2)
     w,h = 3.962,2.515
     sign(o,w,h,split=-.66)
     state(o,-1.18,.61,[('1',-1.402,.075),('0',-1.216,.205),('2',-.97,.196)],1.1,.82)

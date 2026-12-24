@@ -1,5 +1,5 @@
 """Buildings / pavilion. Dimensions in metres. Local +X points at the road along the ridge."""
-from parts import Instance, Matrix, Vector, ground, site
+from mcity.blender.parts import Instance, Matrix, Vector, ground, site
 
 HALF = 2.68       # post rows off the ridge line
 ROWS = (-2.395,0,2.395)
@@ -7,7 +7,7 @@ ROWS = (-2.395,0,2.395)
 
 def pavilion():
     x,y,z = site['pavilion']
-    o = Instance('pavilion','building',(x,y,z),-.634)
+    o = Instance('pavilion',(x,y,z),-.634)
     floor = ground(x,y)-z+.03
     eave,ridge,run = 2.96,4.55,3.11
     slope = (ridge-eave)/run
@@ -34,9 +34,9 @@ def pavilion():
     o.box('ridge','roofing',(0,0,ridge+.01),(5.36,.24,.05))
     # Roadside units hang on the front gable.
     x0 = 2.7
-    o.box('radio','white',(x0+.05,.45,4.07),(.1,.2,.4))
+    o.box('radio','white',(x0+.05,.45,4.07),(.1,.2,.4),path='roadside_unit/antenna')
     for v in (-.57,-.41):
-        o.box('antenna','cream',(x0+.02,v,3.69),(.07,.1,.62))
+        o.box('antenna','cream',(x0+.02,v,3.69),(.07,.1,.62),path='roadside_unit/antenna')
     o.box('junction','white',(x0-.1,-.12,3.85),(.16,.25,.2))
     o.box('slab','concrete',(0,0,floor-.12),(5.6,6.4,.24))
     # Cycle rack beside the front piers, and what stands under the roof.

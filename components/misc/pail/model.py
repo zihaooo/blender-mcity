@@ -1,10 +1,10 @@
 """White lidded utility pail inside the cone group by the gravel apron."""
-from parts import Instance, base, cos, direction, pi, sin, site
+from mcity.blender.parts import Instance, base, cos, direction, pi, sin, site
 
 
 def pails():
     for x,y,bearing in site['pails']:
-        o=Instance('pail','misc',base((x,y)),direction(bearing))
+        o=Instance('pail',base((x,y)),direction(bearing))
         o.post('body','white',0,0,0,.337,.124,.146,n=64)
         for z,r in ((.006,.129),(.263,.148),(.276,.151),(.313,.151)):
             o.post('rib','white',0,0,z,z+.005,r,n=64)

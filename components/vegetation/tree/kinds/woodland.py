@@ -8,8 +8,8 @@ trunk, reach over the crown radius, and climb. sides gives the corners of the wo
 MATERIALS = {
     'leaf_wood': ('657257', .4),
     'leaf_wood_new': ('74845c', .42),
-    'leaf_light': ('7a8763', .42),
-    'leaf_light_new': ('8c9966', .45),
+    'leaf_light': ('788769', .42),
+    'leaf_light_new': ('8a996c', .45),
     'leaf_walnut': ('708057', .42),
     'leaf_walnut_new': ('83925c', .45),
     'leaf_ash': ('73836d', .4),

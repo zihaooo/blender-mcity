@@ -1,0 +1,6 @@
+{"about": "Findings of scripts/check/verify.py that are known, with their reason.",
+ "findings": [
+  {"check": "shared", "object": "stop_sign_001_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
+  {"check": "shared", "object": "stop_sign_007_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
+  {"check": "clearance", "object": "cone_004", "reason": "Cones 004 and 005 stand 32 cm apart, so their feet touch. To be compared with the photographs."}
+ ]}

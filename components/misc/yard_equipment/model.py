@@ -1,6 +1,7 @@
 """Movable and pad-mounted equipment around the site. Dimensions in metres."""
 import json
-from parts import Instance, Matrix, Vector, base, cos, direction, np, pi, placements, sin
+from components.street_lamps.pole.foundation import grade
+from mcity.blender.parts import Instance, Matrix, Vector, base, cos, direction, np, pi, placements, sin
 
 PANEL = .64      # the control panel is turned off the drawbar
 rows = json.loads((placements/'equipment.json').read_text())
@@ -45,12 +46,14 @@ def call_post(o, h=2.0):
     text.rotation_euler = (text.rotation_euler.to_matrix()@Matrix.Rotation(-pi/2,3,'Z')).to_euler()
 
 
-def light_bollard(o, h=1.1):
-    """Pale round bollard: a half-round dome over a clear ring, with a bright reflector cone that flares down inside it."""
-    r = .085
+def light_bollard(o, lift=0, h=1.1):
+    """Pale round bollard: a half-round dome over a clear ring, with a bright reflector cone that flares down inside it.
+
+    Each footing stands out of the soil by its own amount, `lift` more than the usual 3 cm."""
+    r, h, seat = .085, h+lift, .03+lift
     ring, neck = h-.265, h-r
-    o.post('footing','concrete',0,0,-.2,.03,.17,n=20)
-    o.post('post','aluminium',0,0,.03,ring,r,n=24)
+    o.post('footing','concrete',0,0,-.25,seat,.228,n=32)
+    o.post('post','metal',0,0,seat,ring,r,n=24)
     o.post('reflector','white',0,0,ring,h-.135,r*.94,.02,24)
     o.post('lamp','white',0,0,h-.135,neck,.032,n=16)
     o.post('lens','clear',0,0,ring,neck,r*.98,n=24)
@@ -198,43 +201,65 @@ def bike_rack(o, length=3.05):
 
 
 def bar_box(o):
-    """Weathered counter-height box on four short legs."""
-    for z in np.linspace(.23,.93,7):
-        o.box('board','driftwood',(0,0,z),(.56,.56,.108))
-    o.box('core','bark',(0,0,.56),(.54,.54,.8))
-    o.box('top','driftwood',(0,0,1.02),(.76,.76,.05))
-    for x in (-.24,.24):
-        for y in (-.24,.24):
-            o.box('leg','driftwood',(x,y,.08),(.09,.09,.18))
+    """Weathered hollow box of seven boards on four legs, open at the top inside a flat frame. Heights from the pavement."""
+    z0 = grade(o)
+    low,high,half,out = z0+.22,z0+1.205,.30,.40
+    pitch = (high-low)/7
+    for k in range(7):
+        z = low+(k+.5)*pitch
+        for s in (-1,1):
+            o.box('board','driftwood',(s*(half-.0125),0,z),(.025,2*half,pitch-.006))
+            o.box('board','driftwood',(0,s*(half-.0125),z),(2*half-.05,.025,pitch-.006))
+    o.box('core','bark',(0,0,(low+high)/2-.05),(2*half-.055,2*half-.055,high-low-.12))
+    for x in (-1,1):
+        o.box('top','driftwood',(x*(out-.08),0,high+.021),(.16,2*out,.042))
+        o.box('top','driftwood',(0,x*(out-.08),high+.021),(2*out-.32,.16,.042))
+        for y in (-1,1):
+            o.box('leg','driftwood',(x*(half-.07),y*(half-.07),(z0-.03+low+.1)/2),(.09,.09,low+.13-z0))
 
 
-def lattice(o, length):
-    """Diagonal lattice between two rails. Local X runs along the panel."""
-    low,high = .2,.88
+def lattice(o, a, b):
+    """Diagonal lattice between two rails from a to b. Local X runs along the panel, heights from the pavement."""
+    length = (Vector(b)-Vector(a)).length
+    start = grade(o)
+    slope = (base(b).z-base(a).z)/length
+    low,high = .457,1.072
+    at = lambda x,y,z: (x,y,start+slope*x+z)
     for z in (low,high):
-        o.box('rail','driftwood',(length/2,0,z),(length,.09,.09))
+        o.beam('rail','driftwood',at(0,0,z),at(length,0,z),.09,.14)
     span = high-low
     for s,y in ((1,-.012),(-1,.012)):
         for u in np.arange(-span,length,.16):
-            a,b = max(u,0),min(u+span,length)
-            if b-a < .03:
+            p,q = max(u,0),min(u+span,length)
+            if q-p < .03:
                 continue
-            z = [low+(v-u) if s>0 else high-(v-u) for v in (a,b)]
-            o.beam('lath','driftwood',(a,y,z[0]),(b,y,z[1]),.012,.04)
+            z = [low+(v-u) if s>0 else high-(v-u) for v in (p,q)]
+            o.beam('lath','driftwood',at(p,y,z[0]),at(q,y,z[1]),.012,.04)
 
 
-def looper_cone(o, h=1.07):
-    """Slim trailblazer cone with a grab loop and two reflective bands."""
-    o.post('foot','rubber',0,0,-.02,.05,.12,.11,8)
+def looper_cone(o, lift=0, lean=(0,0)):
+    """Slim trailblazer cone, 1.16 m high, with a grab loop and four reflective bands. `lift` is the height of the
+    lawn above the bare ground, `lean` the offset of the axis per metre of height, east and north."""
+    turn = o.obj.rotation_euler.z
+    lean = (cos(turn)*lean[0]+np.sin(turn)*lean[1],cos(turn)*lean[1]-np.sin(turn)*lean[0])
+    def axis(z):
+        return lean[0]*z,lean[1]*z,lift+z
+    def post(label,mat,a,b,r,s,n=24):
+        o.rod(label,mat,axis(a),axis(b),r,s,n)
     def radius(z):
-        return .092-.05*z/h
-    levels = [(.05,.1,'work_orange'),(.1,.27,'white'),(.27,.51,'work_orange'),(.51,.68,'white'),(.68,.96,'work_orange')]
-    for a,b,mat in levels:
-        o.post('body',mat,0,0,a,b,radius(a),radius(b),20)
-    o.post('neck','work_orange',0,0,.96,1.01,.03,.024,16)
-    arc = [(0,.036*cos(a),1.035+.036*np.sin(a)) for a in np.linspace(-pi/2,3*pi/2,17)]
-    for p,q in zip(arc,arc[1:]):
-        o.rod('loop','work_orange',p,q,.011,n=8)
+        return .094-.044*z
+    post('foot','rubber',-.03,.045,.14,.125,8)
+    for a,b,mat in ((.03,.19,'work_orange'),(.19,.355,'white'),(.355,.4,'work_orange'),(.4,.56,'gold'),(.56,.62,'work_orange'),
+                    (.62,.77,'white'),(.77,.82,'work_orange'),(.82,.98,'gold'),(.98,1.035,'work_orange')):
+        sheet = 0 if mat=='work_orange' else .001
+        post('body' if mat=='work_orange' else 'band',mat,a,b,radius(a)+sheet,radius(b)+sheet)
+    # Loop between two short necks, closed by a round knob.
+    post('neck','work_orange',1.035,1.055,.047,.03,16)
+    loop = [Vector(axis(1.082))+Vector((0,.027*cos(a),.03*np.sin(a))) for a in np.linspace(-pi/2,3*pi/2,21)]
+    o.tube('loop','work_orange',loop,.011,8)
+    post('neck','work_orange',1.108,1.125,.016,.024,16)
+    post('knob','work_orange',1.125,1.145,.033,.033,16)
+    post('knob','work_orange',1.145,1.158,.033,.018,16)
 
 
 def pipes(o, ends):
@@ -246,24 +271,66 @@ def pipes(o, ends):
         o.rod('bell','white',p-.02*t,p+.12*t,.064,n=16)
 
 
-def mailbox(o, w=.52, d=.55, h=1.2):
-    """Collection box: round top across the depth, four legs, chute in the front."""
-    r,low = d/2,.27
-    profile = [(r,low),(r,h-r),*[(r*np.cos(a),h-r+r*np.sin(a)) for a in np.linspace(0,pi,17)[1:-1]],(-r,h-r),(-r,low)]
-    n = len(profile)
-    o.add('body','siding',[(x,y,z) for y in (-w/2,w/2) for x,z in profile],
-          [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
-    for x in (-r+.03,r-.03):
-        for y in (-w/2+.03,w/2-.03):
-            o.box('leg','siding',(x,y,low/2),(.05,.05,low+.02))
-    o.box('chute','iron',(r*.86,0,h-r*.55),(.03,w-.12,.2),Matrix.Rotation(-.55,3,'Y'))
-    o.box('handle','metal',(r*.86+.03,0,h-r*.55-.08),(.03,w-.2,.03))
-    o.box('door','siding',(r+.004,0,low+.24),(.012,w-.08,.4))
-    for side in (-1,1):
-        # Flag with the block M, low on the rear half.
-        for k in range(5):
-            o.box('flag','gold',(-.07,side*(w/2+.004),low+.27+.025*k),(.2,.006,.01))
-        o.box('mark','iron',(-.13,side*(w/2+.007),low+.32),(.07,.006,.07))
+# Slab-serif M, counter-clockwise.
+BLOCK_M = [(-.066,-.05),(-.026,-.05),(-.026,-.03),(-.034,-.03),(-.034,.008),(0,-.04),(.034,.008),(.034,-.03),
+           (.026,-.03),(.026,-.05),(.066,-.05),(.066,-.03),(.056,-.03),(.056,.03),(.066,.03),(.066,.05),
+           (.032,.05),(0,.003),(-.032,.05),(-.066,.05),(-.066,.03),(-.056,.03),(-.056,-.03),(-.066,-.03)]
+
+
+def mailbox(o, d=.56, w=.561, h=1.2):
+    """Mail collection box on angle legs. Local +X is the front with the open chute; it stands on the walk."""
+    foot = grade(o)
+    low,spring,arch = .27,.891,.309
+    cheek = .05
+    def arc(a,b,n):
+        return [(d/2*cos(t),spring+arch*sin(t)) for t in np.linspace(a,b,n)]
+    def slab(label,mat,shape,v0,v1):
+        """Closed plate between two planes of constant y; the outline runs from the front over the top."""
+        n = len(shape)
+        o.add(label,mat,[(x,v,foot+z) for v in (v0,v1) for x,z in shape],
+              [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
+    whole = [(d/2,low),*arc(0,pi,33),(-d/2,low)]
+    for s in (-1,1):
+        slab('cheek','mail_blue',whole,min(s*w/2,s*(w/2-cheek)),max(s*w/2,s*(w/2-cheek)))
+    # Between the cheeks the arch is open at the front: a lip, a sloping tray and the back of the chute.
+    lip,top = .2,1.15
+    front = [(d/2,low),*arc(0,lip,4),(-.03,spring+.14),(-.06,spring+arch*sin(top)-.03),*arc(top,pi,23),(-d/2,low)]
+    slab('body','mail_blue',front,-w/2+cheek,w/2-cheek)
+    o.box('chute_bar','metal',(.09,0,foot+spring+arch-.05),(.012,.12,.012))
+    # Door below a rolled seam, with a lock on the left.
+    o.box('seam','mail_blue',(d/2+.006,0,foot+.818),(.02,w-.06,.022))
+    o.box('door','mail_blue',(d/2+.003,0,foot+.565),(.008,w-2*cheek-.012,.44))
+    o.box('door_gap','iron',(d/2+.001,0,foot+.565),(.004,w-2*cheek,.452))
+    o.rod('lock','metal',(d/2+.004,-w/2+.095,foot+.58),(d/2+.013,-w/2+.095,foot+.58),.009,n=12)
+    for s in (-1,1):
+        for u,height in ((1,.83),(-1,.8)):
+            # Angle legs run up the corners outside the box.
+            # They run on into the walk, which slopes across the four feet.
+            o.box('leg','mail_blue',(u*(d/2-.024),s*(w/2+.003),foot+height/2-.02),(.055,.006,height+.04))
+            o.box('leg','mail_blue',(u*(d/2+.003),s*(w/2-.021),foot+(low+.3 if u<0 else height)/2-.02),(.006,.054,(low+.3 if u<0 else height)+.04))
+            for z in (.31,.55,.77):
+                o.rod('rivet','metal',(u*(d/2-.024),s*(w/2+.005),foot+z),(u*(d/2-.024),s*(w/2+.009),foot+z),.006,n=8)
+        logo(o,s,w/2+.001,foot)
+
+
+def logo(o,s,face,foot):
+    """Wavy cancellation lines and a block M over two words. It reads from left to right on both sides."""
+    def at(a,z,lift=.002):
+        # a runs to the right as seen from outside.
+        return Vector((-s*a,s*(face+lift),foot+z))
+    def strip(label,mat,points,half,lift):
+        for p,q in zip(points,points[1:]):
+            o.beam(label,mat,at(*p,lift),at(*q,lift),.002,2*half)
+    for i in range(5):
+        z = .688-.021*i
+        strip('postmark','gold',[(a,z+.009*sin((a+.16)*42)) for a in np.linspace(-.162,.016,15)],.0035,.001)
+    strip('postmark','gold',[(-.012+.062*cos(t),.655+.066*sin(t)) for t in np.linspace(.35,pi*1.35,17)],.0035,.0016)
+    for label,mat,k,lift in (('letter_edge','gold',1.14,.003),('letter','navy',1.,.0045)):
+        pts = [at(.083+k*x,.635+k*z,g) for g in (lift,lift-.002) for x,z in BLOCK_M]
+        n = len(BLOCK_M)
+        o.add(label,mat,pts,[tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
+    text = o.text('University Mail Service',at(-.004,.535,.002),.031,'gold')
+    text.rotation_euler = (pi/2,0,0 if s<0 else pi)
 
 
 def timber(o, top, length, width):
@@ -276,19 +343,17 @@ BUILD = {'dumpster':dumpster,'steel_cabinet':steel_cabinet,'call_post':call_post
          'picnic_table':picnic_table,'pump_trailer':pump_trailer,'pole_box':pole_box,'pad_cabinet':pad_cabinet,
          'gate_panel':gate_panel,'keypad':keypad,'guard_post':guard_post,'hose_block':hose_block,'pipe_frame':pipe_frame,'looper_cone':looper_cone,
          'bike_rack':bike_rack,'bar_box':bar_box,'mailbox':mailbox,'timber':timber}
-# Kinds that belong to another branch of the scene hierarchy.
-HOME = {'looper_cone':'traffic_sign/channelizer'}
 
 
 def yard_equipment():
     for kind,x,y,facing,*size in rows['equipment']:
-        o = Instance(kind,HOME.get(kind,'misc'),base((x,y)),direction(facing))
+        o = Instance(kind,base((x,y)),direction(facing))
         BUILD[kind](o,*size)
         o.finish()
-    o = Instance('drain_pipes','misc',base(rows['pipes'][0][0]))
+    o = Instance('drain_pipes',base(rows['pipes'][0][0]))
     pipes(o,rows['pipes'])
     o.finish()
     for a,b in rows['lattice']:
-        o = Instance('lattice','misc',base(a),np.arctan2(b[1]-a[1],b[0]-a[0]))
-        lattice(o,(Vector(b)-Vector(a)).length)
+        o = Instance('lattice',base(a),np.arctan2(b[1]-a[1],b[0]-a[0]))
+        lattice(o,a,b)
         o.finish()

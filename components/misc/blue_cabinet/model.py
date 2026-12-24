@@ -1,10 +1,10 @@
 """Misc / blue cabinet. Dimensions in metres."""
-from parts import Instance, base, direction, site
+from mcity.blender.parts import Instance, base, direction, site
 
 
 def blue_cabinets():
     for i,(x,y,az,h) in enumerate(site['blue_cabinets'],1):
-        o = Instance('blue_cabinet','misc',base((x,y),h),direction(az))
+        o = Instance('blue_cabinet',base((x,y),h),direction(az))
         o.box('plinth','concrete',(0,0,.035),(.88,1.33,.282))
         o.box('case','wrap',(0,0,1.11),(.733,1.226,1.886))
         o.box('lid','wrap',(0,0,2.067),(.78,1.268,.074))
@@ -36,9 +36,9 @@ def blue_cabinets():
         o.text('Are You Ready',(-.398,0,1.567),.112,'trim',side=-1)
         o.post('conduit','metal',-.084,-.652,1.714,2.408,.019)
         if i!=3:
-            o.box('aerial','trim',(-.084,-.652,2.258),(.127,.093,.304))
+            o.box('aerial','trim',(-.084,-.652,2.258),(.127,.093,.304),path='roadside_unit/antenna')
         else:
-            o.post('aerial','metal',-.084,-.652,2.408,2.473,.024)
+            o.post('aerial','metal',-.084,-.652,2.408,2.473,.024,path='roadside_unit/antenna')
         for s in (-1,1):
             o.box('door_trim','navy',(.369,s*.585,1.122),(.012,.017,1.79))
             for h0 in (.42,1.09,1.744):

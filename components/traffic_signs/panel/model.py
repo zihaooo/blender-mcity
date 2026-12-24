@@ -1,7 +1,7 @@
 """Thin sign blanks and printed graphics. +X faces the observer, +Y reads right."""
 from math import cos, sin, pi, radians, tan, acos
 from mathutils import Vector, Matrix, geometry
-from parts import Instance, direction, base, site
+from mcity.blender.parts import Instance, direction, base, site
 
 IN = .0254
 INK = .00035

@@ -7,7 +7,7 @@ Three models stand on the site, each drawn from close views of both drives:
            bonnet and nozzles in one casting, on a flange above the lower barrel
 All have two hose nozzles, one pumper nozzle and pentagonal nuts.
 """
-from parts import Instance, Vector, base, cos, direction, ground, pi, sin, site
+from mcity.blender.parts import Instance, Vector, base, cos, direction, ground, pi, sin, site
 
 RED = 'hydrant_red'
 
@@ -147,7 +147,7 @@ def valve(o, z, axis):
 def hydrants():
     for (x,y,h,*lean),bearing,kind in zip(site['hydrants'],site['hydrant_nozzle_bearings'],
                                           site['hydrant_types'],strict=True):
-        o = Instance('hydrant','misc',base((x,y),h))
+        o = Instance('hydrant',base((x,y),h))
         o.obj['variant'] = kind
         low = ground(x,y)-o.start.z-.08
         if kind == 'fluted':

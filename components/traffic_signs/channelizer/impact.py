@@ -1,6 +1,6 @@
 """Sand barrel arrays at the two ends of the north highway median."""
 from math import cos, pi, radians, sin
-from parts import Instance, base, site
+from mcity.blender.parts import Instance, base, site
 
 
 # Every coloured barrel is the same yellow plastic; the pale ones are white.
@@ -11,7 +11,7 @@ def impact_barrels():
     for row,yaw in zip(site['crash_barrels'],site['crash_lid_yaw_deg'],strict=True):
         x,y,color,*option = row
         color = TONE.get(color,color)
-        o = Instance('impact_barrel','traffic_sign/channelizer',base((x,y)))
+        o = Instance('impact_barrel',base((x,y)))
         tall = bool(option)
         o.obj['variant'] = 'tall' if tall else 'stepped'
         # The back two drums have a full-height straight taper. Forward

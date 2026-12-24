@@ -2,14 +2,15 @@
 import bpy
 import numpy as np
 from collections import Counter
-from parts import ROOT, materials, Instance
+from mcity.blender.parts import ROOT, materials, Instance, collection
+from mcity.classes import group as group_of
 from components.roads.bridge.model import deck
 from components.roads.sidewalk.model import domes
 from components.roads.sidewalk.profile import height
 from components.terrains.ground.model import cover
 
 
-def mesh_part(parent, label, collection, verts, faces, mat, uv):
+def mesh_part(parent, label, path, verts, faces, mat, uv):
     name = parent.name + '_' + label
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata((verts - np.array(parent.location)).tolist(), [], faces.tolist())
@@ -20,7 +21,7 @@ def mesh_part(parent, label, collection, verts, faces, mat, uv):
     layer.data.foreach_set("uv", np.ascontiguousarray(uv.ravel(), np.float32))
     mesh.materials.append(materials[mat])
     obj = bpy.data.objects.new(name, mesh)
-    bpy.data.collections[collection].objects.link(obj)
+    collection(path).objects.link(obj)
     obj.parent = parent
     return obj
 
@@ -47,13 +48,15 @@ def build_surfaces():
         parent.empty_display_size = .25
         parent.location = coords.mean(axis=0)
         parent['feature'] = label
+        parent['class'] = category
+        home = group_of(category)
         parent['source'] = 'components/terrains/ground/model.py' if category=='terrain' else 'components/roads/surface/model.py'
-        bpy.data.collections[category].objects.link(parent)
+        collection(home).objects.link(parent)
         faces = faces.reshape(-1, 3)
-        surface=mesh_part(parent,'surface',category,coords,faces,mat,coords[faces,:2])
+        surface=mesh_part(parent,'surface',home,coords,faces,mat,coords[faces,:2])
         if label=='bridge':
             parent['source']='components/roads/bridge/model.py'
-            deck(Instance.on_surface(parent,'road/bridge'),surface,coords,faces)
+            deck(Instance.on_surface(parent,'road/bridge'),surface,coords,faces,data['paint_ids'][select]>=0)
         if label in ('sidewalk_pad','sidewalk_tactile','sidewalk_warning'):
             parent['source']='components/roads/sidewalk/model.py'
             domes(Instance.on_surface(parent,'road/sidewalk'),coords,faces)
@@ -72,7 +75,7 @@ def build_surfaces():
             uv[:, :, 0] = (lengths.cumsum()-lengths)[:, None]
             uv[:, 1:3, 0] += lengths[:, None]
             uv[:, 2:, 1] = (upper - lower)[:, ::-1]
-            mesh_part(parent, 'edge', category, wall.reshape(-1, 3),
+            mesh_part(parent, 'edge', home, wall.reshape(-1, 3),
                       np.arange(len(wall)*4).reshape(-1, 4), mat, uv)
         for j, color in enumerate(data['paint_names']):
             mask = data['paint_ids'][select] == j
@@ -81,7 +84,7 @@ def build_surfaces():
             idx, strokes = np.unique(faces[mask], return_inverse=True)
             painted = coords[idx] + [0, 0, .01]
             strokes = strokes.reshape(-1, 3)
-            paint_obj = mesh_part(parent, str(color), 'marking', painted, strokes, str(color), painted[strokes, :2])
+            paint_obj = mesh_part(parent, str(color), 'road/marking', painted, strokes, str(color), painted[strokes, :2])
             paint_obj['source'] = 'components/roads/marking/model.py'
     print("Instances", counts)
     return data['sun']

@@ -2,7 +2,7 @@
 from math import cos, pi, sin
 from functools import lru_cache
 from mathutils.bvhtree import BVHTree
-from parts import Matrix, ROOT, np
+from mcity.blender.parts import Matrix, ROOT, np
 from components.roads.sidewalk.profile import height
 
 

@@ -1,5 +1,5 @@
 """Grey metal shed behind the south gate. Local +X is the gable front, Y runs along it."""
-from parts import Instance, Matrix, base, np, pi, site
+from mcity.blender.parts import Instance, Matrix, base, np, pi, site
 
 
 def gate_shed():
@@ -7,7 +7,7 @@ def gate_shed():
     plan = site['gate_shed']
     x, y, yaw = plan['front']
     width, depth, eave, peak = (plan[k] for k in ('width', 'depth', 'eave', 'peak'))
-    o = Instance('gate_shed', 'building', base((x, y)), yaw*pi/180)
+    o = Instance('gate_shed',base((x, y)), yaw*pi/180)
     half, slope = width/2, np.arctan2(peak-eave, width/2)
     section = [(-half, -.6), (half, -.6), (half, eave), (0, peak), (-half, eave)]
     o.add('siding', 'siding', [(a, b, c) for a in (0, -depth) for b, c in section],

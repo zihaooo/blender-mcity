@@ -54,9 +54,9 @@ Keep both drives read-only. Check permanent features across dates and keep the J
    - While developing, use the fixed sample **S-iter**: every 5th backbone instant × 5 cameras = 123 instants =
      **615 images**.
    - For the December 17 road review, supplement S-iter with the 13 requested instants in
-     `layout/review.json` across all five cameras. g4166 already belongs to S-iter. Keep the original
+     `layout/review/review.json` across all five cameras. g4166 already belongs to S-iter. Keep the original
      615 views first, then append the 60 unique additions for 675 views at 135 instants.
-   - Append all six views at the 48 instants in `layout/n24_review.json`. The shared evaluation sample
+   - Append all six views at the 48 instants in `layout/review/n24_review.json`. The shared evaluation sample
      has 963 views at 183 instants. Use one review, inventory, metric set and uncertainty map per version.
    - During individual Stage 1 component corrections, render only the related views. Check each type
      separately with matching photo and render crops. Judge geometry and graphics independently of lighting.
@@ -167,12 +167,12 @@ Keep both drives read-only. Check permanent features across dates and keep the J
 - Read `data/mcity_n24/README.md`. Use its final `sfm/backbone_r3/` poses and six camera YAMLs through
   `src/mcity/n24.py`. Index camera PNGs by timestamps. The rear-right camera is id 4. The front and rear
   mountings changed between scans. Held-out instants have `g % 10 == 0`. Always qualify frame ids by drive.
-- Apply `layout/n24_registration.json` to November poses and points once. The two survey origins differ and
-  a vertical bias remains after geographic conversion alone. Refit with `scripts/register_n24.py` and
-  validate with `scripts/check_n24.py` if either SfM solution changes. Keep July coordinates fixed.
-- `layout/n24_grade.json` stores local adjustments to the July ground grid. `scripts/n24_grade.py` measures
+- Apply `layout/fitted/n24_registration.json` to November poses and points once. The two survey origins differ and
+  a vertical bias remains after geographic conversion alone. Refit with `scripts/measure/register_n24.py` and
+  validate with `scripts/measure/check_n24.py` if either SfM solution changes. Keep July coordinates fixed.
+- `layout/fitted/n24_grade.json` stores local adjustments to the July ground grid. `scripts/measure/n24_grade.py` measures
   them from registered camera heights and SfM ground points. No November files are needed to use these values.
-- Generate the shared sample with `.venv/bin/python scripts/review_sample.py`. Keep each view's camera
+- Generate the shared sample with `.venv/bin/python scripts/score/review_sample.py`. Keep each view's camera
   calibration, image path and masks. Use `mcity.review.instant` and `stem` for unique files and links.
   Frame numbers repeat across drives. Account for scene changes when checking geometry.
 
@@ -211,7 +211,7 @@ Keep both drives read-only. Check permanent features across dates and keep the J
     (`references/head050_blender`) is (89.27, 160.08, 10.21) facing 272.5°. Refine every head's position and yaw
     against its photos.
 - **Refined poses:** `layout/placements/traffic_light_heads.json` is the source of truth. The initial estimates from
-  `scripts/s0_refine_heads.py` are superseded for five heads by matched views. Preserve rows with `matched_views`
+  `scripts/measure/s0_refine_heads.py` are superseded for five heads by matched views. Preserve rows with `matched_views`
   when re-estimating poses. `eval/stage0/heads_fit.md` records the initial fits.
 - **Head types found in the photos** (stage 0):
   - **cluster heads:** 37, 47, 52 and 54, on the y ≈ 195 span wire, are 3-lens cluster heads, not the vertical
@@ -263,57 +263,73 @@ Keep both drives read-only. Check permanent features across dates and keep the J
 
 ## 4. Scene hierarchy (Blender collections)
 
-Scene collections use singular lower_snake names. Each physical instance is a parent Empty, `<type>_<id>`, at its real
-pose, with its parts as children, so that it can be moved and exported as a unit. Traffic-light heads keep the CSV's
-ids (`head_050`). Reusable assets live in `components/<category>/<type>/` with plural category names (existing:
-`components/traffic_lights/`).
+The groups say only **what an object is**. Place, season, variant and evidence are properties of the object.
+`layout/classes.json` is the one list of object types: group, scoring row and other properties of each type. The build, the
+checks and the scores all read it; none has a list of its own. A new type is added there first.
 
-- `road/`
-  - `intersection/`, `roundabout/`, `crossing/` (western railway crossing near −19, 133 m), `segment/` (plain road),
-    `highway/`
-  - `pad/`: the large paved test areas (the north-east circle pad, the south-east lot)
-  - `bridge/`: the steel-grate bridge deck on the east-west road at x ≈ 89–97
-  - `sidewalk/`, `curb/`, `marking/` (lane lines, stop bars, crosswalks, arrows, text, the "M" logo)
-  - `guardrail/` (highway guardrail), `barrier/`: concrete jersey barriers and steel crash cushions
-- `building/`: fake buildings and facades, fake tunnel, highway gantry (structure), bus station, fence
-- `street_lamp/`: per lamp: `pole/`, `arm/`, `luminaire/`
-- `traffic_light/`: `pole/` (with mast and sensor arms), `head/` (vehicle and pedestrian heads), `wire/` (span wires, hangers and service loops)
-- `traffic_sign/`:
-  - signs, by kind: `stop/`, `warning/`, `regulatory/`, `guide/`, `construction/`, `overhead/` (on the gantries),
-    `info/`, `other/`. Railway signs (crossbuck) go under `other/` until one is found.
-  - `post/`: sign posts.
-  - `channelizer/`: orange drums, cones, sand barrels and barricades (component: `components/traffic_signs/`)
-- `misc/`: cabinets, snowmaking machine, banners, roadside V2X units (RSU), hydrants, manholes, benches, bollards, pails,
-  utility poles, other posts, street furniture (racks, dispensers, bins, tables and chairs), unclassified small objects
-- `vegetation/`: `tree/`, `shrub/` (shrubs, tall grass and cattails, hedges)
-- `terrain/`: grass, gravel shoulders, dirt lots, ditches (everything that is ground but not road)
-- `background/`: tree line and terrain beyond the fence, distant buildings, the water tower
+Each physical instance is a parent Empty, `<type>_<id>`, at its real pose, with its parts as children, so that it can be
+moved and exported as a unit. It carries its type as the property `class`. Collections and types use singular lower_snake names.
+**Ids are fixed** in `layout/objects.csv` (name and place) and are never used again after an object was removed. Traffic-light
+heads keep the CSV's ids (`head_050`). The pieces of the ground and the woodland trees are numbered in order. Reusable
+assets live in `components/<category>/<type>/`; these folders sort code and do not follow the groups.
+
+- `road/`: `intersection/`, `roundabout/`, `segment/`, `highway/`, `pad/` (the large paved test areas), `bridge/` (steel-grate
+  deck at x ≈ 89–97), `rail_track/` (near −19, 133 m), `curb/`, `sidewalk/`, `marking/`
+- `traffic_control/`: `signal_head/`, `signal_support/` (poles, mast arms, brackets), `signal_wire/`, `crossing_signal/`,
+  `sign/` (`stop/`, `warning/`, `regulatory/`, `guide/`, `overhead/`, `info/`, `construction/`, `post/`, `other/`),
+  `channelizer/` (drums, cones, dividers)
+- `road_protection/`: `guardrail/`, `barrier/`, `crash_cushion/` (with the sand barrels), `bollard/`
+- `lighting/`: `pole/`, `arm/`, `luminaire/`, `banner/`
+- `roadside_unit/` (user, 2026-12-23): everything for V2X and sensing: `cabinet/`, `mount/`, `edge_device/` (the small boxes on
+  poles), `camera_fisheye/`, `camera_dome/`, `camera_bullet/`, `camera_detection/`, `lidar/`, `radar/`, `antenna/`. Nobody has
+  confirmed `lidar` and `radar`: they are read from the shape, and their parts carry `type_confirmed = False`.
+- `street_furniture/`: benches, chairs, tables, bins, racks, planters, mailbox, hydrants
+- `equipment/`: utility poles, electric meter rack, pumps, snow maker, yard equipment
+- `structure/`: facades, tunnel, gantries, service yard, bus shelter, pavilion, water tower
+- `enclosure/`: fences and gates
+- `terrain/`: `ground/` (grass, gravel, beds), `boulder/`
+- `vegetation/`: `tree/`, `shrub/`, `woodland/` (beyond the fence), each with `wood/`, `leaves/` and `needles/`; `tall_grass/`, `lawn/`.
+  Hide every `leaves` collection for the bare trees of winter (section 7).
 - `_eval/` (never exported): evaluation cameras, the Sun lamp, helpers
 
 ### 4.1 Layout files (all in MAP metres)
 
+`layout/` and `layout/placements/` hold what was measured and decided by hand. `layout/fitted/` holds what scripts wrote: never
+edit it, and never let a script write into a hand-measured file. `src/mcity/plan.py` joins the two where an object has both.
+`layout/review/` lists views and sites that were looked at. `layout/rulers/` holds the true edges, for scoring only.
+
 | File in `layout/` | What it holds |
 |---|---|
+| `classes.json`, `objects.csv` | the object types and their groups; the fixed ids and places of the objects |
+| `known_findings.json` | findings of `scripts/check/verify.py` that are accepted, with the reason |
 | `edges.json` | design outlines ("rings") of the road perimeter and the city blocks |
 | `road_edges.json` | the measured pavement edge as a smooth offset from each ring, curb-and-gutter widths (one value, or `[station, width]` knots where the gutter pan tapers), curb-top widths (also one value or knots), shoulder widths; read by `components/roads/surface/edges.py` |
 | `roads.json` | paved stubs, concrete areas, gravel track, beds and patches, walks, roundabouts, medians, intersections; `refuge_tactile`: the red plates in the paths through the medians |
 | `pedestrian.json` | curb ramps, red pads (given as an axis and size or as an outline, with the flush curb strip in front), median openings. `lift` is the measured height of a plate or path above street level, in metres |
 | `markings.json` | stripes, stencils, crosswalks, hatches |
-| `road_grade.json` | correction of the height under roads, gravel and walks on a 1 m grid. Fitted by `scripts/road_grade.py` from three sources: the camera tracks of both drives (constant camera height above the lane, about 1 cm), the agreement of the photos at trial heights along the edges, and tight groups of SfM points. Edge heights that contradict the lane beside them are left out. `--posts FILE` keeps the slow edge measurements for a refit |
-| `terrain_grade.json` | correction of the grass height on a 1 m grid; zero on pavement, curbs and walks. It also covers sloping gravel shoulders and beds. Fitted by `scripts/terrain_grade.py` from the lowest SfM points of both drives and the fence feet |
+| `fitted/road_grade.json` | correction of the height under roads, gravel and walks on a 1 m grid. Fitted by `scripts/measure/road_grade.py` from three sources: the camera tracks of both drives (constant camera height above the lane, about 1 cm), the agreement of the photos at trial heights along the edges, and tight groups of SfM points. Edge heights that contradict the lane beside them are left out. `--posts FILE` keeps the slow edge measurements for a refit |
+| `fitted/terrain_grade.json` | correction of the grass height on a 1 m grid; zero on pavement, curbs and walks. It also covers sloping gravel shoulders and beds. Fitted by `scripts/measure/terrain_grade.py` from the lowest SfM points of both drives and the fence feet |
+| `fitted/ground_corrections.json` | local correction on top of the two grades, in mm on a 0.25 m grid: banks, ditches, narrow lawns and a few walks where the fits above were off by more than 4 cm. Curbs do not move; pavement moves only inside the boxes `pavement` of `ground_heights.json`. Written by `scripts/measure/ground_correction.py` from readings of `scripts/measure/ground_height.py` (heights where photos of one drive agree, each drive on its own) |
+| `fitted/n24_registration.json`, `fitted/n24_grade.json` | rigid move of the November drive into the July frame, and local height changes measured in it |
+| `ground_heights.json` | ground heights read by hand at single objects, boxes whose readings are wrong (`ignore`), and boxes where the pavement itself is corrected (`pavement`); input of `scripts/measure/ground_correction.py` |
 | `hill.json` | the grassed hill behind the north-east fence, on a 6 m grid; fitted to its skyline in the July photos. `src/mcity/ground.py` adds it to the terrain |
 | `placements/site.json` | buildings, barriers, furniture, signs, lamps; guardrail runs with their measured rail height (`top_z`) |
-| `placements/vegetation.json` | trees and shrubs inside the site, measured in the July photos, and the woodland outside it. Written by `scripts/vegetation.py`, which rewrites only the `outside` group |
+| `placements/vegetation.json`, `placements/limbs/` | trees and shrubs inside the site and single trees beyond the fence, measured in the July photos; limbs traced in the November photos |
+| `fitted/woodland.json` | the woodland beyond the fence. Written by `scripts/measure/vegetation.py` and `tree_skyline.py` |
+| `placements/tall_grass.json` | stands of tall grass, reeds and weeds: outline, kinds, height range |
+| `fitted/grass_clumps.json` | the clumps in these stands. Written by `scripts/build/tall_grass.py` |
+| `placements/lawn.json` | mown lawns: blade height (6 to 8 cm, set by the user on 2026-12-23), lower blades beside paving, colours, mowing lines |
+| `fitted/lawn_average.json` | the measured average colour of the lawn texture. Written by `scripts/build/lawn_average.py` |
 | `placements/facades.json` | openings, panels and trim of the building fronts |
 | `placements/fences.json` | fence posts and rails, gates, banners |
 | `placements/signal_supports.json`, `placements/traffic_light_heads.json` | signal posts, arms, span wires; the 73 heads |
 | `placements/devices.json`, `placements/equipment.json` | radios, cameras and sensors on poles; yard equipment |
 
-Measure ground edges on the orthophotos of `scripts/edge_ortho.py`. Use road level for asphalt, gravel and paint, and
+Measure ground edges on the orthophotos of `scripts/measure/edge_ortho.py`. Use road level for asphalt, gravel and paint, and
 the version 11.5 cm higher for curb tops and walks. The ground height must be right first: an edge read at a wrong height
 lands 2 to 4 cm to the side per centimetre. After any change of
 the height grid, move every outline by that slope times the height change, or read it again. Drawn at road level, a curb top is displaced by up to 40 cm.
-Upright surfaces (fences, facades) are unrolled with `scripts/face_ortho.py`.
+Upright surfaces (fences, facades) are unrolled with `scripts/measure/face_ortho.py`.
 The curb top ends at its joint with the walk, a thin light or dark line that is visible in both drives. Read it on a strip
 unrolled along the curb: its distance from the curb face varies by up to 20 cm. Do not infer it from a standard width.
 An edge that reads differently from the front than along itself has the wrong height. Views along the edge give its place;
@@ -323,8 +339,14 @@ Guardrails, barriers and manholes hide or imitate the edge of a shoulder. Read s
 6 m from the asphalt, in both drives, before trusting a fit.
 `work/site.npz` and `work/foundations.npy` hold the bare ground. The height of curbs, walks, ramps and the lawn beside curbs comes on top of it, from
 `components/roads/sidewalk/profile.py`. The lawn lies level with the curb top at the curb and falls back to the ground within 1 m.
-The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells. Rebuild it with `scripts/mesh.py` when
-`src/mcity/ground.py`, `road_grade.json`, `terrain_grade.json` or `n24_grade.json` changes.
+The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells. Snakemake rebuilds it, and places the grass again, when a
+file changes that it depends on.
+Do not refit `road_grade.json` or `terrain_grade.json` under the present `ground_corrections.json`: empty it first, then measure and
+fit it again. The readings behind it are in `work/ground_height/`. `scripts/measure/ground_correction.py` compares the hand heights with the
+mesh in `work/`, so run `scripts/build/mesh.py` after each fit. Leave out readings on footings, boulders and shrubs (`--objects`).
+`scripts/measure/edge_place.py` finds the place and the height error of whole edges from many photos at once.
+`scripts/measure/lawn_colour.py` reads the photos and is needed only when its inputs change. The lawn blades carry the property `hide_in_measurement_passes`: the scoring passes
+leave them out, so they measure the ground below.
 
 ## 5. Evaluation protocol (every stage)
 
@@ -338,21 +360,25 @@ The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells
   - mask out the ego hood (cameras 0 and 5) and, where relevant, the sky;
   - make side-by-side and overlay contact sheets;
   - include registered imagery for the eastern gravel return in the reference map. Use
-    `scripts/ortho.py --n24 --resolution 20` before `scripts/reference.py`;
+    `scripts/measure/ortho.py --n24 --resolution 20` before `scripts/measure/reference.py`;
   - audit visible outlines across the full camera sample and inspect matched photo and render crops for
     each assembly. Check multiple angles and retain low-confidence cases. See [object review](docs/detail-review.md).
   - compute metrics suited to the stage: geometry and placement in stage 1, colour and light in stage 2, perceptual
     realism in stage 3.
   - The numbers are guides; the user also judges by eye.
 - **Stage 1 scorecard** (user, December 2026): score every version on completeness, surface kind, base colour and position,
-  with `scripts/stage1_score.py`. Always state how much of the scene each score was measured on.
-  - Surface kind and colour: `scripts/material_check.py`.
-  - Position: curbs, road and ground edges against `layout/edge_reference_final.json`; markings with
-    `scripts/position_lines.py`; place and facing of objects with `scripts/position_objects.py`.
-  - `scripts/evaluate_stage1.py --scene FILE --version vNN --output eval/stage1/evaluation_vNN` runs every
+  with `scripts/score/stage1_score.py`. Always state how much of the scene each score was measured on.
+  - Surface kind and colour: `scripts/score/material_check.py`.
+  - Position: curbs, road and ground edges against `layout/rulers/edge_reference_final.json`; markings with
+    `scripts/score/position_lines.py`; place and facing of objects with `scripts/score/position_objects.py`.
+  - `scripts/score/evaluate_stage1.py --scene FILE --version vNN --output eval/stage1/evaluation_vNN` runs every
     measurement on a saved scene and writes the table. It stops once for the surface crops, which are read by eye.
-    Compare two versions only when both were scored with the same scripts.
-  - `layout/edge_reference_final.json` is the ground-edge ruler since v18: repeated blind readings at the measured surface
+    Compare two versions only when both were scored with the same scripts. With `--readings` of an earlier version its
+    surface readings are used again: the scene's material at each of these photo pixels is read anew.
+  - A score depends on the shapes of the scene alone. Never sample faces by their place in a list: use
+    `scripts/score/surface_points.py` (even points, or a draw that belongs to a place). After a change of a measurement run
+    `scripts/check/face_order.py`, which mixes the faces and must get the same numbers.
+  - `layout/rulers/edge_reference_final.json` is the ground-edge ruler since v18: repeated blind readings at the measured surface
     height. `edge_reference.json`, `edge_reference_photo.json` and the `_true` files are earlier rulers, kept for comparison.
     All of these, and the sets in `eval/stage1/edges_*`, are for scoring only. Never use them to correct the layout.
 - **Low-confidence heatmap:** a top-down map of the whole site, coloured by how uncertain the model is there. It
@@ -373,6 +399,10 @@ The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells
 
 - **Never modify** `data/`, `references/` or `~/Projects/mcity-rec/`. Treat `sky/mcity_sky.blend` and the existing
   `components/` assets as user-owned inputs: copy them before changing them.
+- **One command.** `snakemake --config version=vNN` builds and checks a scene; see [scripts](scripts/README.md). Each version is
+  built once, becomes read-only and keeps its sources in `scene/sources/`.
+- **One writer per file.** Agree with the other agents before editing a file of theirs. Do not edit code or layout while a
+  build runs. After a change of structure only, the new scene must equal the old one (`scripts/check/same_scene.py`).
 - **Rebuild from scripts.** Build the scene with scripts run headless, not by hand. Measured inputs (layout,
   placements, poses) live in text or JSON files in the MAP frame, so the .blend files can always be rebuilt.
 - **Write files in the scratchpad or the project, never `/tmp`.** Do not leave stray files in the repo root.
@@ -380,3 +410,48 @@ The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells
   sheets, the low-confidence map and the known gaps.
 - **--arguments over environment variables.** When creating scripts or program, please make the arguemnts passing 
   explicitly rather than using environment variables.
+
+## 7. Environment control system
+
+**Status (2026-12-24): design, not built.** A trial on v23 worked; its script and picture are in `work/conditions_trial/`.
+Update this section when a part is built.
+
+One scene shows every season and weather. Never copy the scene, a Blender scene or a view layer for one combination.
+
+**Four independent choices.** No two choices control the same value, so every combination works.
+
+| Choice | Options | Controls |
+|---|---|---|
+| `season` | `summer`, `autumn`, `winter` (`spring` later) | leaves shown or hidden, leaf colour, grass colour |
+| `ground` | `dry`, `wet`, `snow` | wetness, puddles, snow depth |
+| `falling` | `nothing`, `rain`, `snow` | the layer of raindrops or snowflakes |
+| `sky` | `clear`, `overcast`, `fog` | sky, sun strength, fog |
+
+**Presets** name one option of each choice and nothing else. They stand in `layout/conditions.json`, with the values behind each
+option:
+
+```json
+"winter_snow": {"season": "winter", "ground": "snow", "falling": "snow",    "sky": "overcast"},
+"after_snow":  {"season": "winter", "ground": "snow", "falling": "nothing", "sky": "clear"},
+"autumn_rain": {"season": "autumn", "ground": "wet",  "falling": "rain",    "sky": "overcast"}
+```
+
+**Effects of two choices** stand as rules in one place in the code, never in a preset. Example: the lawn blades disappear when the
+snow is deeper than they are high (6 to 8 cm); tall grass still sticks out. No season hides the grass by itself.
+
+**In Blender:**
+
+- The scene holds the state as custom properties (`wetness`, `snow`, `autumn`, `grass_dry`, …), all 0 for dry July.
+- One shared node group in every material reads them with Attribute nodes of type View Layer. Each material states only its own
+  reaction, such as how porous it is. A new material gets the node group too, also in the plant libraries.
+- Snow, rain and snowflakes are layers of their own. They are not parts of any object.
+- Blender 5.3 cannot drive or animate the visibility of a collection. An add-on therefore hides the leaves. Its panel offers the
+  presets, the four choices and sliders. The same code runs from the command line for renders.
+- Skies follow rules 7 and 8: our own maps or procedural nodes, no downloads. A sky other than `clear` needs a weaker sun.
+
+**Rules:**
+
+- **Dry July is the default** and the only state that is scored against the July photos. Every version is saved in it.
+- With all values at 0 the picture must equal that of the same build without the system.
+- Snow does not lie under roofs or in the tunnel. Puddles follow the measured road heights.
+- The tree builder and the grass builder own the plant materials: agree with them before changing these (rule 14).

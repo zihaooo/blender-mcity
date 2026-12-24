@@ -7,7 +7,7 @@ Measured on the portal planes, the unrolled walls and the ceiling, in both drive
 from math import cos, pi, sin
 from collections import Counter
 
-from parts import Instance, Matrix, Vector, angle, base, ground, np, site
+from mcity.blender.parts import Instance, Matrix, Vector, angle, base, ground, np, site
 from components.traffic_signs.panel.alphabet import legend
 from components.traffic_signs.panel.model import IN, INK, panel, rectangle
 
@@ -16,7 +16,7 @@ ROOF = 4.955             # MAP height of the roof surface at the south edge
 BAY = 3.048
 PITCH = .127             # corrugation of the roof and the walls
 FACE = 4.50              # outer face of the side sheets
-WARNING = 'traffic_sign/warning'
+WARNING = 'traffic_control/sign/warning'
 
 
 def sheet(o, label, mat, polygons, offset):
@@ -65,7 +65,7 @@ def section(o, label, a, b, depth, width, plate=.01, up=Vector((0,0,1))):
     along = (b-a).normalized()
     across = along.cross(up).normalized()
     up = across.cross(along)
-    rot = Matrix((along,across,up)).transposed()
+    rot = Matrix((along,-across,up)).transposed()     # right-handed, so the faces point outward
     size = (b-a).length
     middle = (a+b)/2
     for s in (-1,1):
@@ -121,7 +121,7 @@ def clearance(o, side, x, z):
 
 def tunnel():
     a,b = site['tunnel']
-    o = Instance('tunnel','building',base(a),angle(a,b))
+    o = Instance('tunnel',base(a),angle(a,b))
     length = (Vector(b)-Vector(a)).length
     down = -o.start.z
     def roof(x):

@@ -1,5 +1,5 @@
 """Traffic controllers and the east service rack. Local +X faces the door."""
-from parts import Instance, base, direction, site
+from mcity.blender.parts import Instance, base, direction, site
 from .crossing import crossing_cabinet
 
 
@@ -52,11 +52,17 @@ def controller(o,top,w,d,h,variant):
         o.box('relay','zinc',(-.029,y+.124,z-.486),(width,.251,height))
         o.box('lid','aluminium',(-.029,y+.262,z-.486),(width+.018,.03,height+.014))
         o.post('feeder','metal',-.063,y+.073,b,z-.472,.016)
-    if variant in ('radio','distribution','receiver','service'):
-        o.post('antenna_mount','metal',-.105,-.28,z,z+.041,.067)
-        o.post('receiver','trim',-.105,-.28,z+.041,z+.126,.054,.048,20)
-        if variant=='receiver':
-            o.box('rack','metal',(0,0,z+.173),(.426,.574,.064))
+    if variant in ('radio','distribution','service'):
+        o.post('antenna_mount','metal',-.105,-.28,z,z+.041,.067,path='roadside_unit/antenna')
+        o.post('receiver','trim',-.105,-.28,z+.041,z+.126,.054,.048,20,path='roadside_unit/antenna')
+    if variant=='receiver':
+        # Satellite antenna on a bent arm beside the door corner; the arm starts under the hood.
+        x,y = d/2-.005,-w/2-.097
+        o.rod('antenna_mount','trim',(x-.01,-w/2+.01,z-.17),(x-.01,y,z-.1),.013,path='roadside_unit/antenna')
+        o.post('antenna_mount','trim',x-.01,y,z-.108,z+.105,.013,path='roadside_unit/antenna')
+        o.post('receiver','trim',x-.01,y,z+.1,z+.19,.026,n=16,path='roadside_unit/antenna')
+        for h in (.112,.146):
+            o.post('receiver','trim',x-.01,y,z+h,z+h+.014,.05,n=20,path='roadside_unit/antenna')
 
 
 def cabinets():
@@ -65,10 +71,10 @@ def cabinets():
             crossing_cabinet(x,y,extra[0])
             continue
         if i==8:
-            o=Instance('cabinet','misc',base((x,y)))
+            o=Instance('cabinet',base((x,y)))
             rack(o)
         else:
             top,face,w,d,h,variant=site['controllers'][str(i)]
-            o=Instance('cabinet','misc',base((x,y)),direction(face))
+            o=Instance('cabinet',base((x,y)),direction(face))
             controller(o,top,w,d,h,variant)
         o.finish()
