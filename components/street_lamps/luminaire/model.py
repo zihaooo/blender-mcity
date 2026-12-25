@@ -1,66 +1,81 @@
-"""Rounded aluminium fixture on a short neck, and dark deep-body fixture on a long arm, each with a photocell."""
+"""Two street-lamp heads: a slim aluminium roadway light with a tall photocell, and a dark rectangular area light.
+
+`top` is the height of the column in the frame of the lamp."""
 import numpy as np
-from components.traffic_signs.panel.model import rectangle, panel, Matrix, pi
+from components.traffic_signs.panel.model import panel
+from mcity.blender.parts import Matrix, Vector, pi
 
+PATH = 'lighting/luminaire'
 
-# The short fixture, fitted to its outline in 850 photos of 22 lamps: length, width, width at the back, length of the
+# The roadway light, fitted to its outline in 850 photos of 22 lamps: length, width, width at the back, length of the
 # taper at the back, length of the round front, height of the back and of the front half.
-LENGTH, WIDTH, BACK, TAPER, ROUND, REAR, FRONT = .53, .25, .12, .10, .09, .10, .07
-BASE = 9.148     # underside above the foot of the column
-CELL = .22       # photocell, from the back
+LENGTH, WIDTH, BACK, TAPER, ROUND, REAR, FRONT = .53, .25, .11, .12, .09, .10, .07
+UNDERSIDE = .172     # below the end of the column
+CELL = .2            # photocell, from the back
 # Half of a cross-section, bottom to top, as shares of the half width and of the height.
 SECTION = (.86,0), (1,.14), (1,.5), (.86,.84), (.5,1)
 
+# The area light: length, width, height, distance of its back from the axis of the column, upward tilt in degrees.
+AREA = .65, .34, .08, .6, 2.
 
-def shell(o,x,z,mat,path):
-    """Closed housing: narrow at the back, round at the front, higher over the driver than over the lamps."""
+
+def loft(o,label,mat,x,z,stations,section):
+    """Closed shell through cross-sections at the stations (distance from the back, half width, height)."""
+    ring = [*section,*((-a,b) for a,b in reversed(section))]
+    n = len(ring)
+    verts = [(x+a,y*w,z+b*h) for a,w,h in stations for y,b in ring]
+    last = len(verts)-n
+    faces = [(i+j,i+(j+1)%n,i+n+(j+1)%n,i+n+j) for i in range(0,last,n) for j in range(n)]
+    o.add(label,mat,verts,[tuple(reversed(range(n))),tuple(range(last,last+n)),*faces],PATH)
+    o.smooth.add(label)
+
+
+def plate(o,label,mat,outline,z,depth):
+    """Flat piece below z with an outline in (x, y)."""
+    # panel() draws the outline as (its -y, height); this turn lays it flat.
+    turn = Matrix(((0,0,1),(0,1,0),(-1,0,0)))
+    panel(o,label,mat,0,0,[(y,x) for x,y in outline],depth=depth,path=PATH,rotation=turn,origin=(0,0,z))
+
+
+def roadway_light(o,x,top):
+    """Narrow at the back, round at the front, higher over the driver than over the lamps. x: its back, from the axis of the column."""
+    z = top-UNDERSIDE
     s = np.unique(np.concatenate([TAPER*np.linspace(0,1,5),np.linspace(TAPER,LENGTH-ROUND,9),
                                   LENGTH-ROUND*(1-np.sin(np.linspace(0,pi/2,7)))]).round(5))
     end = np.clip((s-LENGTH+ROUND)/ROUND,0,1)
-    half = np.where(s<TAPER,BACK+(WIDTH-BACK)*np.sin(np.clip(s/TAPER,0,1)*pi/2),WIDTH)/2
+    half = np.where(s<TAPER,BACK+(WIDTH-BACK)*np.clip(s/TAPER,0,1)**.85,WIDTH)/2
     half = half*np.sqrt(np.clip(1-end**2.4,.03,1))
     m = np.clip((s/LENGTH-.42)/.16,0,1)
     height = (REAR+(FRONT-REAR)*m*m*(3-2*m))*(1-.35*end**2)*np.minimum(1,.75+5*s)
-    ring = [*SECTION,*((-a,b) for a,b in reversed(SECTION))]
-    n = len(ring)
-    verts = [(x+a,y*w,z+b*h) for a,w,h in zip(s,half,height) for y,b in ring]
-    last = len(verts)-n
-    faces = [(i+j,i+(j+1)%n,i+n+(j+1)%n,i+n+j) for i in range(0,last,n) for j in range(n)]
-    o.add('housing',mat,verts,[tuple(reversed(range(n))),tuple(range(last,last+n)),*faces],path)
-    o.smooth.add('housing')
-    return z+float(np.interp(CELL,s,height))
+    loft(o,'housing','aluminium',x,z,list(zip(s,half,height)),SECTION)
+    cell = z+float(np.interp(CELL,s,height))
+    o.post('photocell','trim',x+CELL,0,cell-.01,cell+.028,.041,n=20,path=PATH)
+    o.post('photocell','trim',x+CELL,0,cell+.028,cell+.085,.036,.034,20,PATH)
+    o.post('photocell','trim',x+CELL,0,cell+.085,cell+.1,.034,.018,20,PATH)
+    o.box('door','metal',(x+.18,0,z-.002),(.2,.2,.008),path=PATH)
+    # The lens fills the front half of the underside: a U that is closed at the front, with a dark strip in its middle.
+    a,b,c,d,e = x+.285,x+.512,x+.455,.112,.032
+    plate(o,'lens','trim',[(a,-d),(b-.062,-d),(b-.02,-d+.03),(b,-d+.068),(b,d-.068),(b-.02,d-.03),(b-.062,d),(a,d),
+                           (a,e),(c,e),(c,-e),(a,-e)],z+.002,.012)
+    o.box('slot','metal',((a+c)/2,0,z-.001),(c-a,2*e,.008),path=PATH)
 
 
-def short(o,x,rise):
-    path = 'lighting/luminaire'
-    z = BASE+rise
-    top = shell(o,x,z,'aluminium',path)
-    o.post('photocell','zinc',x+CELL,0,top-.01,top+.075,.04,.036,path=path)
-    o.box('door','aluminium',(x+.168,0,z-.002),(.17,.2,.008),path=path)
-    for y in (-.056,.056):
-        o.box('diffuser','trim',(x+.382,y,z-.003),(.21,.078,.01),path=path)
-        o.box('clip','zinc',(x+.268,y,z-.005),(.014,.05,.014),path=path)
-        for j in range(5):
-            o.box('optic','pane',(x+.302+.04*j,y,z-.01),(.032,.06,.006),path=path)
-
-
-def luminaire(o,long_arm,rise=0,x=.13):
-    """x: back of the short fixture, from the axis of the column."""
-    if not long_arm:
-        return short(o,x,rise)
-    path='lighting/luminaire'
-    rot=Matrix.Rotation(-pi/2,3,'Y')
-    x,length,wide,mat=.905,.69,.33,'iron'
-    for label,h,w,l,r,d in [('door',9.161,wide,length,.049,.025),
-                            ('housing',9.186,wide+.004,length+.012,.06,.083),
-                            ('cap',9.269,wide-.026,length-.033,.054,.018)]:
-        panel(o,label,mat,h+rise,0,rectangle(w,l,r),depth=d,path=path,rotation=rot,origin=(x,0,0))
-    cap=9.287+rise
-    o.post('socket','slate',x-.063,0,cap,cap+.04,.046,path=path)
-    o.post('photocell','zinc',x-.063,0,cap+.04,cap+.092,.04,.037,path=path)
-    for j in range(6):
-        o.box('fin',mat,(x+.029+.026*j,0,cap+.009),(.009,.211,.018),path=path)
-    for y in (-.063,.063):
-        o.box('diffuser','trim',(x+.042,y,9.155+rise),(.281,.109,.013),path=path)
-        for j in range(5):
-            o.box('optic','pane',(x-.06+.051*j,y,9.146+rise),(.037,.082,.006),path=path)
+def area_light(o,top):
+    """Flat box with chamfered rear corners and a round front edge, a square window of five lens strips, and wattage labels."""
+    length,width,height,back,tilt = AREA
+    z = top-.075
+    bend = np.linspace(0,pi/2,6)[1:]
+    stations = [(0,.125,height*.85),(.045,width/2,height),(length-.075,width/2,height)]
+    stations += [(length-.075+.075*np.sin(t),width/2-.012*(1-np.cos(t)),height*(.4+.6*np.cos(t))) for t in bend]
+    loft(o,'housing','iron',back,z,stations,((.97,0),(1,.1),(1,.88),(.95,1)))
+    w0,w1 = back+.295,back+.605
+    o.box('window','slate',((w0+w1)/2,0,z),(w1-w0,.262,.012),path=PATH)
+    for j in range(5):
+        o.box('lens','trim',(w0+.033+.061*j,0,z-.005),(.05,.236,.01),path=PATH)
+    for s in (-1,1):
+        o.box('label','white',(back+.36,s*(width/2+.0005),z+.046),(.1,.003,.055),path=PATH)
+    o.box('label','white',(back+length-.004,0,z+.02),(.012,.1,.03),path=PATH)
+    turn, pivot = Matrix.Rotation(-tilt*pi/180,3,'Y'), Vector((back,0,z))
+    for key,(verts,_) in o.parts.items():
+        if key[0]==PATH:
+            verts[:] = [pivot+turn @ (Vector(p)-pivot) for p in verts]

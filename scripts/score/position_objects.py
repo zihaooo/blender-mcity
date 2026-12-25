@@ -61,7 +61,7 @@ def units(path):
     for i, name in enumerate(asm):
         fam = family(name)
         k = order[cut[i]:cut[i+1]]
-        k = k[~np.isin(names[m[k]], ['clear'])]
+        k = k[~np.isin(names[m[k]], ['clear', 'glass_bronze'])]
         row = CLASSES.get(fam, {}).get('score')     # none: the place of these is not scored
         if not row or not len(k):
             continue
@@ -201,7 +201,7 @@ def look(part, move, pose, view, box, scale, sun=None):
 def draw(part, move, pose, view, box, scale):
     """Material seen at each pixel of a scaled crop, nearest surface first."""
     img, deep, _, _ = look(part, move, pose, view, box, scale)
-    img = img.astype('u1')
+    img = img.astype('u2')
     # A point may show through a gap in front of it: take the nearest depth around it.
     front = cv2.erode(deep, np.ones((3, 3), 'u1'))
     img[deep > front+.25] = 0

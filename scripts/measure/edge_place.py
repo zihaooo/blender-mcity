@@ -72,7 +72,7 @@ def boundaries(kind, seen):
         return a.boundary.intersection(b.buffer(.03))
     grass = sh.box(-75, -48, 215, 400).difference(some('').buffer(.004))
     gravel, road, walk, gutter = (some(*n) for n in (('gravel',), PAVED, ('sidewalk',), ('curb_gutter',)))
-    curb = sh.union_all([seen[k] for k in ('curb', 'curb_drop') if k in seen])
+    curb = sh.union_all([seen[k] for k in ('curb', 'curb_drop', 'curb_path') if k in seen])
     if kind == 'walk':
         free = walk.boundary.difference(some('curb').buffer(.05))
         found = [('walk to gravel', walk, free.intersection(gravel.buffer(.03))),

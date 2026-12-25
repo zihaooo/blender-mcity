@@ -75,7 +75,7 @@ for i,(a,b,y,top) in enumerate(site['gantries']):
     line('gantry',i,[(a,y),(b,y)],1.6,5)
 check('gate_post',0,[site['gate_post']],.38,1)
 for name, plan in site['service_yard'].items():
-    x, y, _ = plan['front']
+    x, y = plan['front'][:2]
     half = plan['width']/2
     line(name,0,[(x,y-half),(x,y+half)],.64,1.5)
 line('tunnel',0,site['tunnel'],1.8,3.5)

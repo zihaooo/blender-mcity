@@ -37,6 +37,10 @@ a.add_argument('--trunk', type=float, nargs='+', default=(), metavar='DX DY H', 
 a.add_argument('--over', type=float, default=1.1, help='a limb tip must exceed the floor by this factor')
 a.add_argument('--drawn', type=Path, help='limbs drawn by hand in single photos, a list of {"view": [g, cam], "lines": [[[u, v], ...], ...]}, trunk first; a line may begin with the number of its parent, -1 for a stem of its own; '
                'their depth is found from the other views, and the traced limbs grow from them')
+a.add_argument('--known', type=Path, help='thick limbs measured beforehand: a list of {"parent": number or -1, "line": [[dx, dy, h], ...]} in metres from the foot, trunk first; the rest grows from them')
+a.add_argument('--ground', type=float, help='MAP height of the trunk foot, read from the photos (default: the ground grid)')
+a.add_argument('--ignore', type=Path, help='straight things in front of or behind the tree, such as fence rails and signal posts: a list of [[x, y, z], [x, y, z], width] in MAP metres. '
+               'No photo is read along them')
 a.add_argument('--threads', type=int, default=6)
 a.add_argument('--output', type=Path, required=True)
 a.add_argument('--sheet', type=Path, help='check sheet (default: beside the output)')
@@ -47,7 +51,8 @@ BINS = 12
 x, y = o.at
 Z = np.load(ROOT/'work/foundations.npy', mmap_mode='r')
 z = float(Z[int(np.clip((y+48)*4, 0, Z.shape[0]-1)), int(np.clip((x+75)*4, 0, Z.shape[1]-1))])
-foot = np.array([x, y, z])
+foot = np.array([x, y, z if o.ground is None else o.ground])
+beams = json.loads(o.ignore.read_text()) if o.ignore else []
 
 
 def image(v, points):
@@ -117,7 +122,14 @@ def lines(v):
     disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
     out = np.stack([cv2.dilate(b, disc) for b in out])
     hood = n24.hood(v[3])
-    ok = np.ones(f.shape, bool) if hood is None else hood[y0:y1, x0:x1] == 0
+    ok = (np.ones(f.shape, 'u1') if hood is None else (hood[y0:y1, x0:x1] == 0).astype('u1')).copy()
+    for start, end, width in beams:
+        t = np.linspace(0, 1, 200)[:, None]
+        px, seen, depth = image(v, np.asarray(start)*(1-t)+np.asarray(end)*t-foot)
+        for i in np.flatnonzero(seen[:-1] & seen[1:]):
+            thick = max(3, int(round(width*1100/depth[i]))+2)
+            cv2.line(ok, *[tuple(np.round(q-[x0, y0]).astype(int).tolist()) for q in px[i:i+2]], 0, thick)
+    ok = ok > 0
     return (out*255).astype('u1'), out.max(0), ok, (x0, y0), im
 
 
@@ -244,6 +256,15 @@ def lift(view, line, known):
 
 
 hand = []
+for l in json.loads(o.known.read_text()) if o.known else []:
+    line = np.array(l['line'], float)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    line = np.stack([np.interp(np.linspace(0, s[-1], max(3, int(s[-1]/.2)+1)), s, c) for c in line.T], 1)
+    line[1:-1] = ndimage.gaussian_filter1d(line, 1., axis=0, mode='nearest')[1:-1]
+    run = np.gradient(line, axis=0)
+    good = support(line, run/np.maximum(np.linalg.norm(run, axis=1), 1e-6)[:, None], used_views)[0]
+    hand.append(dict(parent=l['parent'], support=round(float(good.mean()), 2), length=round(float(s[-1]), 2), line=np.round(line, 2).tolist()))
+    print(f'known {len(hand)-1}: support {good.mean():.2f}, {s[-1]:.1f} m')
 for part in sketch:
     for line in part['lines']:
         home = -1

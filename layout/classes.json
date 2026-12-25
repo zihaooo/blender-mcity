@@ -70,6 +70,7 @@
   "looper_cone": {"group": "traffic_control/channelizer", "carla": "Dynamic", "score": "cabinet and other"},
   "sandbag": {"group": "traffic_control/channelizer", "carla": "Dynamic"},
   "divider": {"group": "traffic_control/channelizer", "carla": "Dynamic", "score": "barrier and fence", "long": true},
+  "delineator": {"group": "traffic_control/channelizer", "carla": "Dynamic", "score": "cabinet and other", "round": true, "movable": true},
   "guardrail": {"group": "road_protection/guardrail", "carla": "GuardRail", "score": "barrier and fence", "long": true, "lawn_passes": true},
   "barrier": {"group": "road_protection/barrier", "carla": "Wall", "score": "barrier and fence", "long": true, "lawn_passes": true},
   "impact_cushion": {"group": "road_protection/crash_cushion", "carla": "GuardRail", "score": "barrier and fence", "round": true, "lawn_passes": true},
@@ -77,6 +78,7 @@
   "light_bollard": {"group": "road_protection/bollard", "carla": "Static", "score": "cabinet and other"},
   "bollard": {"group": "road_protection/bollard", "carla": "Static", "score": "cabinet and other", "round": true},
   "gate_bollard": {"group": "road_protection/bollard", "carla": "Static", "score": "cabinet and other", "round": true},
+  "post_stub": {"group": "road_protection/bollard", "carla": "Static", "score": "cabinet and other", "round": true},
   "guard_post": {"group": "road_protection/bollard", "carla": "Static", "score": "cabinet and other"},
   "lamp": {"group": "lighting/pole", "carla": "Pole", "score": "street lamp"},
   "globe": {"group": "lighting/pole", "carla": "Pole", "score": "street lamp", "round": true},
@@ -88,6 +90,7 @@
   "chair": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other", "round": true, "movable": true},
   "planter": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other", "round": true, "movable": true},
   "hydrant": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other", "round": true},
+  "parking_meter": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other"},
   "table": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other", "round": true, "movable": true},
   "bar_box": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other"},
   "bin": {"group": "street_furniture", "carla": "Static", "score": "cabinet and other", "round": true, "movable": true},
@@ -143,7 +146,7 @@
  "roadside_unit": {
   "camera_fisheye": {"what": "camera on a gooseneck, looking straight down", "devices": ["riser"]},
   "camera_dome": {"what": "dome and turret cameras", "devices": ["dome", "turret"]},
-  "camera_bullet": {"what": "slim cameras, mostly in pairs on lamps", "devices": ["camera", "bullet", "cameras"]},
+  "camera_bullet": {"what": "slim cameras, mostly in pairs on lamps", "devices": ["camera", "black_camera", "bullet", "cameras"]},
   "camera_detection": {"what": "hooded traffic cameras on arms and masts", "devices": ["monitor", "detector", "sight", "sensor", "viewer", "pod"]},
   "camera_infrared": {"what": "empty: cannot be told from outside, needs your confirmation", "devices": []},
   "lidar": {"what": "round units with a dark blue band; type not confirmed", "devices": ["panorama"], "confirmed": false},
@@ -151,7 +154,7 @@
   "antenna": {"what": "panel, drum, tube, whip and flat antennas, radios and access points", "devices": ["panel", "sector_panel", "access_point", "radio", "mesh_radio", "drum", "tube", "rods", "dish", "whip", "puck"]},
   "edge_device": {"what": "boxes strapped to poles, with their switches", "devices": ["box", "cabinet", "service_box", "small", "switch", "enclosure"]},
   "cabinet": {"what": "signal controller and radio cabinets on the ground", "devices": []},
-  "mount": {"what": "arms, pipes, cable covers and cables that only serve devices", "devices": ["cable", "coil", "bundle", "channel", "pipe", "cross_tube", "coupling"]}
+  "mount": {"what": "arms, pipes, cable covers and cables that only serve devices", "devices": ["cable", "wrap", "plug", "coil", "bundle", "channel", "pipe", "cross_tube", "coupling"]}
  },
  "pole_fittings": {"banner_arm": "lighting/banner", "flood": "lighting/luminaire"},
  "objects": {"cabinet_008": {"group": "equipment", "why": "electric meter rack"}}

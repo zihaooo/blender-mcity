@@ -45,7 +45,7 @@ def drawn(points):
     """Height of the drawn ground mesh, lifts included."""
     site = np.load(WORK/'site.npz')
     xy, tri = site['xyz'][:, :2], site['tri']
-    data = {k: site[k] for k in ('ramp', 'path', 'rim') if k in site}
+    data = {k: site[k] for k in ('ramp', 'path', 'tall', 'rim') if k in site}
     lift = site['delta'][:, None]*np.ones(3)
     top = site['xyz'][tri, 2]+height(data, lift, tri)
     centre = xy[tri].mean(1)

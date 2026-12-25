@@ -3,7 +3,7 @@
 Settings: layout/placements/lawn.json, average colour: layout/fitted/lawn_average.json. Positions and the colour map:
 work/lawn.npz, from scripts/build/lawn.py.
 The blades are one object: points on the lawn mesh that carry shared tiles of blades. The viewport shows the
-points only. Call lawn() last, when everything that stands in the lawns is in the scene: blades stay off it.
+points only. Call lawn() last, when everything that stands in the lawns is in the scene: blades stay off it, and the clumps of the tall stands too (bodies.py).
 The tile meshes and their material go to the grass library (grass_meshes() in model.py); the points stay in the scene.
 """
 import ast
@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 from mcity.blender.parts import ROOT, bpy, np, pi
 from mcity.classes import family, having
 from mcity.plan import lawn as settings
+from components.vegetation.tall_grass.bodies import bodies, clear_stands, within
 
 PLAN = ROOT/'layout/placements/lawn.json'
 DATA = ROOT/'work/lawn.npz'
@@ -27,6 +28,7 @@ TUFT = .0625                                   # spacing of the smallest tiles
 SIZES = (('big', .25, 0), ('mid', .125, 12), ('tuft', 0, 4), ('straw', 0, 8))
 NEAR_GROUND = .12
 BEND = .03                                     # most that a corner of a tile may lie off the ground
+COVER = .4                                     # no blades in a body whose top is up to this far above the ground: higher tops hide them
 
 
 def linear(code):
@@ -185,7 +187,7 @@ def obstacles(ground):
             continue
         points = [o.matrix_world @ p.co for p in o.data.vertices]
         height, n = [above(p) for p in points], len(v)
-        faces = [[n+i for i in p.vertices] for p in o.data.polygons if min(height[i] for i in p.vertices) < NEAR_GROUND]
+        faces = [[n+i for i in p.vertices] for p in o.data.polygons if min(height[i] for i in p.vertices) < COVER]
         if faces:
             v += points
             f += faces
@@ -193,7 +195,7 @@ def obstacles(ground):
     return BVHTree.FromPolygons(v, f), names
 
 
-def place(data, surface, solid):
+def place(data, surface, solid, near):
     """Tiles that meet an object or bent ground break up into tufts, and tufts on an object go. Heights and slopes are those of the mesh."""
     down, up = Vector((0, 0, -1)), Vector((0, 0, 1))
 
@@ -206,13 +208,13 @@ def place(data, surface, solid):
 
     def free(x, y):
         foot = surface.ray_cast(Vector((x, y, 60)), down)[0]
-        return foot is not None and solid.find_nearest(foot, .06)[0] is None
+        return foot is not None and solid.find_nearest(foot, .06)[0] is None and not within(near, foot, COVER)
     turns = [Matrix.Rotation(k*pi/2, 3, 'Z') for k in range(4)]
     kept = {key: [] for key, _, _ in SIZES}
     for key, half, _ in SIZES:
         for x, y, share in data[key]:
             hit, normal, _, _ = surface.ray_cast(Vector((x, y, 60)), down)
-            if hit is None or solid.find_nearest(hit, half*1.42+.06)[0] is None and (not half or flat(hit, normal, half)):
+            if hit is None or solid.find_nearest(hit, half*1.42+.06)[0] is None and not within(near, hit, COVER) and (not half or flat(hit, normal, half)):
                 kept[key].append((x, y, share))
             elif half:
                 at = (np.arange(round(2*half/TUFT))+.5)*TUFT-half
@@ -288,7 +290,9 @@ def lawn(plan_file=PLAN, data_file=DATA, check=True):
             library['turf', o.name] = o.data
     bpy.context.view_layer.update()                             # in a build, new objects do not have their world matrices yet
     solid, names = obstacles(ground)
-    at, turn, pick, size = place(data, lawn_mesh(base), solid)
+    surface, near = lawn_mesh(base), bodies(ground)
+    clear_stands(near, surface, ground)
+    at, turn, pick, size = place(data, surface, solid, near)
     mesh = bpy.data.meshes.new('turf')
     mesh.from_pydata(at, [], [])
     mesh.uv_layers.new(name='UV')                               # empty: every mesh of the scene has one

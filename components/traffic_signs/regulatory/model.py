@@ -132,11 +132,28 @@ def keep(o,z):
                                  (.14,.018),(.02,-.189),(.011,-.309)])
 
 
+def mm(points):
+    return [(.001*u,.001*v) for u,v in points]
+
+
+def ring(r,n=72):
+    return [(r*cos(i*2*pi/n),r*sin(i*2*pi/n)) for i in range(n)]
+
+
+def bolts(o,x,*heights):
+    for h in heights:
+        o.rod('bolt','zinc',(x,0,h),(x+.006,0,h),.0085,.006,n=16)
+
+
 def parking(o,z,style):
-    # Measured in the close side views at N24 8365/4, 647/4 and 14255/2.
-    from math import cos, sin, pi
-    from components.traffic_signs.panel.model import disc, stroke
+    """12 x 18 in parking plates:
+    temporary, overnight   measured in the close side views at N24 8365/4, 647/4 and 14255/2
+    tow_right, tow_left    no parking, tow-away zone; arrow in one piece, or worn down to flakes (_worn)"""
     o.obj['variant'] = style
+    if style=='no_stopping':
+        return no_stopping(o,z)
+    if style in ('two_hours','four_hours'):
+        return hours(o,z,style)
     x = blank(o,z,rectangle(12*IN,18*IN,IN),'white',IN)
     red = 'vermilion'
 
@@ -154,46 +171,105 @@ def parking(o,z,style):
                                       ('OVERNIGHT',.249),('PARKING',.214)]):
             line(word,.157-.079*i,.074,w)
         return
-
+    if style.startswith('tow_'):
+        return tow(o,x,z,*style.split('_')[1:])
+    if style!='temporary':
+        raise ValueError(style)
     frame(.082,.277,.266,'iron')
     legend(o,'P',x,z+.081,.137)
-    def circle(r):
-        return [(r*cos(i*pi/32),r*sin(i*pi/32)) for i in range(64)]
-    panel(o,'ring',red,x,z+.082,circle(.111),holes=[circle(.091)])
+    panel(o,'ring',red,x,z+.082,ring(.111),holes=[ring(.091)])
     stroke(o,x+INK,z+.082,[(-.073,.073),(.073,-.073)],.021,mat=red)
-    if style=='temporary':
-        line('TEMPORARY',-.076,.047,.234)
-        line('7AM – 5PM',-.115,.045,.196)
-        panel(o,'band',red,x,z-.151,rectangle(.304,.034,.002))
-        line('TOW AWAY ZONE',-.151,.033,.269,'white')
-    elif style=='tow':
-        frame(-.111,.277,.1,red)
-        # Outline of the towed car and recovery truck on the lower panel.
-        panel(o,'truck',red,x,z-.111,[(.008,-.01),(.035,-.01),(.035,.019),
-              (.069,.019),(.087,.002),(.116,-.002),(.116,-.023),(.008,-.023)])
-        stroke(o,x+INK,z-.111,[(-.041,-.002),(.018,.032),(.081,-.004)],.009,mat=red)
-        stroke(o,x,z-.111,[(-.121,-.004),(-.084,.012),(-.058,.007),(-.039,-.013)],.013,mat=red)
-        for y in (-.091,.071):
-            disc(o,x+INK,y,z-.134,.017,red)
-            disc(o,x+2*INK,y,z-.134,.008,'white')
-    else:
-        raise ValueError(style)
+    line('TEMPORARY',-.076,.047,.234)
+    line('7AM – 5PM',-.115,.045,.196)
+    panel(o,'band',red,x,z-.151,rectangle(.304,.034,.002))
+    line('TOW AWAY ZONE',-.151,.033,.269,'white')
     for sign in (-1,1):
         panel(o,'direction',red,x,z-.194,[(sign*u,v) for u,v in
               [(0,-.008),(.061,-.008),(.061,-.021),(.093,0),(.061,.021),(.061,.008),(0,.008)]])
+
+
+def tow(o,x,z,hand,worn=None):
+    """Drawing of the tow-away plates. Measured on the plate at (62.2,108.3) at g5950/2 and N24 13155/4;
+    the arrow without gaps on the plate at (172.6,163.0) at g1942/2."""
+    red = 'vermilion'
+    for h,w,height,colour in ((.0885,.277,.257,'iron'),(-.1035,.279,.101,red)):
+        panel(o,'border',colour,x,z+h,rectangle(w,height,.018),holes=[rectangle(w-.013,height-.013,.0115)])
+    legend(o,'P',x,z+.083,.122,series='E',y=.0035)
+    panel(o,'ring',red,x,z+.0877,ring(.1125),holes=[ring(.093)])
+    d = .094*.70711
+    stroke(o,x+INK,z+.0877,[(-d,d),(d,-d)],.021,mat=red)
+    # Raised car and tow truck, in millimetres from the plate centre.
+    panel(o,'truck',red,x,z,mm([(-133.5,-101.7),(-101.5,-97.8),(-79.5,-93),(-48.5,-89.1),(-41.5,-105.6),(-26.5,-105.6),
+          (-26.5,-109.5),(-41.5,-111.4),(-57,-115.7),(-61.2,-107),(-68.9,-101),(-78.5,-98.8),(-88.1,-101),(-95.8,-107),
+          (-100,-115.7),(-101.5,-121.1),(-133.5,-124)]))
+    panel(o,'truck',red,x,z,mm([(29.5,-94),(134.5,-94),(134.5,-126.9),(109.4,-126.8),(107.2,-115.4),(99,-106.8),
+          (87.5,-103.7),(76,-106.8),(67.8,-115.4),(65.6,-126.8),(29.5,-126.9)]))
+    for k,(points,w) in enumerate([([(-133.5,-82.4),(-105.5,-79.9),(-79.5,-94)],5),([(-27.5,-107.5),(14.5,-73.6)],4),
+          ([(11.5,-72.7),(38.5,-72.7)],5),([(36.5,-71.7),(101.5,-94)],5.5),([(34.5,-74.6),(58.5,-94.9)],5),
+          ([(51.5,-82.4),(84.5,-95.9)],4.5)]):
+        stroke(o,x+INK*(1+.2*k),z,mm(points),.001*w,label='truck',mat=red)
+    for u,v in mm([(-77.5,-121.1),(88.5,-125.9)]):
+        panel(o,'wheel',red,x+INK,z,[(u+a,v+b) for a,b in ring(.0155,48)],holes=[[(u+a,v+b) for a,b in ring(.0075,48)]])
+    side = {'right':1,'left':-1}[hand]
+    if not worn:
+        flakes = [[(-76,-198),(48,-198),(48,-209),(88,-190),(48,-171),(48,-182),(-76,-182)]]
+    elif hand=='right':
+        flakes = [[(-64.5,-198.6),(-64.5,-183.1),(-43.5,-180.2),(-33.5,-181.1),(-23.5,-198.6)],
+                  [(-15.5,-194.7),(-15.5,-198.6),(21.5,-198.6),(16.5,-187),(1.5,-184.1)],
+                  [(47.5,-182.1),(62.5,-184.1),(66,-173.5),(92.5,-188.9),(60.5,-209.2),(56.5,-196.6)]]
+    else:       # g3285/2
+        flakes = [[(66,-188),(38,-170),(36,-182),(8,-181),(-14,-195),(-22,-196),(12,-197),(38,-197),(40,-207)],
+                  [(-49,-196),(-66,-189),(-71,-182),(-79,-195)]]
+    for flake in flakes:
+        panel(o,'direction',red,x,z,[(side*u,v) for u,v in mm(flake)])
+    bolts(o,x,z+.1905,z-.1905)
+
+
+def no_stopping(o,z):
+    """No stopping, standing or parking, with an arrow to the left. Measured at g5930/2 and N24 13186/4."""
+    red = 'vermilion'
+    x = board(o,z,12*IN,18*IN,offset=IN,inset=.010,border=.0085,r=1.5*IN,ink=red)
+    for word,h,width in (('NO',.138,.065),('STOPPING',.050,.239),('STANDING',-.040,.239),('PARKING',-.128,.207)):
+        legend(o,word,x,z+h,2*IN,red,width=width)
+    tail = [(.0665+.0095*cos(a),.0095*sin(a)) for a in (pi*(i/8-.5) for i in range(9))]
+    panel(o,'direction',red,x,z-.184,[(-.076,0),(-.043,-.022),(-.043,-.0095),*tail,(-.043,.0095),(-.043,.022)])
+    bolts(o,x,z+.1905,z-.1905)
+
+
+def hours(o,z,style):
+    """Parking for two or four hours, green on white. Measured at g4991/2 and g4993/2, and at g4984/2 and g4983/2."""
+    green = 'street_green'
+    two = style=='two_hours'
+    x = blank(o,z,rectangle(12*IN,18*IN,1.5*IN),'white',IN)
+    panel(o,'keyline',green,x,z,rectangle(.276,.430,.030),holes=[rectangle(.253,.407,.0185)])
+    # The number stands white on a green field in the corner above the dividing line.
+    def rounded(y0,y1,z0,z1,r):
+        return [(y0+r-r*cos(a),z1-r+r*sin(a)) for a in (i*pi/16 for i in range(9))]+[(y1,z1),(y1,z0),(y0,z0)]
+    panel(o,'field',green,x,z,rounded(-.1275,-.052,.053,.2045,.0195))
+    panel(o,'divider',green,x,z,[(-.053,.053),(.1275,.053),(.1275,.0605),(-.053,.0605)])
+    legend(o,'2' if two else '4',x+INK,z+.139,.102,'white',y=-.0925,width=.057 if two else .062)
+    for word,h,height,centre,width in (('HR',.169,.052,.043,.070),('PARKING',.100,.050,.0385,.171),
+            ('8AM',.0155,.045,-.063,.092),('6PM',.0155,.045,.065,.094),
+            ('MON',-.047,.043,-.056,.092),('FRI',-.047,.043,.0725,.063)):
+        legend(o,word,x,z+h,height,green,y=centre,width=width)
+    for h,y0,y1 in ((.0165,-.014,.013),(-.048,.001,.025)):
+        panel(o,'dash',green,x,z+h,[(y0,-.0025),(y1,-.0025),(y1,.0025),(y0,.0025)])
+    if two:
+        half = [(.063,-.007),(.063,-.022),(.096,0),(.063,.022),(.063,.007)]
+        panel(o,'direction',green,x,z-.141,half+[(-u,-v) for u,v in half])
+    else:
+        panel(o,'direction',green,x,z-.128,[(-.081,0),(-.048,-.021),(-.048,-.0095),(.071,-.0095),(.071,.0095),(-.048,.0095),(-.048,.021)])
+    bolts(o,x,z+.194,z-.181)
 
 
 def no_parking(o,z):
     # R8-3, 12 in square. Measured at g4113/2, g4115/2, N24 4731/2 and 4747/4.
     x = board(o,z,12*IN,12*IN,offset=IN,inset=.012,border=.0075,r=1.4*IN)
     legend(o,'P',x,z,.150,series='E',y=.016)
-    def circle(r):
-        return [(r*cos(i*pi/36),r*sin(i*pi/36)) for i in range(72)]
-    panel(o,'ring','vermilion',x,z,circle(.1225),holes=[circle(.1015)])
+    panel(o,'ring','vermilion',x,z,ring(.1225),holes=[ring(.1015)])
     d = .102*.70711
     stroke(o,x+INK,z,[(-d,d),(d,-d)],.02,mat='vermilion')
-    for s in (-1,1):
-        o.rod('bolt','zinc',(x,0,z+s*.112),(x+.006,0,z+s*.112),.0085,.006,n=16)
+    bolts(o,x,z+.112,z-.112)
 
 
 def buses_only(o,z):

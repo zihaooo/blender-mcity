@@ -2,6 +2,7 @@
 
 Seven portal frames at 10 ft on two concrete walls, with corrugated steel on the roof and sides.
 The roof, rafters and wall tops follow the road grade. Columns are plumb and the wall sheets level.
+A column is a square tube with a flat closure plate on its north side, which folds onto the wall sheet.
 Measured on the portal planes, the unrolled walls and the ceiling, in both drives.
 """
 from math import cos, pi, sin
@@ -11,11 +12,19 @@ from mcity.blender.parts import Instance, Matrix, Vector, angle, base, ground, n
 from components.traffic_signs.panel.alphabet import legend
 from components.traffic_signs.panel.model import IN, INK, panel, rectangle
 
-GRADE = .0306            # roof, rafters and wall tops
-ROOF = 4.955             # MAP height of the roof surface at the south edge
+GRADE = .0295            # roof and rafters
+ROOF = 4.974             # MAP height of the roof surface at x = 0
+WALL = 1.357             # MAP height of the concrete walls at x = 0, and their slope
+WALL_GRADE = .0304
+FIRST = .21              # first column line, and the bay
 BAY = 3.048
+OVERHANG = .315          # sheets and concrete walls beyond the outer column lines
 PITCH = .127             # corrugation of the roof and the walls
 FACE = 4.50              # outer face of the side sheets
+TRIM = .075              # flat strip around both portals
+TUBE = .145              # column, square
+COLUMN = 4.2125          # distance of the column line from the tunnel axis
+INSET = {(-1,6):.03}     # the north-east column stands closer to the road
 WARNING = 'traffic_control/sign/warning'
 
 
@@ -59,18 +68,19 @@ def wave(start, end, low, high):
         k += 1
 
 
-def section(o, label, a, b, depth, width, plate=.01, up=Vector((0,0,1))):
-    """Rolled I section between two points. Up points from flange to flange."""
-    a,b,up = Vector(a),Vector(b),Vector(up)
+def hollow(o, label, a, b, width, height, wall=.006):
+    """Rectangular tube with open ends between two points."""
+    a,b = Vector(a),Vector(b)
     along = (b-a).normalized()
-    across = along.cross(up).normalized()
+    across = along.cross(Vector((0,0,1))).normalized()
     up = across.cross(along)
-    rot = Matrix((along,-across,up)).transposed()     # right-handed, so the faces point outward
-    size = (b-a).length
-    middle = (a+b)/2
-    for s in (-1,1):
-        o.box(label,'zinc',middle+s*(depth-plate)/2*up,(size,width,plate),rot)
-    o.box(label,'zinc',middle,(size,plate*.8,depth-2*plate),rot)
+    ring = [(-1,-1),(1,-1),(1,1),(-1,1)]
+    pts = [p+u*(width/2-t)*across+v*(height/2-t)*up for p in (a,b) for t in (0,wall) for u,v in ring]
+    faces = []
+    for i in range(4):
+        k = (i+1)%4
+        faces += [(i,k,8+k,8+i),(4+k,4+i,12+i,12+k),(k,i,4+i,4+k),(8+i,8+k,12+k,12+i)]
+    o.add(label,'zinc',pts,[f[::-1] for f in faces])
 
 
 def banner(o):
@@ -95,8 +105,8 @@ def banner(o):
              (15.08,3.18),(15.24,3.27),(15.37,3.40),(15.42,3.62)])
 
 
-def clearance(o, side, x, z):
-    """W12-2a, 78 x 24 in, on two short posts above the roof edge."""
+def clearance(o, side, x, z, edge):
+    """W12-2a, 78 x 24 in, on two flat straps in front of the roof edge. edge is the height of the roof there."""
     at = dict(rotation=Matrix.Identity(3),origin=(x,1.84*side,0))
     def plate(label,mat,depth,outline,thick=INK,holes=()):
         panel(o,label,mat,depth,z,outline,side,thick,holes=holes,path=WARNING,**at)
@@ -111,37 +121,94 @@ def clearance(o, side, x, z):
         legend(o,word,ink,z+centre,height,series='D',y=y,side=side,width=width,
                angle=at['rotation'],path=WARNING,origin=at['origin'])
     for y in (-.61,.61):
-        q = Vector((x-side*.03,1.84*side+y,0))
-        o.box('sign_post','zinc',q+Vector((0,0,z-.08)),(.05,.05,.60),path=WARNING)
+        q = Vector((x,1.84*side+y,0))
+        low,high = edge-.035,z+.26
+        o.box('sign_strap','zinc',q+Vector((-side*.004,0,(low+high)/2)),(.008,.030,high-low),path=WARNING)
         for h in (-.23,.23):
-            r = q+Vector((side*(.03+ink),0,z+h))
+            r = q+Vector((side*ink,0,z+h))
             o.rod('bolt','zinc',r,r+Vector((side*.006,0,0)),.010,.006,n=12,path=WARNING)
-    o.box('sign_rail','zinc',(x-side*.06,1.84*side,z-.360),(.09,1.88,.03),path=WARNING)
+
+
+def wall_block(o, k, p, q, y0, y1, foot, top, ends):
+    """Concrete block with bevelled edges on the road side. ends holds the bevel at p and at q."""
+    c,(a,b) = .03,ends
+    low = [(p+a,y0),(q-b,y0),(q,y0+b),(q,y1),(p,y1),(p,y0+a)]
+    high = [(p+1.5*a,y0+c),(q-1.5*b,y0+c),(q-b,y0+c+.5*b),(q-b,y1),(p+a,y1),(p+a,y0+c+.5*a)]
+    rings = [[(x,k*y,foot) for x,y in low],[(x,k*y,top(x)-c) for x,y in low],[(x,k*y,top(x)) for x,y in high]]
+    faces = [tuple(range(6))[::-1],tuple(range(12,18))]
+    faces += [(n+i,n+(i+1)%6,n+6+(i+1)%6,n+6+i) for n in (0,6) for i in range(6)]
+    o.add('foundation','concrete',[v for ring in rings for v in ring],faces if k>0 else [f[::-1] for f in faces])
+
+
+def column(o, k, x, y, foot, top):
+    """Square tube with base plate, cap, knife plate and closure plate. foot and top are the ends of the tube.
+
+    The closure plate reaches into the gap between two wall sheets.
+    """
+    face = x+TUBE/2
+    y0,y1 = y-.0175,FACE-.01
+    o.box('column','zinc',(x,k*y,(foot+top)/2),(TUBE,TUBE,top-foot))
+    # Closure plate in two lengths, then the strip that is screwed to the wall sheet.
+    joint = foot+.34
+    end = top+.012
+    for z0,z1,d in ((foot+.004,joint,.0015),(joint-.05,end,.0045)):
+        o.box('closure','zinc',(face+d,k*(y0+y1)/2,(z0+z1)/2),(.003,y1-y0,z1-z0))
+        o.box('closure','zinc',(x+.11625,k*(FACE-.0645-d),(z0+z1)/2),(.0875,.003,z1-z0))
+    for i in range(int((end-foot)/PITCH)):
+        z = foot+.07+i*PITCH
+        o.rod('screw','metal',(x+.12,k*(FACE-.066),z),(x+.12,k*(FACE-.0745),z),.007,n=6)
+    # Knife plate below the rafter end.
+    o.box('knife_plate','zinc',(x,k*(y-TUBE/2-.013),top-.155),(.010,.030,.25))
+    # Base plate on a grout bed, with four anchors.
+    y0,y1 = y-.185,y+.185
+    bed = [(x+u*.21,k*v,foot-.066+u*.21*WALL_GRADE) for u,v in ((-1,y0),(1,y0),(1,y1),(-1,y1))]
+    bed += [(x+u*.19,k*v,foot-.025) for u,v in ((-1,y0+.02),(1,y0+.02),(1,y1-.02),(-1,y1-.02))]
+    faces = [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+    o.add('grout','concrete',bed,faces if k>0 else [f[::-1] for f in faces])
+    o.box('base_plate','zinc',(x,k*y,foot-.0125),(.35,.30,.025))
+    for u in (-.125,.125):
+        for v in (-.105,.105):
+            o.post('anchor','metal',x+u,k*(y+v),foot,foot+.085,.010,n=8)
+            o.post('anchor_nut','metal',x+u,k*(y+v),foot,foot+.022,.019,n=6)
+    # Cap with four studs, which carry the gusset plate.
+    o.box('cap_plate','zinc',(x,k*y,top+.005),(TUBE,TUBE,.010))
+    for u in (-.05,.05):
+        for v in (-.05,.05):
+            o.post('stud','metal',x+u,k*(y+v),top+.010,top+.054,.009,n=8)
+            o.post('nut','metal',x+u,k*(y+v),top+.010,top+.026,.017,n=6)
+
+
+def gusset(o, k, x, z, west, east):
+    """Level plate through the end of a rafter. west and east are its reach along the tunnel."""
+    def half(r):
+        return [(r,3.80),(r,4.19),(.22,4.24),(.155,4.315)] if r>.2 else [(r,3.77),(r,4.315)]
+    ring = [(x+u,k*v) for u,v in half(east)]+[(x-u,k*v) for u,v in half(west)[::-1]]
+    n = len(ring)
+    faces = [tuple(range(n))[::-1],tuple(range(n,2*n))]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)]
+    o.add('gusset','zinc',[(u,v,z+d) for d in (-.004,.004) for u,v in ring],faces if k>0 else [f[::-1] for f in faces])
 
 
 def tunnel():
     a,b = site['tunnel']
     o = Instance('tunnel',base(a),angle(a,b))
-    length = (Vector(b)-Vector(a)).length
     down = -o.start.z
     def roof(x):
         return ROOF+GRADE*x+down
     def sill(x):
-        return roof(x)-3.572
-    frames = [.23+BAY*i for i in range(7)]
+        return WALL+WALL_GRADE*x+down
+    frames = [FIRST+BAY*i for i in range(7)]
+    south,north = frames[0]-OVERHANG,frames[-1]+OVERHANG
+    low = 1.05+down
 
     for k in (-1,1):
         # Concrete wall with a pilaster under each column. The sides of the frame are seen from outside.
-        ends = [-.09]+[v for x in frames for v in (x-.305,x+.305)][1:-1]+[length+.09]
+        ends = [v for x in frames for v in (x-OVERHANG,x+OVERHANG)]
         for i,(p,q) in enumerate(zip(ends,ends[1:])):
-            y0,y1 = 3.95,4.475 if i%2==0 else 4.30
+            y1 = 4.435 if i%2==0 else 4.30
             foot = min(ground(*(o.start+o.inv.transposed() @ Vector((x,k*y1,0))).xy) for x in (p,q))+down-.35
-            pts = [(x,k*y,z) for y in (y0,y1) for x,z in ((p,foot),(q,foot),(q,sill(q)),(p,sill(p)))]
-            faces = [(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)]
-            o.add('foundation','concrete',pts,faces if k>0 else [f[::-1] for f in faces])
-        # Side sheets stop at every column line, where a flat strip lies behind them.
-        low = 1.05+down
-        stops = [0]+[v for x in frames[1:-1] for v in (x-.06,x+.06)]+[length]
+            wall_block(o,k,p,q,3.95,y1,foot,sill,(.03 if p==south else .012,.03 if q==north else .012))
+        # Side sheets stop at every column line, where the closure plate and its strip lie behind the gap.
+        stops = [south]+[v for x in frames for v in (x+.02,x+.15)]+[north]
         for p,q in zip(stops[::2],stops[1::2]):
             knots = wave(low,roof(q),FACE-.06,FACE)
             polygons = []
@@ -159,49 +226,60 @@ def tunnel():
                 if len(clipped)>2:
                     polygons.append([(x,k*y,z) for x,y,z in clipped])
             sheet(o,'cladding','zinc',polygons,(0,-k*.0015,0))
-        for x in frames[1:-1]:
+        for x in frames:
             top = roof(x)-.02
-            o.box('seam','zinc',(x,k*(FACE-.062),(low+top)/2),(.16,.003,top-low))
-            for v in (-.0615,.0615):
+            o.box('seam','zinc',(x+.117,k*(FACE-.062),(low+top)/2),(.083,.0015,top-low))
+            for v in (.0215,.1485):
                 o.box('seam','zinc',(x+v,k*(FACE-.030),(low+top)/2),(.003,.062,top-low))
-        for x in (.07,length-.07):
-            top = roof(x)
-            o.box('edge_trim','zinc',(x,k*(FACE+.007),(low+top)/2),(.14,.012,top-low))
-        y = k*(FACE+.009)
-        o.beam('eave_trim','zinc',(0,y,roof(0)-.08),(length,y,roof(length)-.08),.016,.16)
+        # Flat strips around the portals: one leg covers the open folds, the other lies on the side sheet.
+        for x,s in ((south,-1),(north,1)):
+            top = roof(x)+.004
+            o.box('portal_trim','zinc',(x+s*.0015,k*(FACE+.005-TRIM/2),(low+top-TRIM)/2),(.003,TRIM,top-TRIM-low))
+            o.box('portal_trim','zinc',(x-s*.05,k*(FACE+.0025),(low+top-.007)/2),(.10,.005,top-.007-low))
+        y = k*(FACE+.003)
+        p,q = south+.10,north-.10
+        o.beam('eave_trim','zinc',(p,y,roof(p)-.08),(q,y,roof(q)-.08),.006,.16)
 
-    # Roof sheet with lengthwise folds, and the flat trim across both ends.
+    # Roof sheet with lengthwise folds, and the flat strip across both ends.
     knots = wave(-FACE,FACE,-.062,0)
-    sheet(o,'roof','zinc',[[(0,y0,roof(0)+d0),(length,y0,roof(length)+d0),
-                          (length,y1,roof(length)+d1),(0,y1,roof(0)+d1)]
+    sheet(o,'roof','zinc',[[(south,y0,roof(south)+d0),(north,y0,roof(north)+d0),
+                          (north,y1,roof(north)+d1),(south,y1,roof(south)+d1)]
                          for (y0,d0),(y1,d1) in zip(knots,knots[1:])],(0,0,-.0015))
-    for x in (-.006,length+.006):
-        o.box('roof_trim','zinc',(x,0,roof(x)-.031),(.012,2*FACE+.03,.066))
+    for x,s in ((south,-1),(north,1)):
+        o.box('portal_trim','zinc',(x+s*.0015,0,roof(x)+.004-TRIM/2),(.003,2*FACE+.01,TRIM))
+        o.beam('portal_trim','zinc',(x,0,roof(x)+.002),(x-s*.10,0,roof(x-s*.10)+.002),2*FACE+.01,.004)
 
     for i,x in enumerate(frames):
-        rafter = roof(x)-.136
-        section(o,'rafter',(x,-4.34,rafter),(x,4.34,rafter),.138,.15)
+        rafter = roof(x)-.129
+        inset = [INSET.get((k,i),0) for k in (-1,1)]
+        hollow(o,'rafter',(x,inset[0]-4.10,rafter),(x,4.10-inset[1],rafter),.14,.13)
         if 0<i<6:
-            o.box('splice','zinc',(x,.05,rafter-.076),(.17,.75,.012))
-        for k in (-1,1):
-            foot,top = sill(x)+.02,roof(x)-.205
-            section(o,'column',(x,k*4.22,foot),(x,k*4.22,top),.30,.20,.012,up=(0,k,0))
-            o.box('base_plate','zinc',(x,k*4.20,foot-.012),(.34,.40,.036))
-            for u in (-.13,.13):
-                for y in (4.04,4.36):
-                    o.post('anchor','metal',x+u,k*y,foot,foot+.07,.011,n=8)
+            o.box('splice','zinc',(x,.05,rafter-.071),(.17,.75,.012))
+        for k,d in zip((-1,1),inset):
+            column(o,k,x,COLUMN-d,sill(x)+.06,roof(x)-.170)
+            gusset(o,k,x,roof(x)-.112,.155 if i==0 else .30,.155 if i==6 else .30)
     for i,(p,q) in enumerate(zip(frames,frames[1:])):
         # Diagonals run from the columns to the middle of the next rafter towards the centre.
         far,near = (q,p) if i<3 else (p,q)
         inward = 1 if far>near else -1
         for k in (-1,1):
-            m,n = near+inward*.08,far-inward*.08
-            o.beam('brace','zinc',(m,k*3.98,roof(m)-.115),(n,k*.50,roof(n)-.115),.05,.03)
-            s,t = p+.10,q-.10
-            for y,h,w,d in ((4.09,-.165,.008,.20),(4.13,-.069,.08,.008),(4.13,-.261,.08,.008)):
-                o.beam('eave_strut','zinc',(s,k*y,roof(s)+h),(t,k*y,roof(t)+h),w,d)
+            m,n = near+inward*.06,far-inward*.08
+            start,end = Vector((m,k*4.13,roof(m)-.093)),Vector((n,k*.50,roof(n)-.093))
+            o.beam('brace','zinc',start,end,.06,.030)
+            for d in (.07,.13,.19,.25,.31):
+                bolt = start+(end-start).normalized()*d
+                o.post('bolt','metal',bolt.x,bolt.y,bolt.z-.036,bolt.z-.022,.011,n=6)
+            # Tube along the eave, slotted onto a tongue of each gusset plate.
+            s,t = p+.34,q-.34
+            hollow(o,'eave_beam',(s,k*4.18,roof(s)-.133),(t,k*4.18,roof(t)-.133),.14,.138)
+            for x,e in ((p,1),(q,-1)):
+                m,n = x+e*.30,x+e*.50
+                o.beam('gusset','zinc',(m,k*4.17,roof(x)-.112),(n,k*4.17,roof(n)-.122),.09,.008)
+                for u in (.39,.45):
+                    z = roof(x+e*u)-.202
+                    o.post('bolt','metal',x+e*u,k*4.18,z-.012,z,.014,n=6)
 
-    clearance(o,-1,-.13,roof(0)+.377)
-    clearance(o,1,length+.05,roof(length)+.370)
+    clearance(o,-1,south-.011,5.318+down,roof(south))
+    clearance(o,1,north+.011,5.862+down,roof(north))
     banner(o)
     o.finish()

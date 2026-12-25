@@ -199,8 +199,8 @@ def main():
     if not (mat/'class_labels.csv').exists() and not opts.readings:
         print(f'Ready to read: {mat}/class_sheet_*.jpg', flush=True)
 
-    lines, objects = out/'positions/lines_both.npz', out/'positions/objects.csv'
-    step('lines', python('position_lines.py', '--passes', passes, '--triangles', passes/'scene.npz', '--output', out/'positions', '--jobs', opts.jobs), lines)
+    lines, edges, objects = out/'positions/lines_both.npz', out/'positions/edges_fine.npz', out/'positions/objects.csv'
+    step('lines', python('position_lines.py', '--passes', passes, '--triangles', passes/'scene.npz', '--output', out/'positions', '--jobs', opts.jobs), lines, edges)
     step('objects', python('position_objects.py', '--passes', passes, '--triangles', passes/'scene.npz', '--output', out/'positions', '--jobs', opts.jobs), objects)
     step('completeness', python('completeness.py', 'score', '--evidence', opts.evidence, '--distance', passes/'distance.npz',
                                 '--version', opts.version, '--output', out/'completeness.json'), out/'completeness.json')
@@ -220,7 +220,7 @@ def main():
 
     if (mat/'class_labels.csv').exists():
         step('surface kind', python('material_check.py', 'score', *check, '--output', mat), mat/'class_results.csv', again=True)
-    command = python('stage1_score.py', '--lines', lines, '--objects', objects, '--reference', opts.reference, '--materials', mat,
+    command = python('stage1_score.py', '--lines', lines, '--edges', edges, '--objects', objects, '--reference', opts.reference, '--materials', mat,
                      '--completeness', out/'completeness.json', '--evidence', opts.evidence, '--triangles', passes/'scene.npz',
                      '--version', opts.version, '--output', out/'scorecard',
                      '--pass-settings', *(p/'settings.json' for p in (passes/'material', passes/'normal', passes/'asm', small/'sun')))

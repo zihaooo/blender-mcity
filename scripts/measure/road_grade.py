@@ -36,7 +36,7 @@ NX, NY = X1-X0+1, Y1-Y0+1
 TOP = .115                                  # walk top above the gutter joint
 TRIAL = np.arange(-.40, .301, .01)          # heights tried, metres from the present ground
 SOFT = ('grass', 'gravel', 'sidewalk', 'island', 'sidewalk_refuge', 'sidewalk_warning', 'sidewalk_cut',
-        'sidewalk_tactile', 'sidewalk_pad', 'curb', 'curb_drop', 'curb_gutter')
+        'sidewalk_tactile', 'sidewalk_pad', 'curb', 'curb_drop', 'curb_path', 'curb_gutter')
 S = {}
 
 

@@ -1,15 +1,22 @@
 """Temporary town scenery. Local -Y is the public side of every flat."""
 import json
+from math import radians
 
-from mcity.blender.parts import Instance, Vector, angle, base, cos, ground, np, pi, placements, sin
+from mcity.blender.parts import Instance, Matrix, Vector, angle, base, cos, ground, np, pi, placements, sin
 
 layout = json.loads((placements/'facades.json').read_text())
-# The layout names each tone after a real object. These are the tones measured on the flats:
-# facade_002 has white siding with lemon casings, facade_003 is a faded print.
+# The layout names each tone after a real object. facade_002 has white siding with lemon casings.
 EAST = {'cream':'trim','gold':'pale_yellow'}
-PRINT = {'oxide':'print_rose','banner_blue':'print_blue','window':'print_glass','bronze':'print_umber',
-         'pane':'print_pale','driftwood':'print_taupe',
-         'vermilion':'print_door','awning':'print_awning','plinth':'print_stone'}
+
+# Sign lamp on the flats, as (distance from the wall, height above the foot).
+ARM = [(0,0),(.12,0),(.2,0),(.235,.008),(.262,.028),(.285,.06),(.31,.097),(.345,.13),(.39,.148),(.43,.15),
+       (.475,.138),(.515,.108),(.542,.068),(.556,.02),(.56,-.04),(.56,-.16)]
+FOOT = [(0,.067),(.02,.067),(.034,.05),(.04,.02)]                       # distance, radius
+SOCKET = [(-.155,.045),(-.168,.055),(-.285,.077),(-.3,.077)]            # height, radius
+# Rings of the oblique shade: the point nearest to the wall, the farthest point, half the width.
+SHADE = [((.483,-.3),(.637,-.3),.077),((.46,-.306),(.652,-.32),.09),((.435,-.318),(.665,-.35),.11),
+         ((.413,-.337),(.675,-.4),.138),((.404,-.358),(.68,-.47),.164),((.402,-.376),(.683,-.54),.177),
+         ((.41,-.39),(.683,-.603),.177)]
 
 
 def tone(value,names):
@@ -20,8 +27,14 @@ def tone(value,names):
 
 for part in ('openings','bands'):
     layout['east'][part] = tone(layout['east'][part],EAST)
-for part in ('print','arches'):
-    layout['historic'][part] = tone(layout['historic'][part],PRINT)
+
+
+class Front(Instance):
+    """Row of flats. Some stand up to 14 cm in front of the common line: out is that of the flat being built."""
+    out = 0.
+
+    def add(self,label,mat,verts,faces,path=None):
+        super().add(label,mat,[(x,y-self.out,z) for x,y,z in verts],faces,path)
 
 
 def frame(o,x,width,bottom,top,plain,tall,backed=True):
@@ -106,75 +119,145 @@ def opening(o,at,z,row):
         o.box('pull','zinc',(b-.07,-.05,low+1),(.03,.045,.22))
 
 
-def shade(o,x,z):
-    # Gooseneck with a flared enamel shade, unlit.
-    o.rod('mount','iron',(x,0,z),(x,-.076,z),.067)
-    arc=[(x,-.065-.223*(1-cos(a)),z+.188*sin(a)) for a in np.linspace(0,pi,13)]
-    for p,q in zip(arc,arc[1:]):
-        o.rod('neck','iron',p,q,.017,n=8)
-    o.post('socket','iron',x,-.51,z-.119,z,.058,n=16)
-    o.post('shade','iron',x,-.51,z-.211,z-.117,.161,.063,n=24)
-    o.post('bulb','trim',x,-.51,z-.237,z-.21,.044,.061)
+def shade(o,at,z,row):
+    """Unlit sign lamp on a gooseneck. Its shade opens downwards and towards the wall."""
+    o.smooth |= {'mount','neck','socket','shade'}
+    d,level = row[:2]
+    foot = Vector((at(d),0,z(level)))
+    o.tube('mount','iron',[foot+Vector((0,-v,0)) for v,_ in FOOT],[r for _,r in FOOT],n=24)
+    if len(row)==2:
+        return
+    d,reach,level,droop,swing = row[2:]
+    turn = Matrix.Rotation(radians(swing),3,'Z') @ Matrix.Rotation(radians(droop),3,'X')
+    start = Vector((at(d),-reach,z(level)))
+
+    def place(a,v,w):
+        return start+turn@Vector((a,-v,w))
+
+    o.tube('neck','iron',[foot,*[place(0,*p) for p in ARM]],.0105,n=10)
+    axis = ARM[-1][0]
+    o.tube('socket','iron',[place(0,axis,w) for w,_ in SOCKET],[r for _,r in SOCKET],n=24)
+    n = 32
+    rings = []
+    for thick,rows in ((0,SHADE),(.004,SHADE[::-1])):
+        for (v0,w0),(v1,w1),half in rows:
+            k = 1-thick/half
+            for t in np.arange(n)*2*pi/n:
+                a,c = k*half*cos(t),k*sin(t)
+                rings.append(place(a,(v0+v1+c*(v1-v0))/2,(w0+w1+c*(w1-w0))/2-thick*(w0>-.31)))
+    m = len(rings)
+    o.add('shade','iron',rings,[tuple(range(n-1,-1,-1)),tuple(range(m-n,m)),
+          *[(j+i,j+(i+1)%n,j+n+(i+1)%n,j+n+i) for j in range(0,m-n,n) for i in range(n)]])
+
+
+def flat(o,label,mat,shape,layer):
+    """Printed shape in front of the wall, one step per layer. The outline runs counter-clockwise as seen."""
+    y,n = -.004-.006*layer,len(shape)
+    o.add(label,mat,[(q,y+k,w) for k in (-.0025,.0025) for q,w in shape],
+          [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i+n,(i+1)%n+n,(i+1)%n,i) for i in range(n)]])
 
 
 def printed(o,length,bottom,top):
     """Two-storey townscape printed on a flat. Keep its relief shallow."""
     z = lambda level: level-o.start.z
     u = lambda d: length/2-d      # the layout counts from the east end
-    for d0,d1,low,high,mat,layer in layout['historic']['print']:
+    data = layout['historic']
+    for d0,d1,low,high,mat,layer in data['print']:
         panel(o,'print',mat,u(d1),u(d0),max(bottom,z(low)),min(top,z(high)),-.004-.006*layer,.005)
-    for d,half,sill,spring,trim in layout['historic']['arches']:
-        for r,low,mat,y in ((half+.06,sill-.05,trim,-.013),(half,sill,'print_glass',-.019)):
-            ring = [(u(d)+r*cos(a),z(spring)+r*sin(a)) for a in np.linspace(0,pi,13)]
-            ring = [(u(d)+r,z(low)),*ring,(u(d)-r,z(low))]
-            n = len(ring)
-            o.add('arch',mat,[(q,y+k,w) for k in (-.0025,.0025) for q,w in ring],
-                  [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i+n,(i+1)%n+n,(i+1)%n,i) for i in range(n)]])
+    for d,half,sill,spring,frame,pane,hood in data['arches']:
+        def arch(r,low):
+            return [(u(d)-r,z(low)),(u(d)+r,z(low)),*[(u(d)+r*cos(a),z(spring)+r*sin(a)) for a in np.linspace(0,pi,13)]]
+        if hood:
+            flat(o,'arch',hood,arch(half+.16,spring-.05),1)
+        flat(o,'arch',frame,arch(half+.055,sill-.04),2)
+        flat(o,'arch',pane,arch(half,sill),3)
+    for d,level,r,mat,layer in data['discs']:
+        flat(o,'disc',mat,[(u(d)+r*cos(a),z(level)+r*sin(a)) for a in np.arange(20)*pi/10],layer)
+    for shape,mat,layer in data['shapes']:
+        shape = [(u(d),z(level)) for d,level in shape]
+        area = sum(p[0]*q[1]-q[0]*p[1] for p,q in zip(shape,shape[1:]+shape[:1]))
+        flat(o,'shape',mat,shape if area>0 else shape[::-1],layer)
 
 
-def shopfront(o,at,spec,length,bottom,top):
+def shingles(o,mat,u0,u1,z0,z1):
+    """Courses of shingles: each one leans out over the course below it."""
+    n = round((z1-z0)/.2)
+    for j in range(n):
+        low,high = z0+(z1-z0)*j/n,z0+(z1-z0)*(j+1)/n
+        side = [(0,low),(-.072,low),(-.05,high),(0,high)]
+        o.add('band',mat,[(u,y,w) for u in (u0,u1) for y,w in side],
+              [(0,1,2,3),(7,6,5,4),*[(i+4,(i+1)%4+4,(i+1)%4,i) for i in range(4)]])
+
+
+def shopfront(o,at,spec,sections,bottom,top):
+    """Everything on and behind the skin. bottom and top give the edges of the flat at a distance."""
     z = lambda level: level-o.start.z
+
+    def stand(d):
+        o.out = next(s[3] for s in sections if d<=s[0]+.01)
+
+    def pieces(d0,d1):
+        """The stretch d0 to d1, cut where one flat ends and the next begins."""
+        cuts = [d0,*[s[0] for s in sections if d0+.02<s[0]<d1-.02],d1]
+        for a,b in zip(cuts,cuts[1:]):
+            stand((a+b)/2)
+            yield a,b
+
+    length = sections[-1][0]
     for row in spec['openings']:
+        stand((row[0]+row[1])/2)
         opening(o,at,z,row)
     for d0,d1,low,high,mat in spec['base']:
-        panel(o,'plinth',mat,at(d0),at(d1),z(low),z(high),-.02,.04)
-        if mat=='brick':
-            panel(o,'cap','trim',at(d0),at(d1),z(high),z(high)+.03,-.025,.055)
+        for a,b in pieces(d0,d1):
+            panel(o,'plinth',mat,at(a),at(b),z(low),z(high),-.02,.04)
+            if mat=='brick':
+                panel(o,'cap','trim',at(a),at(b),z(high),z(high)+.03,-.025,.055)
     for d0,d1,low,high,mat in spec['bands']:
-        panel(o,'band',mat,at(d0),at(min(d1,length)),z(low),z(high),-.018,.036)
+        for a,b in pieces(d0,min(d1,length)):
+            if mat=='shingle':
+                shingles(o,mat,at(a),at(b),z(low),z(high))
+            else:
+                panel(o,'band',mat,at(a),at(b),z(low),z(high),-.018,.036)
     for label,d,level,size in spec['text']:
-        o.text(label,(at(d),-.045,z(level)),size,'white').rotation_euler.z=0
-    for d,level in spec['shades']:
-        shade(o,at(d),z(level))
+        stand(d)
+        o.text(label,(at(d),-.045-o.out,z(level)),size,'white').rotation_euler.z=0
+    for row in spec['shades']:
+        stand(row[0])
+        if any(mat=='shingle' and d0<row[0]<d1 and low<row[1]<high for d0,d1,low,high,mat in spec['bands']):
+            o.out += .06
+        shade(o,at,z,row)
     start = 0
     for end,mat in spec['sheathing']:
-        panel(o,'back',mat,at(start),at(min(end,length)),bottom,top(end),.036,.032)
+        for a,b in pieces(start,min(end,length)):
+            panel(o,'back',mat,at(a),at(b),bottom((a+b)/2),top((a+b)/2),.036,.032)
         start = end
     for d0,d1,low,high in spec['back_panels']:
-        panel(o,'window_back','window_back',at(d0),at(d1),z(low),z(high),.058,.012)
+        for a,b in pieces(d0,d1):
+            panel(o,'window_back','window_back',at(a),at(b),z(low),z(high),.058,.012)
+    o.out = 0.
 
 
 def facade(a,b,h,style,sections):
     if style=='historic':
         a,b=b,a
     length=(Vector(a)-Vector(b)).length
-    o=Instance('facade',base((Vector(a)+Vector(b))/2),angle(a,b))
+    o=Front('facade',base((Vector(a)+Vector(b))/2),angle(a,b))
     o.obj['style']=style
     plain,tall=style=='plain',style=='historic'
     shop=layout.get(style) if style in ('west','east') else None
+    sections=[(length if i==len(sections)-1 else end,z,color,out[0] if out else 0.) for i,(end,z,color,*out) in enumerate(sections)]
     def at(d):
         return d-length/2
     def top(d):
-        return next(z for end,z,_ in sections if d<=end+.01)-o.start.z
-    start=low=0
-    for j,(end,z,color) in enumerate(sections):
-        if j==len(sections)-1:
-            end=length
+        return next(z for end,z,*_ in sections if d<=end+.01)-o.start.z
+    def low(d):
+        return top(d)-h+.08
+    start=0
+    for j,(end,z,color,o.out) in enumerate(sections):
         t=z-o.start.z
         x=at((end+start)/2)
         w=end-start
         bottom=t-h+.08
-        low=min(low,bottom) if j else bottom
         frame(o,x,w,bottom,t,plain,tall,not shop)
         skin = EAST.get(color,color) if style=='east' else color
         o.box('skin',skin,(x,.01,(bottom+t)/2),(w,.02,t-bottom))
@@ -183,8 +266,9 @@ def facade(a,b,h,style,sections):
             for dx in np.arange(.07,w,.165):
                 o.box('rib',skin,(at(start+dx),-.009,(bottom+t)/2),(.029,.019,t-bottom))
         start=end
+    o.out=0.
     if tall:
         printed(o,length,bottom,t)
     elif shop:
-        shopfront(o,at,shop,length,low,lambda d: top(min(d,sections[-1][0])))
+        shopfront(o,at,shop,sections,low,top)
     o.finish()

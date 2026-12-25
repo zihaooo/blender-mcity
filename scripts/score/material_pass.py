@@ -69,6 +69,7 @@ def main():
     scene.world.color = (0, 0, 0)
     used = sorted({slot.material.name for o in scene.objects if o.type in ('MESH', 'FONT')
                    for slot in o.material_slots if slot.material})
+    assert len(used) < 1024, f'{len(used)} materials: position_lines.py can tell only 1023 apart'
     if opts.kind == 'material':
         table = [None] + [dict(name=name, base=base_colour(bpy.data.materials[name]),
                                 averaged='average_base_colour' in bpy.data.materials[name]) for name in used]

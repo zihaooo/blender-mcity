@@ -1,20 +1,34 @@
-"""Fixture mounts: a thin stub on the square columns, a block on the round ones, a long arm at four places."""
+"""Fixture mounts: a thin stub on the square columns, a block on the round ones, a jointed arm for the area lights.
+
+`top` is the height of the column in the frame of the lamp."""
+from math import cos, pi, sin
+
+PATH = 'lighting/arm'
 
 
-def arm(o,long_arm,rise=0,face=.0595,circular=False):
+def mount(o,top,face=.0595,circular=False):
     """Returns where the back of the fixture stands, from the axis of the column."""
-    path='lighting/arm'
-    if long_arm:
-        length=.48
-        o.box('cleat','iron',((face+.108)/2,0,9.196+rise),(.112-face,min(.117,2*face),.20),path=path)
-        o.box('arm','slate',(.096+length/2,0,9.211+rise),(length,.076,.094),path=path)
-        for z in (9.148+rise,9.263+rise):
-            o.rod('bolt','zinc',(.094,0,z),(.126,0,z),.011,n=6,path=path)
-        return None
     if circular:
         back = face+.12
-        o.box('arm','slate',((face+back)/2-.01,0,9.194+rise),(back-face+.03,.085,.1),path=path)
+        o.box('arm','slate',((face+back)/2-.01,0,top-.126),(back-face+.03,.085,.1),path=PATH)
         return back
     back = .13
-    o.rod('arm','slate',(face-.01,0,9.193+rise),(back+.02,0,9.193+rise),.015,n=16,path=path)
+    o.rod('arm','slate',(face-.01,0,top-.127),(back+.02,0,top-.127),.015,n=16,path=PATH)
     return back
+
+
+def long_mount(o,top,face=.0595,cable=True):
+    """Tenon with a slip fitter and a knuckle; from there a neck rises to the back of the area light."""
+    z = top-.105
+    o.box('cleat','iron',(face+.012,0,z),(.024,.1,.13),path=PATH)
+    o.rod('tenon','iron',(face,0,z),(.44,0,z+.006),.024,n=16,path=PATH)
+    o.box('fitter','iron',(.155,0,z+.002),(.11,.07,.062),path=PATH)
+    o.box('fitter','iron',(.315,0,z+.004),(.2,.078,.074),path=PATH)
+    for x in (.13,.18,.26,.36):
+        o.rod('bolt','zinc',(x,-.05,z+.004),(x,.05,z+.004),.009,n=6,path=PATH)
+    o.box('knuckle','iron',(.395,0,z-.036),(.05,.05,.05),path=PATH)
+    o.beam('neck','iron',(.4,0,z+.004),(.64,0,z+.072),.07,.06,path=PATH)
+    if cable:   # spare cable, wound to a ring below the arm
+        for r,x in ((.076,.17),(.066,.185)):
+            ring = [(x+.75*r*sin(a),.012*cos(a),z-.03-r+r*cos(a)) for a in (k*pi/9 for k in range(19))]
+            o.tube('cable','wire',ring,.006,8,PATH)

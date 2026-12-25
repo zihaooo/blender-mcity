@@ -8,14 +8,14 @@ import json
 from math import atan
 from mcity.blender.parts import Instance, Matrix, Vector, cos, direction, np, pi, placements, sin, site
 from components.traffic_signs.guide.model import HEIGHT, LAYOUT, inscription
-from components.traffic_signs.overhead.lettering import letters
+from components.traffic_signs.guide.lettering import letters
 from components.traffic_signs.panel.model import INK, panel, rectangle
 
 PATH = 'traffic_control/sign/guide'
 # Lettering of the larger signs, read from photographs resampled onto the plane of each sign.
 LAYOUT.update({
-    'Main St/30': (.762,.135,[('Main',(-.180,.104),(-.076,.076),(-.007,.026),(.062,.080)),('St',(.178,.042),(.216,.024))]),
-    'Wolverine Ave/48': (1.219,.131,[('Wolverine',(-.407,.112),(-.300,.082),(-.231,.024),(-.160,.086),(-.066,.078),(.014,.054),
+    'Main St/30': (.762,[('Main',(-.180,.104),(-.076,.076),(-.007,.026),(.062,.080)),('St',(.178,.042),(.216,.024))]),
+    'Wolverine Ave/48': (1.219,[('Wolverine',(-.407,.112),(-.300,.082),(-.231,.024),(-.160,.086),(-.066,.078),(.014,.054),
         (.070,.026),(.137,.080),(.228,.078)),('Ave',(.350,.050),(.403,.040),(.447,.038))]),
 })
 BLADES = {'Main St':'Main St/30','Wolverine Ave':'Wolverine Ave/48'}
@@ -82,8 +82,8 @@ def badge(o, x, rot):
     outline = half+[(-u,v) for u,v in half[-2:0:-1]]
     x += INK
     panel(o,'block_m','logo',x,0,[(y+u,.090+v) for u,v in outline],rotation=rot)
-    letters(o,x,-.095,.088,[('c',-.508,.050),('i',-.466,.013),('t',-.435,.038),('y',-.386,.064)],
-            series='C',label='city',rotation=rot)
+    letters(o,x,0,-.095,.088,[('c',-.508,.050),('i',-.466,.013),('t',-.435,.038),('y',-.386,.064)],
+            rotation=rot,label='city')
     # The type below is too small to read in any photo.
     panel(o,'small_type','trim',x,0,[(y-.115,-.1455),(y+.115,-.1455),(y+.115,-.1415),(y-.115,-.1415)],rotation=rot)
 
@@ -106,7 +106,7 @@ def arm_sign(k, along, z, rise, words, gap):
     panel(o,'reverse','aluminium',0,0,outline,1,.0025,rotation=rot)
     panel(o,'face','street_green',.0025,0,outline,1,rotation=rot)
     x = .0025+INK
-    letters(o,x,-.088,.185,[(ch,c,w) for ch,(c,w) in zip(words,ARM_WORDS[words])],series='C',label='street_name',rotation=rot)
+    letters(o,x,0,-.088,.185,[(ch,c,w) for ch,(c,w) in zip(words,ARM_WORDS[words])],rotation=rot)
     badge(o,x,rot)
     for y in (.47,-.42):
         d = along-y

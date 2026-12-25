@@ -29,7 +29,7 @@ palette = {
     'wood':'646459','brick':'8e6f61','store':'bdb6ab','ochre':'ce7342','siding':'657580',
     'plinth':'a99f91','trim':'e7e5db','window':'394450','awning':'605b58','metal':'7b8084',
     'navy':'272b3c','shield':'0a5e54','orange':'de6b51','vermilion':'ba3045','gold':'eead6d',
-    'rubber':'252526','tank':'58a9d5','red_dark':'391818','green_dark':'103028',
+    'rubber':'252526','tank':'3e729f','red_dark':'391818','green_dark':'103028',
     'amber_dark':'462e15','fence':'454448','cloth':'2b2a2c','banner':'d7dbd9','banner_blue':'4c86ad','bronze':'483c32','soil':'614532','hedge':'505c46',
     'leaf':'637054','pine':'434e39','bark':'69523b','pane':'94b0c1','rail':'666668',
     'roofing':'6a5a52','driftwood':'77706a','container':'cf8a70',
@@ -40,21 +40,59 @@ palette = {
     # The test pads are the same asphalt as the roads beside them: no tone step in the photos.
     'pad':'7b716a',
     # Pale tan wall of the yard garage. 'siding' is the blue-grey of the painted facades.
-    'garage_siding':'a19a8f',
+    'garage_siding':'a79a8d',
     # Beige siding on the front of the yard office, against its white door in g1092 and g4329.
     'office_siding':'c8b9a8',
+    # Dark lower siding of the yard garage, against the driveway in g1107, and the shaded foot of the office container.
+    'garage_skirt':'524741','oxide_dark':'552420',
+    # Office deck: brown rails and posts, bleached boards.
+    'weathered_wood':'6b5546','deck_board':'9a8a7a',
     # Denim blue shop flat at (33.2,139-151), measured against its white window casing.
     'shop_blue':'637e9b',
     # Faded townscape print on facade_003, each tone measured against the white areas of the same print.
-    'print_cream':'d4c6c1','print_rose':'967376','print_blue':'71808f','print_glass':'5c5860',
-    'print_umber':'514f53','print_pale':'c7cecb','print_taupe':'9c888f',
-    'print_door':'955270','print_awning':'6a626b','print_stone':'b0adaf',
+    'print_rose':'9b6870',
+    'print_cream':'daccc0',
+    'print_blue':'7d99b0',
+    'print_sky':'7f98b1',
+    'print_deep':'3b4a5c',
+    'print_haze':'a6b5c1',
+    'print_pale':'becdd6',
+    'print_yellow':'d6d390',
+    'print_mint':'6eaaa2',
+    'print_door':'9a426e',
+    'print_glass':'525259',
+    'print_black':'3b3538',
+    'print_ink':'70777f',
+    'print_stone':'b0aab0',
+    'print_slate':'858a95',
+    'print_tan':'a0837c',
+    'print_awning':'565261',
+    'print_poster':'c7b4be',
+    'print_sign':'875b5f',
+    'print_mauve':'72626c',
+    'print_taupe':'998a96',
+    'print_umber':'684d54',
+    'print_teal':'85a0ac',
+    'print_curtain':'939cab',
+    'print_shingle':'a9aab4',
+    'print_peach':'d3bcba',
+    'print_navy':'5f708f',
+    'print_valance':'42475a',
+    'print_ivory':'d6d7cf',
+    'print_white':'dfdfdf',
+    'print_leaf':'80a888',
+    # Bronze tint of the bus shelter panes. scripts/build/build.py lists how much of the light it stops.
+    'glass_bronze':'59452c',
     # Yellow plastic of the sand barrels, bollard sleeve and snowmaker. 'yellow' is worn road paint.
     'barrel_yellow':'e2b648',
+    # Bleached plastic of the two tall sand barrels at the gore, against the white ones beside them in July.
+    'barrel_pale':'efe6c3',
     # Fresh paint of the guard posts at the south gate.
     'post_yellow':'efb81c',
     # Yellow window casing and band of facade_002, and a faded sign plaque.
     'pale_yellow':'e9cc79',
+    # Post of the light bollards, against its concrete footing in 88 July views.
+    'bollard_grey':'87888a',
     # Field stones, mean of the ten boulders.
     'boulder':'86807a',
     # Weathered diagonals between the galvanised gantry columns.
@@ -71,8 +109,16 @@ palette = {
     'hydrant_red':'b81c34','hydrant_faded':'b5473f','rust':'74503c',
     # Railway signals, against the white of the gate arm in July: unlit lens and gate bands.
     'flasher_red':'7c2b30','gate_red':'e0444a',
+    # Blue parking meter at (60.0,175.2): sound paint of the head, worn paint of the lower casting.
+    'meter_blue':'0a64b4','meter_worn':'556b7e',
     # Paint of the accessible stalls. 'blue' is the navy roundabout disk.
-    'blue_paint':'8fd1e8'
+    'blue_paint':'8fd1e8',
+    # Painting on the water tower, measured against its white in July: sky, clouds with their brush strokes, hills at the foot.
+    'tower_blue':'589dcb','tower_cloud':'e4e6e4','tower_shade':'a8bad7','tower_hill':'24603f','tower_field':'56b32f',
+    # Measured in July against white devices in the same picture: access points on the lamp columns, the cylinder antenna of
+    # bridge_se, the small boxes of the two west posts, the cabinets and the small cast boxes on signal posts,
+    # and the network cable on the post east_sw.
+    'radio_grey':'98999a','radome':'d3d5c8','box_grey':'bab1a1','cabinet_cream':'cfc6a4','case_grey':'a9acac','cable_blue':'1f5f96'
 }
 
 

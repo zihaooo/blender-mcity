@@ -12,6 +12,7 @@ MATERIALS = {
     'leaf_meadow': ('7b8d54', .42), 'leaf_blade': ('6b7d5b', .42), 'leaf_straw': ('9f946f', .35), 'leaf_reed': ('738967', .4),
     'leaf_cattail': ('6f8269', .36), 'leaf_weed': ('7b8b54', .42), 'leaf_plume': ('b09a78', .35), 'leaf_mauve': ('d0a4a9', .35),
     'leaf_yellow': ('d0a93a', .3), 'leaf_daisy': ('d9d8c6', .3),
+    'leaf_young': ('849342', .45),      # low weeds, relative to the bright stone they stand in, in close July photos
 }
 # height and width: size of the model. blades: count, length range as a share of the height, width, lean, bend, colour.
 # stems: count, height range, leaves per stem, leaf length and width, colour. heads: count, height range, length, width, colour.
@@ -42,6 +43,16 @@ KINDS = {
                        stems=[], heads=[(8, (.8, 1.1), .05, .016, 'leaf_plume')]),
     'dry': dict(height=.55, width=2., blades=[(110, (.35, .8), .009, .3, .4, 'leaf_meadow'), (900, (.5, 1.05), .007, .3, .4, 'leaf_straw')],
                 stems=[(18, (.5, .9), 8, .06, .014, 'leaf_weed')], heads=[(110, (.8, 1.1), .06, .016, 'leaf_plume')]),
+    # Low green carpet, and the single brown stalks of dock in it.
+    'carpet': dict(height=.13, width=2., blades=[(380, (.4, 1.), .008, .5, .6, 'leaf_young'), (70, (.7, 1.3), .006, .4, .4, 'leaf_straw')],
+                   stems=[(340, (.35, 1.), 6, .034, .022, 'leaf_young')], heads=[]),
+    'dock': dict(height=.45, width=.3, blades=[(7, (.2, .4), .03, .6, .6, 'leaf_weed')],
+                 stems=[(2, (.5, .8), 5, .08, .022, 'leaf_weed')], heads=[(3, (.7, 1.05), .16, .022, 'leaf_plume')]),
+    # Weeds in crushed stone: upright shoots, and low mats.
+    'sprouts': dict(height=.2, width=.9, blades=[(12, (.2, .5), .005, .5, .5, 'leaf_straw')],
+                    stems=[(11, (.4, 1.15), 14, .034, .011, 'leaf_young'), (3, (.5, 1.1), 5, .02, .008, 'leaf_plume')], heads=[]),
+    'mat': dict(height=.08, width=.5, blades=[(60, (.4, 1.), .006, .7, .6, 'leaf_young')],
+                stems=[(45, (.4, 1.), 8, .026, .011, 'leaf_young')], heads=[]),
 }
 MODELS = 3
 library = {}

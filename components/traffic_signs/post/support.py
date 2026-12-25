@@ -5,9 +5,8 @@ from components.street_lamps.pole.foundation import grade
 from components.traffic_signs.panel.model import IN, Matrix, Vector, pi, sin, cos
 
 
-def perforated(o,top,count,half=IN):
+def perforated(o,top,count,half=IN,path='traffic_control/sign/post'):
     """Square tube with hollow walls and 7/16 inch holes on 1 inch pitch. Half is half its width."""
-    path='traffic_control/sign/post'
     # Build four pierced sheet walls. Use a regular grid around each opening
     # so each hole has a connected inner wall and the post remains hollow.
     n=12
@@ -81,10 +80,14 @@ def seat(o,half):
 
 def bolted(o,top,half=.75*IN,sleeve=.30):
     """Square post in a perforated sleeve on a plate that is bolted to the walk."""
-    path='traffic_control/sign/post'
     z = grade(o)
     perforated(o,top,math.ceil((top-z-.012)/IN),half)
-    perforated(o,z+sleeve,math.floor((sleeve-.012)/IN),half+.125*IN)
+    footing(o,z,half,sleeve)
+
+
+def footing(o,z,half=.75*IN,sleeve=.30,path='traffic_control/sign/post'):
+    """Bolted plate at height z with its sleeve, for a post whose half width is given."""
+    perforated(o,z+sleeve,math.floor((sleeve-.012)/IN),half+.125*IN,path)
     w,c = .075,.022
     ring = [(-w,-w+c),(-w+c,-w),(w-c,-w),(w,-w+c),(w,w-c),(w-c,w),(-w+c,w),(-w,w-c)]
     n = len(ring)

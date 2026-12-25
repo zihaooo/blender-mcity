@@ -5,7 +5,7 @@ from .crossing import solar_crossings
 
 
 def ped(o,z,hand,side=1,size=30):
-    # A 30 in crossing sign, or the 24 in one with its smaller arrow plaque.
+    # A 30 in or 24 in crossing sign above a 24 x 12 in arrow plaque.
     # '30s' is the plain yellow 30 in sign above the small plaque.
     if size=='30s':
         x = diamond(o,z,'crossing_yellow',30*IN,side)
@@ -19,9 +19,12 @@ def ped(o,z,hand,side=1,size=30):
     # The large one is fluorescent above a faded plaque.
     x = diamond(o,z,'crossing_yellow' if size==30 else 'warning_yellow',size*IN,side,.095)
     walker(o,x,z,side,k)
-    low = z-(.77 if size==30 else .576)
-    x = board(o,low,*((.68,.33) if size==30 else (24*IN,12*IN)),'pale_yellow' if size==30 else 'warning_yellow',side,.095)
-    arrow(o,x,low,(-hand*.21*k,.103*k),(hand*.21*k,-.112*k),.078*k,side)
+    low = z-(.68 if size==30 else .576)
+    x = board(o,low,24*IN,12*IN,'pale_yellow' if size==30 else 'warning_yellow',side,.095)
+    if size==30:        # plaque measured at N24 2817/2 and 2813/2
+        arrow(o,x,low,(-hand*.15,.09),(hand*.15,-.095),.062,side)
+    else:
+        arrow(o,x,low,(-hand*.168,.0824),(hand*.168,-.0896),.0624,side)
 
 
 def fasteners(o,x,z,spacing):
@@ -107,8 +110,9 @@ def warning(o,z,kind,width=None):
             arrow(o,x,z,(0,.13),(0,.392),.081)
         elif kind=='freeway':
             from components.traffic_signs.panel.alphabet import legend
-            legend(o,'PAVEMENT',x,z+.069,.092,width=.571)
-            legend(o,'ENDS',x,z-.068,.092)
+            # Read on the plate at g1921/2, g1917/2 and N24 6676/3.
+            legend(o,'PAVEMENT',x,z+.045,5*IN,y=-.013,width=.707)
+            legend(o,'ENDS',x,z-.154,5*IN,y=-.004,width=.341)
 
 
 def cross_ahead(o,z):

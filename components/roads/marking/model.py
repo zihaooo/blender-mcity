@@ -64,12 +64,12 @@ def paint(layers):
         for width, points, *pattern in MARKINGS[name]:
             stripe(points, width, colour, *pattern)
     # Hatched bays: parallel bars clipped at the outline of the bay.
-    for corners, start, pitch, slope, width, count in MARKINGS['hatches']:
+    for corners, start, pitch, slope, width, count, *colour in MARKINGS['hatches']:
         bay = sh.Polygon(corners)
         for i in range(count):
             x, y = start[0] + i*pitch, start[1]
             axis = sh.LineString([(x-4,y-4*slope),(x+4,y+4*slope)])
-            white.append(axis.buffer(width/2).intersection(bay))
+            (maize if colour == ['yellow'] else white).append(axis.buffer(width/2).intersection(bay))
     keep = layers['segment'].difference(sh.union_all([
         v for k,v in layers.items() if k.startswith('sidewalk') or k in ('curb','island')]))
     white = sh.union_all(white).intersection(keep)

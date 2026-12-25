@@ -1,15 +1,20 @@
 """Buildings / test frame. Dimensions in metres.
 
 Two lines of four square galvanized columns carry round timber beams, one per
-bay. Steel ropes with strings of clips and insulator rods brace the column heads
-against each other and against anchors in the ground. Loose cords hang from the
-beams, and every column has a hand winch for its beam on the road side.
+bay. Steel ropes brace the column heads against each other and against anchors in
+the ground. Each rope ends in a clipped loop on a shackle, and all but the guys
+have a turnbuckle near one end. Loose cords hang from the beams, and every column
+has a hand winch for its beam on the road side.
 """
+from components.traffic_lights.wire.model import curve
 from mcity.blender.parts import Instance, Vector, angle, cos, ground, np, pi, sin, site
 
 BEAM = 6.24
 TOP = BEAM+.61
-EYE = BEAM+.42            # ropes end at the head plates
+EYE = BEAM+.42            # upper holes of the head plates, for the guys
+LOW = EYE-.1              # lower holes, for the ropes along the line and straight across
+HIGH = EYE+.055           # lugs between the plates, for the ropes that cross in a bay
+WING = .225               # half width of the head plates
 AXIS = BEAM-.09           # middle of the timbers
 WINCH = BEAM-5.31
 UP = Vector((0,0,1))
@@ -20,12 +25,12 @@ def column(o, x, foot, road, bays, row):
     o.box('column','zinc',(x,0,(TOP+foot)/2),(.155,.155,TOP-foot))
     o.box('cap','metal',(x,0,TOP+.004),(.17,.17,.008))
     # Two crossing head plates with cut lower corners.
-    side = [(-.26,TOP-.03),(-.26,TOP-.24),(-.1,TOP-.42),(.1,TOP-.42),(.26,TOP-.24),(.26,TOP-.03)]
+    side = [(-WING,TOP-.03),(-WING,TOP-.24),(-.1,TOP-.42),(.1,TOP-.42),(WING,TOP-.24),(WING,TOP-.03)]
     faces = [(5,4,3,2,1,0),(6,7,8,9,10,11),*[(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)]]
     o.add('head_plate','zinc',[(x+t,v,z) for t in (-.007,.007) for v,z in side],faces)
     o.add('head_plate','zinc',[(x+v,t,z) for t in (.007,-.007) for v,z in side],faces)
     for s in bays:
-        o.box('end_plate','zinc',(x+s*.086,0,AXIS+.01),(.016,.52,.51))
+        o.box('end_plate','zinc',(x+s*.086,0,AXIS-.005),(.016,.496,.51))
         for y in (-.118,.118):
             for z in (-.09,.09):
                 o.box('cleat','metal',(x+s*.234,y,AXIS+z),(.28,.045,.07))
@@ -132,26 +137,77 @@ def winch(o, x, road, row):
             solid(o,'strap','iron',verts,faces)
 
 
-def rope(o, p, q, sag=0., strings=(True,True)):
-    """Steel rope from p to q. A string holds two groups of clips with an insulator rod between them."""
+def clip(o, p, axis):
+    """Rope clip: a saddle on the rope with the two legs of its U-bolt on one side."""
+    side = axis.cross(UP).normalized()
+    up = side.cross(axis)
+    o.beam('clip','slate',p-axis*.017,p+axis*.017,.036,.03)
+    for s in (-.013,.013):
+        o.rod('clip','slate',p+side*s-up*.01,p+side*s-up*.05,.009,.006,6)
+
+
+def loop(o, a, b, width=.028):
+    """The rope turned back round a thimble, from its far end a to the point b where its two parts meet."""
+    d = b-a
+    side = d.normalized().cross(UP).normalized()
+    up = side.cross(d.normalized())
+    half = [(1,0),(.8,.45),(.5,.9),(.22,1),(.06,.62),(0,0)]
+    o.tube('rope','iron',[a+d*t+up*w*width for t,w in half]+[a+d*t-up*w*width for t,w in half[-2::-1]],.009,6)
+
+
+def shackle(o, eye, axis):
+    """Bow through the hole of a head plate, which lies behind the end of the rope."""
+    side = axis.cross(UP).normalized()
+    bow = [eye-axis*.05+side*.02,eye-axis*.01+side*.021,eye+axis*.018+side*.012,
+           eye+axis*.018-side*.012,eye-axis*.01-side*.021,eye-axis*.05-side*.02]
+    o.tube('shackle','metal',bow,.0085,8)
+    o.rod('shackle_pin','rust',eye-axis*.045-side*.034,eye-axis*.045+side*.034,.0105,n=8)
+
+
+def ending(o, at, count=4):
+    """Loop and clips at the end of a rope. at gives the point at a distance from the end."""
+    axis = (at(.2)-at(0)).normalized()
+    shackle(o,at(0),axis)
+    loop(o,at(.005),at(.17))
+    for k in range(count):
+        clip(o,at(.2+.105*k),axis)
+
+
+def turnbuckle(o, at, start, reach):
+    """Turnbuckle between two clipped loops, start metres from the end of a rope of length reach."""
+    axis = (at(start+1)-at(start)).normalized()
+    side = axis.cross(UP).normalized()
+    for k in range(4):
+        clip(o,at(start+.105*k),axis)
+    loop(o,at(start+.52),at(start+.35))
+    o.rod('turnbuckle','metal',at(start+.5),at(start+.7),.011,n=8)
+    for s in (-.017,.017):
+        o.rod('turnbuckle','zinc',at(start+.68)+side*s,at(start+1.02)+side*s,.009,n=8)
+    for d in (.67,1.01):
+        o.rod('turnbuckle','zinc',at(start+d),at(start+d+.03),.026,n=10)
+    o.rod('turnbuckle','metal',at(start+1.),at(start+1.23),.011,n=8)
+    loop(o,at(start+1.21),at(start+1.38))
+    for k in range(5):
+        if start+1.42+.105*k < reach-.62:
+            clip(o,at(start+1.42+.105*k),axis)
+
+
+def rope(o, p, q, sag=0., tighten=None):
+    """Steel rope from hole p to hole q. tighten is the distance of its turnbuckle string from p."""
     p,q = Vector(p),Vector(q)
-    n = 13 if sag else 2
-    pts = [p.lerp(q,t)-UP*(4*sag*t*(1-t)) for t in np.linspace(0,1,n)]
-    for a,b in zip(pts,pts[1:]):
-        o.rod('rope','iron',a,b,.0085,n=6)
     reach = (q-p).length
-    for end,wanted in zip((p,q),strings):
-        if not wanted:
-            continue
-        def at(d):
-            t = d/reach if end is p else 1-d/reach
-            return p.lerp(q,t)-UP*(4*sag*t*(1-t))
-        short = reach<5
-        for a,b in ((.12,.6),) if short else ((.12,.66),(1.5,2.05)):
-            for d in np.arange(a,b,.108):
-                o.rod('clip','slate',at(d),at(d+.032),.034,.026,8)
-        if not short:
-            o.rod('insulator','bronze',at(.8),at(1.4),.017,n=8)
+    along = lambda t: p.lerp(q,t)-UP*(4*sag*t*(1-t))
+    near = lambda d: along(d/reach)
+    far = lambda d: along(1-d/reach)
+    # The turnbuckle takes the place of the rope, the loops that of its ends.
+    runs = [(.165,reach-.165)] if tighten is None else [(.165,tighten+.36),(tighten+1.37,reach-.165)]
+    for a,b in runs:
+        n = max(1,round((b-a)/1.1)) if sag else 1
+        o.tube('rope','iron',[near(a+(b-a)*i/n) for i in range(n+1)],.0085,6)
+    ending(o,near)
+    ending(o,far)
+    if tighten is not None:
+        turnbuckle(o,near,tighten,reach)
 
 
 def guy(o, head, ground_point, eye):
@@ -186,17 +242,13 @@ def guy(o, head, ground_point, eye):
         bar('turnbuckle','metal',d,d+.03,.026,n=10)
     bar('turnbuckle','metal',1.86,2.02,.011)
     ring(2.0,.17,.034)
-    bar('rope','iron',2.14,(head-low).length-eye,.0085)
+    top = (head-low).length-eye
+    bar('rope','iron',2.14,top-.165,.0085)
     bar('rope','iron',2.14,2.72,.0085,.018)
     for d in (.2,.3,.42,.53,.86,.96,1.06,1.16,2.2,2.3,2.4,2.5,2.6):
         if d>deep:
-            o.rod('clip','slate',at(d,.009),at(d+.03,.009),.032,.026,8)
-    # The string at the head, with an insulator rod in the middle.
-    top = (head-low).length-eye
-    for a,b in ((.12,.66),(1.5,2.05)):
-        for d in np.arange(a,b,.108):
-            o.rod('clip','slate',at(top-float(d)),at(top-float(d)-.032),.034,.026,8)
-    bar('insulator','bronze',top-1.4,top-.8,.017)
+            clip(o,at(d+.015,.009),line)
+    ending(o,lambda d: at(top-d))
 
 
 def slack(o, p, q, drop, sag):
@@ -209,50 +261,64 @@ def slack(o, p, q, drop, sag):
     for s,e in ((p,a),(q,b)):
         axis = (e-s).normalized()
         for d in np.arange(.14,1.25,.14):
-            o.rod('clip','slate',s+axis*float(d),s+axis*float(d+.032),.034,.026,8)
+            clip(o,s+axis*float(d+.016),axis)
 
 
 def frames():
-    lines,beams = site['frames'],site['frame_beams']
-    slopes = [(high-low)/(Vector(b)-Vector(a)).length for (a,b),(low,high) in zip(lines,beams,strict=True)]
-    for k,((a,b),(low,high)) in enumerate(zip(lines,beams,strict=True)):
-        # The beam climbs with the road. Build it level at its low end, then
-        # shear the assembly, so that the columns stay plumb.
+    lines,beams,heights = site['frames'],site['frame_beams'],site['frame_heights']
+    lengths = [(Vector(b)-Vector(a)).length for a,b in lines]
+    stands = [(0,*inner,length) for inner,length in zip(site['frame_inner'],lengths,strict=True)]
+    def rise(k, x):
+        """The beams climb with the road; each column head stands a little above or below that line."""
+        low,high = beams[k]
+        return (high-low)*x/lengths[k]+float(np.interp(x,stands[k],heights[k]))
+    for k,((a,b),(low,_)) in enumerate(zip(lines,beams,strict=True)):
+        # Build the line level at its low end, then shear it, so that the columns stay plumb.
         o = Instance('test_frame',(*a,low-BEAM),angle(a,b))
-        length = (Vector(a)-Vector(b)).length
-        slope = slopes[k]
         road = 1 if k else -1
-        stations = (0,*site['frame_inner'][k],length)
+        stations = stands[k]
         for i,x in enumerate(stations):
-            grade = ground(*Vector(a).lerp(Vector(b),x/length))-o.start.z
-            column(o,x,grade-.4-slope*x,road,(1,) if i==0 else (-1,) if i==3 else (-1,1),site['frame_winches'][k][i])
-            ax,ay,along,back,eye = site['frame_guys'][k][i]
+            grade = ground(*Vector(a).lerp(Vector(b),x/lengths[k]))-o.start.z
+            column(o,x,grade-.4-rise(k,x),road,(1,) if i==0 else (-1,) if i==3 else (-1,1),site['frame_winches'][k][i])
+            ax,ay,along,back,eye,hole = site['frame_guys'][k][i]
             end = o.local((ax,ay,ground(ax,ay)))
-            guy(o,(x+along,-road*back,EYE),end-UP*slope*end.x,eye)
-        for u,v in zip(stations,stations[1:]):
+            guy(o,(x+along,-road*back,EYE+hole),end-UP*rise(k,end.x),eye)
+        for i,(u,v) in enumerate(zip(stations,stations[1:])):
             o.rod('beam','wood',(u+.095,0,AXIS),(v-.095,0,AXIS),.131,n=20)
-            rope(o,(u+.24,0,EYE),(v-.24,0,EYE),strings=(v-u>5,v-u>5))
+            first,sag,tighten = site['frame_bays'][k][i]
+            p,q = Vector((u+WING+.015,0,LOW)),Vector((v-WING-.015,0,LOW))
+            rope(o,*((p,q) if first==i else (q,p)),sag,tighten)
         for run in site['frame_strands'][k]:
             # Loose cords, given as station and height against the beam.
             pts = [Vector((s,-road*.02*(-1)**i,BEAM+z)) for i,(s,z) in enumerate(run)]
             pts[0].z = AXIS-.1
+            line = pts[:1]
             for p,q in zip(pts,pts[1:]):
-                o.rod('cord','bronze',p,q,.0055,n=6)
+                # Straight between the listed points, round at each of them.
+                if (q-p).length > .5:
+                    line += [p+(q-p).normalized()*.2,q+(p-q).normalized()*.2]
+                line.append(q)
+            o.tube('cord','bronze',curve(line),.0055,6)
         if k==0:
             # Ropes across the road: straight ones at the ends, a crossing pair in each bay and two slack ones.
-            (c,d),(l2,h2) = lines[1],beams[1]
-            span = (Vector(c)-Vector(d)).length
-            opposite = (0,*site['frame_inner'][1],span)
+            (c,d),(other,_) = lines[1],beams[1]
             def far(i,z):
-                p = Vector(c).lerp(Vector(d),opposite[i]/span)
-                p = o.local((*p,l2+(h2-l2)*opposite[i]/span+z-BEAM))
-                p.y += .24
-                return p-UP*slope*p.x
-            for i,j in ((0,0),(3,3),(0,1),(1,0),(1,2),(2,1),(2,3),(3,2)):
-                rope(o,(stations[i],-.24,EYE),far(j,EYE),.05)
+                """Point on the axis of a column of the other line."""
+                x = stands[1][i]
+                p = o.local((*Vector(c).lerp(Vector(d),x/lengths[1]),other+z-BEAM+rise(1,x)))
+                return p-UP*rise(0,p.x)
+            for i,j,sag,tighten in site['frame_across']:
+                z = LOW if i==j else HIGH
+                p,q = Vector((stations[i],0,z)),far(j,z)
+                way = Vector((*(q-p).xy,0)).normalized()
+                if i!=j:
+                    # A lug between two head plates points along the rope.
+                    for m,s in ((p,way),(q,-way)):
+                        o.beam('head_lug','zinc',m+s*.05,m+s*.215,.01,.13)
+                rope(o,p+way*(WING+.015),q-way*(WING+.015),sag,tighten)
             for row in site['frame_slack']:
                 i,(near,away) = row['at'],row['rise']
-                slack(o,(stations[i],-.24,BEAM+near),far(i,BEAM+away),row['drop'],row['sag'])
+                slack(o,(stations[i],-.24,BEAM+near),far(i,BEAM+away)+Vector((0,.24,0)),row['drop'],row['sag'])
         for verts,_ in o.parts.values():
-            verts[:] = [(u,v,w+slope*u) for u,v,w in verts]
+            verts[:] = [(u,v,w+rise(k,u)) for u,v,w in verts]
         o.finish()

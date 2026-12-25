@@ -80,6 +80,43 @@ def rolled_curb(xy):
     return np.interp(r, *np.transpose(south['profile'])) if 'profile' in south else 0.*r
 
 
+def test_slab(ground):
+    """The ground with the concrete hump on the south-east pad: a level top and four even slopes with straight ridges
+    between its measured corners."""
+    data = json.loads((ROOT/'layout/roads.json').read_text())
+    foot, top = np.array(data['test_slab']), np.array(data['test_slab_top']['corners'])
+    low, high = ground(foot), data['test_slab_top']['z']
+
+    def side(p, i):
+        """Position along the foot and up the slope, both 0 to 1, of points on one side."""
+        k = (i+1) % len(foot)
+        a, b, c = foot[k]-foot[i], top[i]-foot[i], top[k]-top[i]-foot[k]+foot[i]
+        u, v = np.full((2, len(p)), .5)
+        for _ in range(12):
+            miss = foot[i]+u[:, None]*a+v[:, None]*b+(u*v)[:, None]*c-p
+            du, dv = a+v[:, None]*c, b+u[:, None]*c
+            det = du[:, 0]*dv[:, 1]-du[:, 1]*dv[:, 0]
+            u = u-(miss[:, 0]*dv[:, 1]-miss[:, 1]*dv[:, 0])/det
+            v = v-(du[:, 0]*miss[:, 1]-du[:, 1]*miss[:, 0])/det
+        return np.clip(u, 0, 1), np.clip(v, 0, 1), k
+
+    def blend(xy):
+        xy = np.asarray(xy, float)
+        out = np.array(ground(xy), float)
+        out[sh.intersects_xy(sh.Polygon(top), xy[..., 0], xy[..., 1])] = high
+        for i in range(len(foot)):
+            on = sh.intersects_xy(sh.Polygon([foot[i], foot[(i+1) % len(foot)], top[(i+1) % len(foot)], top[i]]), xy[..., 0], xy[..., 1])
+            if on.any():
+                u, v, k = side(xy[on], i)
+                edge = (1-u)*low[i]+u*low[k]
+                # The foot follows the waves of the pad, which fade out over the lowest fifth of the slope.
+                t = np.clip(v/.2, 0, 1)
+                waves = ground(foot[i]+u[:, None]*(foot[k]-foot[i]))-edge
+                out[on] = (1-v)*edge+v*high+(1-t*t*(3-2*t))*waves
+        return out
+    return blend
+
+
 def hill():
     """Grassy hill beyond the east fence: its height, and its weight, which is zero inside the fence."""
     data = json.loads((ROOT/'layout/hill.json').read_text())
@@ -103,8 +140,8 @@ def hill():
     return blend
 
 
-def surface(include_n24=True, terrain=True, road=True):
-    """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays."""
+def surface(include_n24=True, terrain=True, road=True, hump=True):
+    """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays. hump: with the concrete slab on the south-east pad."""
     grid = np.load(WORK / 'ground.npz')['height']
     # At the undriven eastern bend a cluster of elevated SfM features
     # pulls the fitted grade up. Blend the surveyed profiles at the knots.
@@ -161,7 +198,8 @@ def surface(include_n24=True, terrain=True, road=True):
     if not terrain:
         return lambda xy: sum(part(xy) for part in parts)
     rise = hill()
-    return lambda xy: rise(xy, sum(part(xy) for part in parts))
+    ground = lambda xy: rise(xy, sum(part(xy) for part in parts))
+    return test_slab(ground) if hump else ground
 
 
 def fit():

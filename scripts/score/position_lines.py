@@ -8,7 +8,8 @@ each direction a face can point (a curb's face is not as bright as its top). The
 aligns the two is the position error across the boundary, in metres on the ground.
 Curves are averaged over the cameras and a metre along the boundary.
 
-Shifts are positive away from the road (surfaces) or out of the paint (markings).
+Shifts are positive away from the road (surfaces). For markings they are positive into the
+paint, at a hole in the paint out of it; the score uses only their size.
 Search range is +-1 m. A larger error is reported as unmatched, never as a number.
 
 Inputs: scripts/score/material_pass.py --kind material and --kind normal, render.py
@@ -35,9 +36,12 @@ from mcity.classes import family, having
 from mcity.review import stem
 
 GROUND = sorted(having('ground'))   # a list: np.isin finds nothing in a set
-RANK = {'asphalt': 0, 'pad': 0, 'lane': 0, 'blue': 0, 'concrete': 1, 'curb': 2, 'tactile': 2, 'gravel': 3, 'grass': 4}
+# From the road outwards. Every surface has its own place, so that no edge between two of them is dropped.
+# 'gutter' is the concrete that belongs to a curb; zinc and iron are the steel deck of the bridge.
+RANK = {name: k for k, name in enumerate(('asphalt', 'pad', 'lane', 'blue', 'concrete', 'gutter', 'curb', 'tactile', 'zinc', 'iron', 'gravel', 'grass'))}
 TOUCH = .001                        # metres; surfaces this close meet
 STEP = .025                         # metres between profile samples
+FINE = .04                          # metres between the samples that give the distance at a ruler point
 CORE, REACH = 20, 40                # template +-0.5 m, search +-1 m
 T = np.arange(-CORE-REACH, CORE+REACH+1)*STEP
 ALONG = np.array([-.4, -.2, 0, .2, .4])   # parallel profiles, averaged to quiet the texture
@@ -102,6 +106,8 @@ def kind(p, q, fams):
     """Name the boundary between two ground materials."""
     pair = {p, q}
     road = {'asphalt', 'pad', 'lane', 'blue'}
+    if 'tactile' in pair and not pair & road:
+        return 'tactile panel'
     if 'curb' in fams:
         return 'curb'
     if 'tactile' in pair:
@@ -169,6 +175,8 @@ def boundaries(path, step):
     fam = np.array([family(s) for s in asm])
     use = np.isin(fam[a], GROUND)
     t, m, a = t[use], m[use], a[use]
+    names = np.append(names, 'gutter')
+    m = np.where((names[m] == 'concrete') & (fam[a] == 'curb'), len(names)-1, m)
     rank = np.array([RANK.get(n, -1) for n in names])
     rows = dict(xyz=[], normal=[], kind=[], owner=[], length=[], end=[], axis=[])
 
@@ -496,6 +504,10 @@ def main():
     if opts.drive != 'both':
         views = [v for v in views if v.get('drive', 'fns') == opts.drive]
     prepare_grids(views)
+    opts.output.mkdir(parents=True, exist_ok=True)
+    fine, _, _ = boundaries(opts.triangles, FINE)
+    ground = fine['kind'] != 'marking'
+    np.savez(opts.output/'edges_fine.npz', **{k: fine[k][ground] for k in ('xyz', 'normal', 'kind', 'owner')})
     data, _, _ = boundaries(opts.triangles, opts.step)
     if opts.moved:
         for v in views:

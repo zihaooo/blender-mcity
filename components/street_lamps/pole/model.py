@@ -1,8 +1,8 @@
 """Square walk and highway columns, including their monitoring equipment."""
 from .foundation import anchor, grade, pier
-from mcity.blender.parts import Instance, Matrix, Vector, atan2, base, cos, direction, pi, sin, site
-from components.street_lamps.arm.model import arm
-from components.street_lamps.luminaire.model import luminaire
+from mcity.blender.parts import Instance, Matrix, Vector, atan2, base, cos, direction, ground, pi, sin, site
+from components.street_lamps.arm.model import long_mount, mount
+from components.street_lamps.luminaire.model import area_light, roadway_light
 from components.misc.pole_hardware.model import guy, weatherhead
 
 
@@ -13,6 +13,12 @@ ROUND = (.1,.044)
 RADIO = (.155,.099)
 # Radius of the timber pole that carries radio 32, at the ground and at the top.
 TIMBER = (.138,.089)
+
+
+def column_top(i):
+    """Height of column i above the ground at its axis. lamp_tops holds the MAP heights of the caps, read against the sky."""
+    x,y,_ = site['street_lamps'][i-1]
+    return site['lamp_tops'][i-1]-ground(x,y)-.031
 
 
 def half_width(i,z,top):
@@ -48,16 +54,8 @@ def pedestal(o,h,exposed,round_shaft):
     return h+.154
 
 
-# Upward tilt of the fixture on each long arm, in degrees, read from side views.
-LONG_ARMS = {2:8.5, 3:3, 33:0, 35:3}
-
-
-def lift(o,degrees,pivot):
-    """Tilt the arm and its fixture about the cleat on the pole."""
-    turn, pivot = Matrix.Rotation(-degrees*pi/180,3,'Y'), Vector(pivot)
-    for (path,_,_),(verts,_) in o.parts.items():
-        if path in ('lighting/arm','lighting/luminaire'):
-            verts[:] = [pivot+turn @ (Vector(p)-pivot) for p in verts]
+# Columns with a dark area light on a long arm.
+LONG_ARMS = {2, 3, 33, 35}
 
 
 def conduit(o,top):
@@ -101,8 +99,7 @@ def lamps():
         long_arm=i in LONG_ARMS
         o.obj['variant']='radio' if i==24 else 'long_arm' if long_arm else 'cutoff'
         circular = i in site['round_lamps']
-        rise = site['lamp_rise'][i-1]
-        top = 9.32+rise
+        top = column_top(i)
         if i==32:
             # The utility timber and riser are embedded directly in the verge.
             o.post('shaft','wood',0,0,-.21,top,*TIMBER,20)
@@ -117,17 +114,20 @@ def lamps():
             if circular:
                 o.post('cap','slate',0,0,top-.002,top+.031,half_width(i,top,top)+.006,n=32)
             else:
-                o.box('cap','slate',(0,0,top+.015),(SIDE+.011,SIDE+.011,.033))
-            dx = half_width(i,h+.532,top)
-            o.box('handhole','slate',(dx,0,h+.532),(.015,.079,.184))
-            o.box('outlet','metal',(dx+.024,0,h+.533),(.048,.079,.127))
-            o.box('cover','cast_alloy',(dx+.051,0,h+.533),(.012,.083,.131))
-            for z in (h+.454,h+.612):
+                o.box('cap','slate',(0,0,top+.015),(SIDE+.004,SIDE+.004,.032))
+            q = h+site['lamp_outlets'].get(str(i),.532)
+            dx = half_width(i,q,top)
+            o.box('handhole','slate',(dx,0,q),(.015,.079,.184))
+            o.box('outlet','metal',(dx+.024,0,q+.001),(.048,.079,.127))
+            o.box('cover','cast_alloy',(dx+.051,0,q+.001),(.012,.083,.131))
+            for z in (q-.078,q+.08):
                 o.rod('screw','zinc',(dx+.006,0,z),(dx+.011,0,z),.005,n=6)
         if i not in (24,32):
-            luminaire(o,long_arm,rise,arm(o,long_arm,rise,half_width(i,9.2,top),circular))
-            if LONG_ARMS.get(i):
-                lift(o,LONG_ARMS[i],(.088,0,9.211+rise))
+            if long_arm:
+                long_mount(o,top,cable=i!=2)
+                area_light(o,top)
+            else:
+                roadway_light(o,mount(o,top,half_width(i,top-.12,top),circular),top)
         if i==24:
             conduit(o,top)
         o.finish()

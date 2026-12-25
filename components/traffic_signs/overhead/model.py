@@ -14,9 +14,15 @@ from components.traffic_signs.overhead.lettering import letters
 FACE, INK = .004, .0045          # sign face, and what is printed on it
 
 
-def sign(o,w,h,split=None,reach=.176,mounts=.3):
-    """Square sheet with a rounded border inside. Below `split` the sheet is an advisory panel."""
-    panel(o,'substrate','aluminium',-.044,0,rectangle(w,h,.012),depth=.047)
+BACK = .062                      # depth of the planks behind the face
+
+
+def sign(o,w,h,split=None,rest=.125,mounts=.3,extra=.06,back='aluminium'):
+    """Square sheet with a rounded border inside. Below `split` the sheet is an advisory panel.
+
+    The uprights fill the room between the planks and their support, which starts `rest` behind the sheet.
+    They are `extra` longer than the sheet is high."""
+    panel(o,'substrate',back,-.004,0,rectangle(w,h,.012),depth=.007)
     rim = lambda d: rectangle(w-2*d,h-2*d,.24-d)
     if split is None:
         panel(o,'face','guide_green',FACE-.001,0,rectangle(w,h,.012))
@@ -34,13 +40,18 @@ def sign(o,w,h,split=None,reach=.176,mounts=.3):
                 half = loop[:n] if low<split else loop[n:]
                 band.append([(half[0][0],split),*half,(half[-1][0],split)])
             panel(o,'border',ink,FACE,0,band[0]+band[1][::-1])
-    # The back is made of 6-inch extruded planks; two beams carry it.
-    for i in range(round(h/.1524)):
-        o.box('rib','metal',(-.059,0,-h/2+.012+.1524*i),(.032,w-.02,.014))
+    # The back is made of 6-inch extruded planks with a flange along each edge; two uprights carry it.
+    n = round(h/.1524)
+    for i in range(n+1):
+        o.box('rib',back,(-(BACK+.004)/2,0,(h-.012)*(i/n-.5)),(BACK-.004,w-.004,.012))
+    depth = max(.02,rest-BACK)
     for u in (-w*mounts,w*mounts):
-        o.box('mount','aluminium',(-(reach+.072)/2,u,0),(reach-.072,.083,h+.06))
-        for v in (-h*.395,h*.395):
-            o.rod('stud','iron',(-reach+.056,u,v),(-reach-.024,u,v),.025,n=6)
+        if depth<.05:
+            o.box('mount','aluminium',(-BACK-depth/2,u,0),(depth,.165,h+extra))
+            continue
+        o.box('mount','aluminium',(-BACK-depth/2,u,0),(depth-.02,.008,h+extra))
+        for x in (-BACK-.005,-BACK-depth+.005):
+            o.box('mount','aluminium',(x,u,0),(.01,.165,h+extra))
 
 
 def interstate(o,y,z,num,size=30*IN):
@@ -149,19 +160,25 @@ BOARDS = {'Lansing':lansing,'7 Mile':seven_mile,'Gd River Ave':grand_river,'Flin
 
 
 def guide_boards(boards,slew,reach):
-    """Boards at their MAP centre, facing north (1) or south (-1). `reach` gives the distance back to the truss."""
-    for x,y,z,w,h,place,facing,mounts in boards:
+    """Boards at their MAP centre, facing north (1) or south (-1). `reach` gives the distance back to the truss.
+    `lean` is the slope of the face, positive when its top lies back.
+    `back` is the material of the planks, one board is weathered brown."""
+    for x,y,z,w,h,place,facing,mounts,lean,back in boards:
         o = Instance('guide_board',(x,y,z),facing*pi/2+slew)
+        o.obj.rotation_euler.y = -lean
         o.obj['variant'] = place
-        sign(o,w,h,reach=reach(x,y),mounts=mounts)
+        sign(o,w,h,rest=reach(x,y)-.051,mounts=mounts,back=back)
         BOARDS[place](o)
         o.finish()
 
 
-def exit_board(x,y,z):
-    o = Instance('exit_board',(x+5.81,y+.233,z-.945),pi/2)
-    w,h = 3.962,2.515
-    sign(o,w,h,split=-.66)
+def exit_board(x,y,z,arm):
+    """Board on the two arms of radius `arm` that start at (x,y). Returns the places of its uprights along them."""
+    w,h = 3.962,2.591
+    lean, mounts, along = .056, .296, 5.823
+    o = Instance('exit_board',(x+along,y+.23,z-.93),pi/2-.0124)
+    o.obj.rotation_euler.y = -lean
+    sign(o,w,h,split=-.68,rest=.18,mounts=mounts,extra=.02)
     state(o,-1.18,.61,[('1',-1.402,.075),('0',-1.216,.205),('2',-.97,.196)],1.1,.82)
     word(o,.682,12,[('E',-.242,.2),('A',.07,.27),('S',.422,.205),('T',.714,.185)])
     rule(o,-.33,.80,.513,.045)
@@ -172,3 +189,4 @@ def exit_board(x,y,z):
                                 ('M',.708,.248),('P',1.002,.22),('H',1.262,.22)],'iron')
     letters(o,INK,-1.093,12*IN,[('1',-.026,.11),('5',.216,.24)],'iron')
     o.finish()
+    return along-w*mounts, along+w*mounts

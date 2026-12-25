@@ -1,44 +1,74 @@
-"""Sand barrel arrays at the two ends of the north highway median."""
-from math import cos, pi, radians, sin
+"""Sand barrel arrays at the two ends of the north highway median. Dimensions in metres.
+
+Two sizes with the same lid. Outlines, lids and drain slots were measured in both drives on the barrels
+whose foot is free, independent of the ground.
+"""
+from math import asin, cos, pi, radians, sin
 from mcity.blender.parts import Instance, base, site
 
+TONE = {'yellow':'barrel_yellow','white':'trim','pale':'barrel_pale'}
+# Radius and height of the outline below the lid. The drums at the back are straight and taller.
+STEPPED = (.335,0),(.350,.020),(.366,.335),(.398,.356),(.438,.870)
+TALL = (.362,0),(.378,.020),(.452,1.108)
+# Three drain slots at the foot: width and depth. The height depends on the size.
+SLOT = .065,.035
+# Lid above the top of the tub: skirt, bead, inner band, cone and knob.
+LID = ((.452,0),(.463,.003),(.466,.010),(.466,.030),(.460,.038),(.447,.040),(.447,.054),(.440,.060),
+       (.030,.185),(.026,.193))
 
-# Every coloured barrel is the same yellow plastic; the pale ones are white.
-TONE = {'gold':'barrel_yellow','yellow':'barrel_yellow','cream':'trim'}
+
+def cone(r):
+    return .060+.125*(.440-r)/.410
+
+
+def turned(o, label, mat, outline, slots=()):
+    """Closed solid of revolution, with a notch over its full height at each of the slot directions."""
+    def ring(r):
+        if not slots:
+            return [(r*cos(i*pi/36),r*sin(i*pi/36)) for i in range(72)]
+        width,depth = SLOT
+        half,step = asin(width/2/r),2*pi/len(slots)
+        points = []
+        for s in slots:
+            u = r*cos(half)-depth
+            points += [(r*cos(s-half),r*sin(s-half))]
+            points += [(u*cos(s)-v*sin(s),u*sin(s)+v*cos(s)) for v in (-width/2,width/2)]
+            points += [(r*cos(a),r*sin(a)) for a in (s+half+(step-2*half)*i/23 for i in range(23))]
+        return points
+    rings = [[(x,y,z) for x,y in ring(r)] for r,z in outline]
+    n,m = len(rings[0]),len(rings)
+    faces = [tuple(reversed(range(n))),tuple(range(n*(m-1),n*m))]
+    faces += [(k+i,k+(i+1)%n,k+n+(i+1)%n,k+n+i) for k in range(0,n*(m-1),n) for i in range(n)]
+    o.add(label,mat,sum(rings,[]),faces)
+    o.smooth.add(label)
+
+
+def rib(o, a, start, end, low, high, width):
+    """Fin on the cone of the lid. low and high: its height above the cone at the two ends."""
+    c,s = cos(a),sin(a)
+    verts = [(r*c-v*s,r*s+v*c,z) for r,h in ((start,low),(end,high)) for z in (cone(r)-.008+o.lid,cone(r)+h+o.lid)
+             for v in (-width/2,width/2)]
+    o.add('rib','rubber',verts,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)])
 
 
 def impact_barrels():
-    for row,yaw in zip(site['crash_barrels'],site['crash_lid_yaw_deg'],strict=True):
-        x,y,color,*option = row
-        color = TONE.get(color,color)
+    for row,yaw,turn in zip(site['crash_barrels'],site['crash_lid_yaw_deg'],site['crash_slot_yaw_deg'],strict=True):
+        x,y,tone,*tall = row
         o = Instance('impact_barrel',base((x,y)))
-        tall = bool(option)
         o.obj['variant'] = 'tall' if tall else 'stepped'
-        # The back two drums have a full-height straight taper. Forward
-        # drums have a shoulder between the smaller foot and the upper tub.
-        h = (1.12 if tall else .866) if y<240 else (1.025 if tall else .792)
-        if tall:
-            o.post('tub',color,0,0,0,h,.342,.382,n=64)
-        else:
-            o.post('foot',color,0,0,0,.303,.288,.313,n=64)
-            o.post('step',color,0,0,.303,.347,.313,.347,n=64)
-            o.post('tub',color,0,0,.347,h,.347,.383,n=64)
-        for i in range(4):
-            a = i*pi/2
-            r = .342 if tall else .289
-            o.post('toe',color,r*cos(a),r*sin(a),.001,.096,.023,n=12)
-        o.post('lip','rubber',0,0,h-.029,h+.018,.407,.402,n=64)
-        # The conical lid turns independently of the toes. The heavier
-        # ribs extend to the lip, the narrow ribs stop inside the rim.
-        rise = .123 if y<240 else .144
-        o.post('cover','slate',0,0,h+.018,h+rise,.397,.029,n=64)
-        o.post('cap','rubber',0,0,h+rise,h+rise+.012,.032,.029,n=32)
         o.obj['lid_yaw_deg'] = yaw
-        for j in range(12):
-            a = radians(yaw)+j*pi/6
-            u,v = cos(a),sin(a)
-            r,width = (.328,.009) if j%2 else (.398,.019)
-            end = rise+(.018-rise)*(r-.029)/(.397-.029)
-            o.beam('spoke','rubber',(.029*u,.029*v,h+rise+.004),
-                   (r*u,r*v,h+end+.004),width,width)
+        outline = TALL if tall else STEPPED
+        notch = .145 if tall else .110
+        (r0,z0),(r1,z1) = outline[1:3]
+        edge = r0+(r1-r0)*(notch-z0)/(z1-z0),notch
+        slots = [radians(turn+120*i) for i in range(3)]
+        turned(o,'foot',TONE[tone],[*outline[:2],edge],slots)
+        turned(o,'tub',TONE[tone],[edge,*outline[2:]])
+        # The lid turns independently of the tub. Six high ribs reach its edge, six low ones lie between them.
+        o.lid = outline[-1][1]
+        turned(o,'cover','rubber',[(r,o.lid+z) for r,z in LID])
+        for i in range(6):
+            a = radians(yaw)+i*pi/3
+            rib(o,a,.022,.430,.004,.028,.022)
+            rib(o,a+pi/6,.100,.370,.006,.010,.014)
         o.finish()

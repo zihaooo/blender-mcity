@@ -9,6 +9,10 @@ curbs, walks or terrain.
            our ground in the overhead reference, always within the stand's range.
   Kinds    Flowers and dry grass stand where the July photos show pink or tan (work/lawn_colour.npz, from
            scripts/measure/lawn_colour.py). "rim": metres of dry grass inside the paving.
+  Stone    Stands with "stone" instead of "outline" are weeds in crushed stone. Their number follows the share of
+           stone that they hide in the July photos (layout/fitted/stone_weeds.json, from scripts/measure/stone_weeds.py).
+  Corrections read in the photos: "low" are places with a largest height, "single" are plants added as they are,
+           "between" are plants per square metre that stand among the others, "fringe" is the height range beside paving.
 """
 import argparse
 import json
@@ -27,6 +31,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--margin', type=float, default=.12, help='metres kept free between the feet of a clump and paving')
 parser.add_argument('--plan', type=Path, default=ROOT/'layout/placements/tall_grass.json')
 parser.add_argument('--colour', type=Path, default=WORK/'lawn_colour.npz')
+parser.add_argument('--weeds', type=Path, default=ROOT/'layout/fitted/stone_weeds.json', help='cover of the stone from scripts/measure/stone_weeds.py')
 parser.add_argument('--output', type=Path, default=CLUMPS)
 args = parser.parse_args()
 
@@ -114,9 +119,46 @@ def scatter(area, gap, rng):
     return points
 
 
+# Weeds in stone: usual width and height, and the square metres of stone that one of them hides from a car 6 m away,
+# so that photo and render show the same share.
+IN_STONE = {'sprouts': (.9, .18, .064), 'mat': (.5, .08, .095), 'fringe': (.2, .12, .055), 'fringe_dry': (.2, .12, .055)}
+
+
+def in_stone(stand, rng):
+    """Weeds between crushed stone, as many as hide the measured share of it. Plants at random places hide each other too."""
+    rows = json.loads(args.weeds.read_text())
+    half, clumps = rows['cell']/2, []
+    for x0, y0, cover in rows['stands'][stand['name']]:
+        for kind, share in stand['kinds'].items():
+            wide, high, hides = IN_STONE[kind]
+            if kind == 'mat':
+                share *= cover/.3               # dense places are mats
+            for _ in range(rng.poisson(-np.log(1-min(cover, .92))*4*half**2*share/hides)):
+                for _ in range(8):              # a place near the cell, in the stone and off metal covers
+                    x, y = rng.uniform(-half, half, 2)+rng.normal(0, half, 2)+(x0, y0)
+                    room = at(beside, x, y, F)
+                    if room > .08 and all(np.hypot(x-u, y-v) > r for u, v, r in stand.get('bare', [])):
+                        break
+                else:
+                    continue
+                size = min(wide*rng.uniform(.75, 1.2), max(2.2*room, .5*wide))
+                clumps.append([kind, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(high*rng.uniform(.65, 1.35)), 2),
+                               round(float(size), 2), int(rng.integers(360))])
+    return clumps
+
+
+beside = np.zeros_like(sharp, np.uint8)
+for t in corner[np.isin(site['ids'], [i for i, n in enumerate(site['names']) if str(n) == 'gravel'])]:
+    cv2.fillConvexPoly(beside, np.round((t-[X0, Y0])/F*16-8).astype('i4'), 1, shift=4)
+beside = cv2.distanceTransform(beside, cv2.DIST_L2, 5)*F
+
 placed = {}
 for number, stand in enumerate(plan['stands']):
     rng = np.random.default_rng(100+number)
+    if 'stone' in stand:
+        placed[stand['name']] = in_stone(stand, rng)
+        print(f"{stand['name']:24} {len(placed[stand['name']]):18} clumps in stone")
+        continue
     kinds, share = list(stand['kinds']), np.array(list(stand['kinds'].values()), float)
     lo, hi = stand['height']
     measured, rim = stand.get('measured', False), stand.get('rim')
@@ -158,9 +200,17 @@ for number, stand in enumerate(plan['stands']):
             kind = str(rng.choice(kinds, p=odds/odds.sum()))
             if size <= .5:
                 kind = 'fringe_dry' if 'dry' in kinds and rng.random() < 1/(1+np.exp(.4-1.3*dry)) else 'fringe'
-                height = np.clip(height*.75, .15, .5)*(1 if size == .5 else .7)
+                height = rng.uniform(*stand['fringe']) if 'fringe' in stand else np.clip(height*.75, .15, .5)*(1 if size == .5 else .7)
+            for spot in stand.get('low', []):       # lower plants, read in the photos
+                if np.hypot(x-spot['at'][0], y-spot['at'][1]) < spot['radius']:
+                    height = min(height, spot['height'])
             clumps.append([kind, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(height), 2),
                            round(float(size*rng.uniform(.9, 1.15)), 2), int(rng.integers(360))])
+    for kind, number in stand.get('between', {}).items():
+        for x, y in scatter(area, (.6/number)**.5, rng):
+            if rng.random() < .6 and at(sharp, x, y, F) > .3:         # 60 % of a grid with 1.7 times the plants looks less even
+                clumps.append([kind, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(rng.uniform(.3, .55)), 2), .3, int(rng.integers(360))])
+    clumps += stand.get('single', [])               # single plants read in the photos, as rows of the output
     placed[stand['name']] = clumps
     print(f"{stand['name']:24} {area.area:7.0f} m2 {len(clumps):5} clumps")
 

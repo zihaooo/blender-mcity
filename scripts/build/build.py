@@ -20,6 +20,10 @@ PALETTE = {
 }
 
 
+# Panes that can be seen through, in renders and in the viewport: the share of the light that each face stops. A pane has two faces.
+ALPHA = {'clear':.16,'glass_bronze':.34}
+
+
 def material(name):
     if name in bpy.data.materials:
         return bpy.data.materials[name]
@@ -32,9 +36,9 @@ def material(name):
     shader = m.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Base Color'].default_value = rgba
     shader.inputs['Roughness'].default_value = .85
-    if name=='clear':
-        shader.inputs['Alpha'].default_value=.16
-        m.diffuse_color=(*rgba[:3],.16)
+    if name in ALPHA:
+        shader.inputs['Alpha'].default_value = ALPHA[name]
+        m.diffuse_color = (*rgba[:3],ALPHA[name])
     return m
 
 

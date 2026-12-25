@@ -5,14 +5,17 @@
 import json
 import numpy as np
 from scipy.interpolate import CubicSpline
+from scipy.ndimage import gaussian_filter1d
+from scipy.spatial import cKDTree
 import shapely as sh
 
 from mcity import ROOT
 from components.roads.sidewalk.layout import crossings
-from components.roads.surface.edges import trace
+from components.roads.surface.edges import DATA, STEP, knots, stations, trace
 
 LAYOUT = json.loads((ROOT / 'layout/roads.json').read_text())
 SITE = sh.box(-73, -74, 225, 400)
+CURB = .115    # standard height of a curb top above the gutter joint
 
 
 def curve(points):
@@ -110,6 +113,31 @@ def rolled_rings():
     return sh.MultiPolygon([disk(south['centre'], r) for r, _ in south['profile']])
 
 
+def slab_folds():
+    """Fold lines of the concrete hump on the south-east pad and of the steps in the ground, as mesh constraints.
+    A step is given by its upper edge, with the low ground on the left; its foot lies 0.2 m beside it on the 0.25 m height grid."""
+    foot, top = LAYOUT['test_slab'], LAYOUT['test_slab_top']['corners']
+    steps = [sh.LineString(line) for line in LAYOUT['ground_steps'].values()]
+    return [sh.LinearRing(top), *(sh.LineString(pair) for pair in zip(foot, top)), *steps, *(line.offset_curve(.2) for line in steps)]
+
+
+def curb_scale(xy, walks):
+    """Vertex factors of the curbs with a measured height. On a median the whole top follows the curb."""
+    factor = np.ones(len(xy))
+    for name, line in outlines().items():
+        item = DATA['rings'].get(name, {})
+        if 'height' in item:
+            s, ring, _ = stations(line)
+            edge = trace(name, line)
+            whole = name.startswith('median') or name == 'refuge'
+            tall = knots(item['height'], s)
+            if not whole:
+                tall = gaussian_filter1d(np.where(sh.contains_xy(walks, *edge['behind'].T), CURB, tall), .3/STEP, mode='wrap')
+            mine = sh.contains_xy((edge['area'] if whole else edge['curb']).buffer(.02), *xy.T)
+            factor[mine] = tall[cKDTree(ring).query(xy[mine])[1]]/CURB
+    return factor
+
+
 def crests():
     """Lines where the sloped face of the curbs meets their flat top."""
     lines = [sh.boundary(v['crest']) for v in (trace(name, line) for name, line in outlines().items()) if not v['crest'].is_empty]
@@ -135,7 +163,9 @@ def surfaces():
     footings = sh.union_all([sh.Polygon(p) for p in LAYOUT['concrete']['segment_paver'].values()])
     pavement = sh.union_all([pavement, footings])
     patches = sh.union_all([sh.Polygon(p) for p in LAYOUT['gravel_patches'].values()]).difference(footings)
-    pavement = pavement.difference(patches)
+    # Grass that has grown over the measured edge.
+    grown = sh.union_all([sh.Polygon(p) for p in LAYOUT['grass_patches'].values()])
+    pavement = pavement.difference(patches).difference(grown)
     north, south = (LAYOUT['roundabouts'][side] for side in ('north', 'south'))
     highway = sh.Polygon([(108,279),(132,279),(131,75),(127,10),(121,-15),
                           (109,-15),(109,65)])
@@ -186,6 +216,9 @@ def surfaces():
     layers['sidewalk_pad'] = sh.Polygon()
     # A raised curb also separates the cut-through from the grass on its two sides.
     beside = cut.buffer(.15, join_style='mitre').intersection(refuge).difference(cut)
-    layers['curb'] = sh.union_all([v['curb'] for v in edges.values()]).difference(cut.buffer(.035)).union(beside)
+    # The narrow tail of a median is solid concrete, without a strip of grass.
+    lawns = [v['area'].difference(v['curb']) for v in islands.values()]
+    solid = [g.difference(g.buffer(-.13).buffer(.14)) for g in lawns]
+    layers['curb'] = sh.union_all([v['curb'] for v in edges.values()]+solid).difference(cut.buffer(.035)).union(beside)
     crossings(layers, blocks, edges, perimeter)
     return {name: areas(shape) for name, shape in layers.items()}

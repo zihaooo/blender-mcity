@@ -3,13 +3,15 @@ from components.street_lamps.pole.model import lamps
 from components.street_lamps.globe.model import globes
 from components.roads.crossing.model import crossing
 from components.traffic_signs.channelizer.model import channelizers
-from components.traffic_signs.channelizer.divider import divider
+from components.traffic_signs.channelizer.divider import delineators, divider
 from components.traffic_signs.regulatory.model import markers
 from components.misc.boulder.model import stones
 from components.misc.cabinet.model import cabinets
 from components.misc.hydrant.model import hydrants
 from components.misc.planter.model import planters
 from components.misc.pail.model import pails
+from components.misc.parking_meter.model import parking_meters
+from components.misc.post_stub.model import post_stubs
 from components.misc.street_furniture.model import furniture
 from components.misc.bollard.model import bollards
 from components.misc.pole_hardware.model import pedestrian_post, risers
@@ -37,6 +39,7 @@ def build():
     crossing()
     channelizers()
     divider()
+    delineators()
     markers()
     stones()
     cabinets()
@@ -45,6 +48,8 @@ def build():
     pails()
     furniture()
     bollards()
+    post_stubs()
+    parking_meters()
     risers()
     pedestrian_post()
     steel_plates()

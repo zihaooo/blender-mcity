@@ -55,3 +55,23 @@ def divider():
     obj.finish()
     for xy in spec['posts']:
         blade(obj,*obj.local(base(xy)))
+
+
+def delineators():
+    """White tube on a short white curb block, with a black boot; it stands in the service yard in both drives."""
+    for x,y,yaw in site['delineators']:
+        o = Instance('delineator',base((x,y)),yaw)
+        half,w = .24,.15
+        rings = [(-half,.55,.3),(-half+.07,1,1),(half-.07,1,1),(half,.55,.3)]
+        profile = [(-w,-.02),(w,-.02),(w,.012)]+[(.115*cos(a),.014+.05*sin(a)) for a in (i*pi/8 for i in range(9))]+[(-w,.012)]
+        m = len(profile)
+        o.add('curb_block','white',[(s,t*a,h*b if h > 0 else h) for s,a,b in rings for t,h in profile],
+              [tuple(reversed(range(m))),tuple(range(3*m,4*m))]+[(r*m+i,r*m+(i+1)%m,(r+1)*m+(i+1)%m,(r+1)*m+i) for r in range(3) for i in range(m)])
+        o.post('boot','rubber',0,0,.045,.09,.1,.085,20)
+        o.post('boot','rubber',0,0,.09,.15,.062,n=20)
+        o.post('boot','rubber',0,0,.15,.215,.09,.1,20)
+        o.post('tube','box_white',0,0,.215,.86,.105,.075,24)
+        o.post('tube_cap','white',0,0,.86,.885,.088,n=24)
+        for z in (.66,.80):
+            o.post('band','white',0,0,z-.045,z+.045,.0835-(z-.66)*.05,.0795-(z-.66)*.05,24)
+        o.finish()

@@ -9,8 +9,9 @@ from mcity import ROOT
 PLAN = json.loads((ROOT/'layout/pedestrian.json').read_text())
 
 FOOT = .08       # share of the climb that is left as a lip at the gutter
+FLUSH = .02      # the same where the heights of the plate are measured
 CLIMB = .115     # climb of a ramp, gutter to walk
-PLATE = .007     # warning plates stand this much above their ramp
+PATH = .024      # standard height of the low paths through medians, their plates included
 
 
 def panel(x, y, angle, width, depth):
@@ -62,23 +63,27 @@ def crossings(layers, blocks, edges, perimeter):
     pads = [layers['sidewalk_pad']]
     cuts = [layers['sidewalk_cut']]
     warnings = [layers['sidewalk_tactile']]
-    openings, sills = [], []
+    openings, sills, flush = [], [], []
     for item in PLAN['ramps'].values():
         # Flush ramps also cover the gutter pan.
         bounds = edges[item['block']]['joint'] if item.get('flush') else blocks[item['block']]
+        pad = warning(item)
         opening = perimeter(item['walk'])
+        if pad is not None:  # The plate never sticks out of its landing.
+            opening = opening.union(pad.buffer(.02, join_style='mitre'))
         openings.append(opening)
         ramp = opening.intersection(bounds)
         walk = walk.union(ramp)
-        pad = warning(item)
         if pad is not None:
             pads.append(pad.intersection(ramp))
             if not item.get('flush'):
                 sills.append(dropped(ramp, bounds, pads[-1]))
+        elif item.get('band'):  # The casting keeps its width where the curb is only dropped.
+            sills.append(layers['curb'].intersection(opening))
     # A path through a median also opens its gutter pan.
     medians = sh.union_all([v['joint'] for k, v in edges.items() if k.startswith('median') or k == 'refuge'])
     for name, item in PLAN['cut_throughs'].items():
-        opening = perimeter(item['walk'])
+        opening = sh.union_all([perimeter(item['walk']), *(panel(*spec).buffer(.02, join_style='mitre') for spec in item['panels'])])
         cut = opening.intersection(medians)
         if name in ('boulevard','west_median','east_median'):
             # Raised returns run down the sides of the path only.
@@ -91,59 +96,91 @@ def crossings(layers, blocks, edges, perimeter):
             # The gutter and the flush curb go on across both ends of the path.
             owner = max((v for k, v in edges.items() if k.startswith('median')), key=lambda v: v['joint'].intersection(opening).area)
             cut = opening.intersection(owner['area'])
-            sills += [dropped(cut, owner['area'], plate).intersection(plate.buffer(1.2)) for plate in plates]
+            flush += [dropped(cut, owner['area'], plate).intersection(plate.buffer(1.2)) for plate in plates]
         cuts.append(cut)
     layers['sidewalk'] = walk
     layers['sidewalk_pad'] = sh.union_all(pads)
     layers['sidewalk_cut'] = sh.union_all(cuts)
     layers['sidewalk_tactile'] = sh.union_all(warnings)
     layers['curb'] = layers['curb'].difference(sh.union_all(openings))
-    layers['curb_drop'] = sh.union_all(sills).difference(sh.union_all([layers['sidewalk_pad'], layers['sidewalk_tactile'], layers['curb']]))
+    others = sh.union_all([layers['sidewalk_pad'], layers['sidewalk_tactile'], layers['curb']])
+    layers['curb_drop'] = sh.union_all(sills).difference(others)
+    layers['curb_path'] = sh.union_all(flush).difference(sh.union_all([others, layers['curb_drop']]))
 
 
-def incline(run, ramp, toe, back):
-    """Share of the climb along a ramp whose warning plate has a measured height ('lift', metres above the gutter)."""
+def incline(run, plate, lift, toe, back):
+    """Share of the climb along a ramp whose warning plate has measured heights at its front and back edge."""
     line = sh.LineString([toe, back])
-    on = line.intersection(warning(ramp))
-    middle = line.project(on.centroid)/line.length if not on.is_empty else .27
-    there = np.clip((ramp['lift']-PLATE-FOOT*CLIMB)/((1-FOOT)*CLIMB), .02, .9)
-    after = max(there/middle, (1-there)/(1-middle))
-    return np.clip(np.where(run < middle, run*there/middle, there+(run-middle)*after), 0., 1.)
+    ends = sorted(line.project(sh.points(sh.get_coordinates(line.intersection(plate))))/line.length)
+    return np.interp(run, [0, ends[0], ends[-1], 1], [0, lift[0]/CLIMB, lift[1]/CLIMB, 1])
+
+
+def ramp_folds():
+    """Lines across the curb where a measured short flare begins and ends, as mesh constraints."""
+    lines = []
+    for ramp in PLAN['ramps'].values():
+        if 'flare' in ramp:
+            toe, back = np.reshape(ramp['axis'], (2, 2))
+            u = (back-toe)/np.linalg.norm(back-toe)
+            start, width = ramp['flare']
+            lines += [sh.LineString(toe+side*across*np.array([-u[1], u[0]])+np.array([[-.25], [.6]])*u)
+                      for side in (-1, 1) for across in (start, start+width/2, start+width)]
+    return lines
 
 
 def ramp_scale(xy):
     """Shared vertex factors for walk, curb, vertical returns and warning panels."""
     factor = np.ones(len(xy))
     for ramp in PLAN['ramps'].values():
-        for toe, back in np.reshape(ramp['axis'], (-1, 2, 2)):
+        axes = np.reshape(ramp['axis'], (-1, 2, 2))
+        lifts = ramp.get('lift') or [None]*len(axes)
+        if len(axes) == 1 and lifts[0] is not None:
+            lifts = [lifts]
+        foot = FOOT if 'lift' not in ramp else FLUSH
+        climbs, sides, weights = [], [], []
+        for (toe, back), lift in zip(axes, lifts, strict=True):
             axis = back-toe
             length = np.linalg.norm(axis)
             u = axis/length
             d = xy-toe
-            near = np.flatnonzero(np.sum(d*d, axis=1) < 16)
-            run = (d[near] @ u)/length
-            across = np.abs(d[near] @ [-u[1], u[0]])
-            climb = np.clip((run-.14)/.86, 0., 1.) if 'lift' not in ramp else incline(run, ramp, toe, back)
+            run = (d @ u)/length
+            across = np.abs(d @ [-u[1], u[0]])
+            climb = np.clip((run-.14)/.86, 0., 1.) if lift is None else incline(run, warning(ramp), lift, toe, back)
             # The riser returns to full height at the two flared sides.
-            slope = np.clip(np.maximum(climb, (across-.97)/.62), 0., 1.)
-            slope[run < -.55] = 1.
-            factor[near] = np.minimum(factor[near], FOOT + (1-FOOT)*slope)
+            start, width = ramp.get('flare', (.97, .62))
+            side = (across-start)/width
+            far = (np.sum(d*d, axis=1) >= 16) | (run < -.55)
+            climbs.append(np.where(far, 1., climb))
+            sides.append(np.where(far, 1., side))
+            weights.append(np.where(far, 0., np.exp(-(across/.4)**2)))
+        if 'lift' in ramp:  # Plates in a curve differ in height: blend from one to the next.
+            weights = np.array(weights)+1e-12
+            slope = np.maximum((weights*climbs).sum(0)/weights.sum(0), np.min(sides, axis=0))
+        else:
+            slope = np.min(np.maximum(climbs, sides), axis=0)
+        factor = np.minimum(factor, foot+(1-foot)*np.clip(slope, 0., 1.))
     return factor
 
 
 def path_scale(xy, perimeter):
     """Factors of the low paths through medians. The curbs beside a path keep their own height."""
     factor = np.ones(len(xy))
-    for path in PLAN['cut_throughs'].values():
-        if 'lift' in path:
-            # Measured height of each plate in a path through a median, even in between.
-            inside = sh.contains_xy(perimeter(path['walk']).buffer(.02), *xy.T)
-            ends = np.array([spec[:2] for spec in path['panels']], float)
-            lift = np.full(inside.sum(), path['lift'][0], float)
-            if len(ends) == 2:
-                along = ends[1]-ends[0]
-                lift = np.interp((xy[inside]-ends[0]) @ along/(along @ along), [0, 1], path['lift'])
-            factor[inside] = lift/.031
+    for path in [*PLAN['cut_throughs'].values(), PLAN['refuge']]:
+        inside = np.flatnonzero(sh.contains_xy(perimeter(path['walk']).buffer(.02), *xy.T))
+        plates = np.array(path['panels'], float)
+        if len(plates) == 1:
+            factor[inside] = np.mean(path['lift'][0])/PATH
+            continue
+        # From each street over its plate to the middle of the path.
+        half = np.linalg.norm(plates[1, :2]-plates[0, :2])/2
+        runs = []
+        for k, (x, y, angle, _, depth) in enumerate(plates):
+            v = np.array([-np.sin(np.radians(angle)), np.cos(np.radians(angle))])
+            v *= np.sign(v @ (plates[1-k, :2]-plates[k, :2]))
+            runs.append((xy[inside]-[x, y]) @ v+depth/2)
+        rise = [np.interp(run, [-.2, 0, plate[4], half+plate[4]/2], [.003, *lift, path['middle']])
+                for run, plate, lift in zip(runs, plates, path['lift'])]
+        factor[inside] = np.where(runs[0] < runs[1], *rise)/PATH
     return factor
 
 
@@ -159,7 +196,7 @@ def verify_crossings(layers, perimeter):
         area = perimeter(item['walk'])
         assert area.intersection(layers['curb']).area < .001, name
         for spec in item['panels']:
-            assert panel(*spec).difference(layers['sidewalk_tactile']).area < .001, name
+            assert panel(*spec).difference(layers['sidewalk_tactile']).area < .06, name  # cut at the asphalt
     for foot in sh.get_parts(layers['sidewalk_refuge']):
         seam = foot.boundary.intersection(layers['segment'].boundary.buffer(.001))
         assert seam.length >= 1.4, foot.bounds

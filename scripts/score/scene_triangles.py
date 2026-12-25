@@ -3,6 +3,7 @@
 blender -b scene.blend --python scripts/score/scene_triangles.py -- --output scene.npz
 v, t: vertices and triangles; m, a: material and assembly of each triangle, indexing
 names (0 = none) and asm; pose: 4x4 world matrix of each assembly.
+Objects marked 'hide_in_measurement_passes' give no triangles, because the passes do not show them either.
 """
 import argparse
 from pathlib import Path
@@ -25,6 +26,8 @@ whole()
 graph = bpy.context.evaluated_depsgraph_get()
 V, T, M, A, count = [], [], [], [], 0
 for o in objects:
+    if o.get('hide_in_measurement_passes'):
+        continue
     shape = o.evaluated_get(graph)
     mesh = shape.to_mesh()
     mesh.calc_loop_triangles()

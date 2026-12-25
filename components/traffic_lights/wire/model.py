@@ -89,6 +89,9 @@ def coil(o, line, pole, s, inward, size, r, alone):
     leave = [centre+flat*width/2*cos(a)+UP*height/2*sin(a)-across*r*1.6 for a in (pi*.55,pi*.75,pi*.93)]
     if not alone:
         return leave,r
+    if under < 0:
+        # The way down to the pole is listed with the devices.
+        return None
     near = leave[-1]
     low = max(deep,height*.36)
     mid = near.lerp(shaft(near.z),.4)
@@ -138,13 +141,13 @@ def clamp(o, q, u):
     o.rod('hook','zinc',q-UP*.085,q-UP*.012,.013,n=10)
 
 
-def entrance(o, a, b, u, inward):
+def entrance(o, a, b, u, inward, pipe='zinc'):
     """Gold wire entrance between the clamp and the head; its open elbow points at the service loop."""
     d = (b-a).normalized()
     low = a+d*min(.14,(b-a).length*.95)
     if (b-low).length > .05:
         # The low clusters hang on a galvanised pipe.
-        o.rod('pipe','zinc',low-d*.01,b,.019,n=12)
+        o.rod('pipe',pipe,low-d*.01,b,.019,n=12)
         o.rod('coupling','gold',b-d*.045,b+d*.01,.034,n=14)
     else:
         low = b
@@ -174,9 +177,9 @@ def hanger(o, line, s, inward, tops, arch, loop, r):
             o.post('spider_elbow','gold',*arm.xy,t.z-.012,hub.z+.045,.036,n=14)
             o.rod('spider_tie','gold',foot+d*.1,Vector((*t.xy,foot.z)),.009,n=8)
             o.post('spider_bolt','gold',*t.xy,foot.z-.012,t.z-1.075,.016,n=10)
-    along,drop,radius,turn = loop
+    along,drop,radius,turn,aside = loop
     flat = line.u*(1 if along > 0 else -1)*cos(turn)+line.left*sin(turn)
-    centre = line.at(s+along)-UP*drop
+    centre = line.at(s+along)-UP*drop+line.left*aside
     tube(o,'loop','wire',[centre+radius*(flat*cos(a)+UP*sin(a)) for a in np.linspace(0,2*pi,28,endpoint=False)],.0095,closed=True)
     low = centre-flat*radius*.5-UP*radius*.866
     tube(o,'loop_tail','wire',curve([centre-UP*radius,low,low.lerp(end,.6)-UP*.012,end-line.u*inward*.02]),.0085)
@@ -243,6 +246,8 @@ def spans(supports, poles, heads, position, top, template, heights, used):
             o.rod('eye','zinc',line.at(s+inward*.1),line.at(s+inward*.2),.022,n=10)
             o.rod('terminal','zinc',line.at(s+inward*.19),line.at(s+inward*.47),.012,.009,8)
         arches = [(line.at_node[j+1],supports['hangers'][str(n[1])][0]) for j,n in enumerate(nodes)]
+        if k == 'cluster_w':
+            arches += [(row[1]-moved[0],row[4]) for row in supports['plates']]
         first,last = [s+inward*(max(.16,c[0]-c[1]*.32) if c else .2) for s,inward,c in zip(ends,(1,-1),coils)]
         for run in bundle(line,first,last,arches,widths):
             tube(o,'signal_cable','wire',[q for q,_ in run],[r for _,r in run])
@@ -266,7 +271,7 @@ def spans(supports, poles, heads, position, top, template, heights, used):
         for along,bearing in supports['messenger_cameras'].get(k+'--'+l,[]):
             camera_on_wire(o,line,along,direction(bearing))
         if k == 'cluster_w':
-            plates(o,line)
+            plates(o,line,supports['plates'],moved[0])
         o.finish()
         used.extend(ids)
     for key,ends in leaves.items():
@@ -290,21 +295,22 @@ def camera_on_wire(o, line, s, yaw):
         tube(o,'loop','wire',[c+r*(line.u*cos(a)+UP*sin(a)) for a in np.linspace(0,2*pi,28,endpoint=False)],width,closed=True)
 
 
-def plates(o, line):
-    """Opposing CROSSWALK STOP ON RED plates on the beacon span."""
-    length = line.at_node[-1]
+def plates(o, line, rows, start):
+    """Opposing CROSSWALK STOP ON RED plates on the beacon span. Distances count from the listed position of the first post."""
     path = 'traffic_control/sign/regulatory'
-    for side,t,z in [(1,.243,11.402),(-1,.692,11.155)]:
-        q = line.at(t*length)
-        p = Vector((*q.xy,z-o.start.z))
+    for side,along,z,turn,_ in rows:
+        q = line.at(along-start)
         # Same clamp and wire entrance as the heads.
         clamp(o,q,line.u)
-        entrance(o,q-UP*.075,Vector((*q.xy,p.z-.19)),line.u,1)
-        o.box('back','gold',p-UP*.572,(.637,.214,.763),path=path)
-        o.box('plate','white',p-UP*.572+Vector((0,side*.113,0)),(.582,.014,.711),path=path)
-        o.box('rule','iron',p+Vector((0,side*.122,-.363)),(.575,.003,.01),path=path)
-        for text,h,size in [('CROSSWALK',.293,.078),('STOP',.454,.168),('ON RED',.617,.11)]:
-            word = o.text(text,p+Vector((0,side*.122,-h)),size,'iron',path)
-            word.rotation_euler.z = pi if side > 0 else 0
-        o.rod('roundel','vermilion',p+Vector((0,side*.122,-.799)),
-              p+Vector((0,side*.126,-.799)),.081,n=24,path=path)
+        yaw = np.arctan2(line.u.y,line.u.x)+turn*pi/180
+        rot = Matrix.Rotation(yaw,3,'Z')
+        p = Vector((*q.xy,z-o.start.z))
+        at = lambda depth,h: p+rot@Vector((0,side*depth,-h))
+        entrance(o,q-UP*.075,Vector((*q.xy,p.z-.185)),line.u,-1,'gold')
+        o.box('back','gold',at(0,.572),(.65,.214,.763),rot,path)
+        o.box('plate','white',at(.113,.572),(.594,.014,.711),rot,path)
+        o.box('rule','iron',at(.122,.363),(.587,.003,.01),rot,path)
+        for text,h,size in [('CROSSWALK',.293,.087),('STOP',.454,.172),('ON RED',.617,.122)]:
+            word = o.text(text,at(.122,h),size,'iron',path)
+            word.rotation_euler.z = yaw+(pi if side > 0 else 0)
+        o.rod('roundel','vermilion',at(.122,.799),at(.126,.799),.081,n=24,path=path)

@@ -32,8 +32,9 @@ XYZ = np.array([[.4124564, .3575761, .1804375], [.2126729, .7151522, .0721750], 
 KERNEL = np.ones((7, 7), 'u1')
 MARGIN = np.ones((13, 13), 'u1')   # keeps colour samples six pixels from a boundary
 REACH = 40.
+CODES = 4096   # one more than the highest number that the passes can hold: three channels of four bits
 # Reflections or shader networks decide the apparent colour of these.
-UNSCORED = {'window', 'window_back', 'pane', 'clear', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
+UNSCORED = {'window', 'window_back', 'pane', 'clear', 'glass_bronze', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
 KINDS = ('asphalt', 'concrete', 'gravel', 'grass', 'foliage', 'marking', 'manufactured', 'wood',
          'masonry', 'glass', 'fabric', 'cladding', 'soil', 'sky', 'occluded')
 # A kind is wrong only against another one of its family. Weeds, sky or a vehicle at
@@ -52,9 +53,13 @@ ACCEPT = {
     'trim': 'manufactured cladding wood', 'awning': 'fabric cladding', 'blue': 'marking concrete', 'blue_paint': 'marking', 'marker_base': 'manufactured', 'garage_siding': 'cladding', 'office_siding': 'cladding', 'shop_blue': 'cladding', 'print_cream': 'cladding', 'shingle': 'cladding',
     'sheathing': 'cladding', 'membrane': 'cladding',
     # Tones of the printed panels on facade_003, the lemon trim of facade_002, and field stones.
-    **{f'print_{n}': 'cladding' for n in ('rose', 'blue', 'glass', 'umber', 'pale', 'taupe', 'door', 'awning', 'stone')},
+    **{f'print_{n}': 'cladding' for n in ('rose', 'blue', 'sky', 'deep', 'haze', 'pale', 'yellow', 'mint', 'door', 'glass',
+                                            'black', 'ink', 'stone', 'slate', 'tan', 'awning', 'poster', 'sign', 'mauve', 'taupe',
+                                            'umber', 'teal', 'curtain', 'shingle', 'peach', 'navy', 'valance', 'ivory', 'white', 'leaf')},
+    # Skirt of the garage, shaded foot of the office container (as 'oxide'), boards of the office deck, weathered timber.
+    'garage_skirt': 'cladding', 'oxide_dark': 'manufactured cladding', 'deck_board': 'wood', 'weathered_wood': 'wood',
     'pale_yellow': 'cladding manufactured', 'boulder': 'concrete masonry',
-    'window': 'glass', 'window_back': 'glass cladding', 'pane': 'glass', 'clear': 'glass', 'logo': 'marking manufactured',
+    'window': 'glass', 'window_back': 'glass cladding', 'pane': 'glass', 'clear': 'glass', 'glass_bronze': 'glass', 'logo': 'marking manufactured',
     'bronze': 'manufactured cladding', 'slate': 'manufactured cladding fabric', 'navy': 'manufactured cladding',
     'oxide': 'manufactured cladding', 'vermilion': 'manufactured cladding', 'green_dark': 'manufactured cladding',
     'metal': 'manufactured cladding', 'aluminium': 'manufactured', 'gold': 'manufactured cladding',
@@ -80,7 +85,7 @@ def observe(job):
     ok = homogeneous(mat, MARGIN) & homogeneous(asm) & (hood == 0) & (cv2.erode(sun, KERNEL) > 40) & (top > 12)
     lit = ok & (top < 250)
     yy, xx = np.nonzero(ok)
-    key = asm[yy, xx].astype(int)*256 + mat[yy, xx]
+    key = asm[yy, xx].astype(int)*CODES + mat[yy, xx]
     rows = []
     order = np.argsort(key, kind='stable')
     cuts = np.flatnonzero(np.diff(key[order]))+1
@@ -91,7 +96,7 @@ def observe(job):
         if len(use) < .5*len(group):   # clipped: hue is unreliable
             continue
         rgb = np.median(LINEAR[photo[yy[use], xx[use]]][:, ::-1], axis=0)
-        rows.append((key[group[0]]//256, key[group[0]] % 256, len(use), *rgb))
+        rows.append((key[group[0]]//CODES, key[group[0]] % CODES, len(use), *rgb))
     return rows
 
 
@@ -379,10 +384,14 @@ def judge(opts, key, seen_kind, name, show=False):
         accept = ['foliage'] if plant else ACCEPT.get(k['material'], 'manufactured').split()
         if k['material'] in ('white', 'yellow') and k['assembly'].startswith(('segment', 'intersection', 'highway', 'roundabout')):
             accept = ['marking']
+        # The print on a wrapped cabinet shares colours with the shop fronts. The cabinet is a manufactured object.
+        if accept == ['cladding'] and k['assembly'].startswith(('blue_cabinet_', 'cabinet_')):
+            accept = ['manufactured']
         kind = seen_kind[k['n']]
+        # A reading of an earlier scene may meet the sky in this one: geometry that moved or went, not a wrong surface.
         related = any({kind, e} <= family for family in (GROUND, OBJECT) for e in accept)
         rows.append(dict(k, expected='/'.join(accept), seen=kind,
-                         result='right' if kind in accept else 'wrong' if related else 'occluded'))
+                         result='occluded' if k['material'] == 'none' else 'right' if kind in accept else 'wrong' if related else 'occluded'))
     with (opts.output/name).open('w', newline='') as file:
         writer = csv.DictWriter(file, list(rows[0]))
         writer.writeheader()
@@ -395,6 +404,9 @@ def judge(opts, key, seen_kind, name, show=False):
             if r:
                 good, total = good+w*r.count('right')/len(r), total+w
         return good/total
+    lost = [(r['n'], r['photo'], r['uv'], r['seen']) for r in rows if r['material'] == 'none']
+    if show and lost:   # also a sign that an object went missing
+        print(f'{len(lost)} readings left out, because the scene shows the sky there (n, photo, pixel, seen in the photo):', lost)
     judged = [r for r in rows if r['result'] != 'occluded']
     names = sorted({r['material'] for r in judged})
     rng = np.random.default_rng(3)

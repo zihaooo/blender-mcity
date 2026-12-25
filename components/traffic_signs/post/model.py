@@ -1,23 +1,38 @@
 """Traffic signs / post. Dimensions in metres."""
-from mcity.blender.parts import Matrix, Instance, base, direction, pi, site
+from mcity.blender.parts import Matrix, Vector, Instance, base, direction, pi, site
 from components.traffic_signs.info.model import shuttle
 from components.traffic_signs.stop.model import stop
 from components.traffic_signs.regulatory.model import buses_only, give_way, keep, speed, one_way_sign, parking, no_parking, weight, children
 from components.traffic_signs.guide.model import HEIGHT, IN, blade, bracket, cap
 from components.traffic_signs.warning.model import warning, cross_ahead, share
 from .strut import frame, stand, upright
-from .support import bolted, joint, lean, mount, nested, seat, telescoped, width
+from .support import bolted, footing, grade, joint, lean, mount, nested, seat, telescoped, width
 
 
 def posted():
     feet = {(x,y):foot for x,y,*foot in site['leaning_posts']}
     backs = {(x,y):h for x,y,h in site['buses_only']}
-    # Empty perforated uprights: by the west stop line, in front of the blue shop, at the west fence and by the timber pole.
+    # Empty perforated uprights. top is their height above the bare ground.
     for x,y,az,top,*foot in site['bare_sign_posts']:
         o = Instance('bare_post',base((x,y)),direction(az))
-        (bolted if foot==['bolted'] else mount)(o,top,width(x,y))
+        if foot==['sleeve']:        # the post is gone
+            footing(o,grade(o),.875*.0254,top-grade(o))
+        else:
+            (bolted if foot==['bolted'] else mount)(o,top,width(x,y))
         if (x,y) in feet:
             lean(o,top,o.local(base(feet[x,y])))
+        o.finish()
+    # Light green U post with its anchor plate: foot xy, bearing of the plate, top in MAP metres. Measured at g4204/2, g4203/2, g3583/5.
+    for x,y,az,top in site['green_posts']:
+        o = Instance('bare_post',base((x,y)),direction(az))
+        x1,y1,h = o.local(Vector(top))
+        slab = lambda name,u,v,w,t,a,b: o.add(name,'green_dark',[(u+p*t/2+x1*z/h,v+q*w/2+y1*z/h,z) for z in (a,b) for p,q in ((-1,-1),(1,-1),(1,1),(-1,1))],
+                                              [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
+        slab('post',0,0,.016,.003,-.15,h)
+        for q in (-1,1):
+            slab('post',.0045,q*.0095,.003,.012,-.15,h)
+            slab('post',.0110,q*.0120,.008,.003,-.15,h)
+        slab('plate',-.003,0,.07,.003,-.06,.23)
         o.finish()
     chevrons = iter(site['chevron_width_in'])
     walkers = iter(site['walk_width_in'])
@@ -85,11 +100,6 @@ def posted():
             buses_only(o,backs[x,y])
         if kind!='children':
             seat(o,half)
-        if frame(x,y):
-            lean(o,z,foot)
-            stand(o,frame(x,y))
-        elif (x,y) in feet:
-            lean(o,z,o.local(base(feet[x,y])))
         if kind=='parking_main':
             blade(o,z+.36,'Main St',pi/2,back='both')
         elif kind in ('stop_street','stop_spencer'):
@@ -100,5 +110,10 @@ def posted():
             cap(o,low)
             bracket(o,low+.002,Matrix.Rotation(pi/2,3,'Z'))
             blade(o,z+h,'Spence Rd' if spence else 'Carrier & Gable Dr',pi/2)
+        if frame(x,y):
+            lean(o,z,foot)
+            stand(o,frame(x,y))
+        elif (x,y) in feet:
+            lean(o,z,o.local(base(feet[x,y])))
         o.finish()
     assert next(parking_types,None) is None

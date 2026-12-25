@@ -1,6 +1,6 @@
 """Traffic lights / pole. Dimensions in metres."""
-from components.misc.cabinet.strapped import strapped
-from components.street_lamps.pole.foundation import flange, grade, pedestal, pier
+from components.misc.cabinet.strapped import box, strapped
+from components.street_lamps.pole.foundation import grade, pedestal, pier
 from components.traffic_signs.guide.mast import mast_signs
 from components.traffic_lights.pole.axis import offset, supports as rows, taper, tilt, timber
 from components.traffic_lights.wire.model import curve, tube
@@ -59,26 +59,46 @@ def hardware(heads,supports,poles,position,top,heights,used):
         pole(o,k,ht,p)
         for post,anchor,high,guard,drop,*strut in site['guy_anchors']:
             if post==k:
-                guy(o,o.local(base(anchor,.05)),high-p.z,guard,drop-p.z,*[o.local(q) for q in strut])
+                # Most insulators are of one size; a longer one is listed with its length.
+                drop,size = drop if isinstance(drop,list) else (drop,.115)
+                guy(o,o.local(base(anchor,.05)),high-p.z,guard,drop-p.z,size,*[o.local(q) for q in strut])
         # The street names hang about 8.5 m up; their brackets close round the post there.
         mast_signs(k,p+offset(k,8.5),ht)
         strapped(k,p,ht)
         o.finish()
 
 
-def guy(o, foot, high, guard, drop, strut=None):
-    """Guy wire with its insulator at height drop. The guard covers the lower end, where there is one.
+def insulator(o, mid, d, length):
+    """Porcelain strain insulator: the two halves of the wire pass through it in loops that cross."""
+    r = .02+.136*length
+    o.rod('insulator','trim',mid-d*length*.5,mid-d*length*.42,r*.86,r,16,WIRE)
+    o.rod('insulator','trim',mid-d*length*.42,mid+d*length*.42,r,n=16,path=WIRE)
+    o.rod('insulator','trim',mid+d*length*.42,mid+d*length*.5,r,r*.86,16,WIRE)
+    level = d.cross(Vector((0,0,1))).normalized()
+    # Short free end of the wire, next to the upper loop.
+    o.rod('guy','wire',mid-d*(length*.5+.125),mid+level*(r+.025)+d*length*.15,.0055,n=8,path=WIRE)
+    for s,out in ((-1,level),(1,level.cross(d))):
+        # The groove of each loop is dark. The loop opens towards its own end of the guy.
+        for t in (-1,1):
+            o.beam('groove','slate',mid+out*t*(r-.004)-d*s*length*.1,mid+out*t*(r-.004)+d*s*length*.44,.014,.012,path=WIRE)
+            o.rod('guy','wire',mid+out*t*(r+.002)-d*s*length*.12,mid+out*t*(r+.002)+d*s*length*.55,.006,n=8,path=WIRE)
+            o.rod('guy','wire',mid+out*t*(r+.002)+d*s*length*.55,mid+d*s*(length*.5+.125),.006,n=8,path=WIRE)
+
+
+def guy(o, foot, high, guard, drop, size, strut=None):
+    """Guy wire with its insulator at the MAP height drop above the foot. The guard covers the lower end, where there is one.
     A strut carries the wire down almost upright where space is short."""
     head = Vector((0,0,high))
     line = [head,strut,foot] if strut else [head,foot]
     o.post('guy_band','metal',0,0,high-.03,high+.03,.122,n=24,path=WIRE)
-    for a,b in zip(line,line[1:]):
-        o.rod('guy','wire',a,b,.0065,n=8,path=WIRE)
     d = (line[1]-head).normalized()
-    mid = head+d*((drop-high)/d.z)
-    o.rod('insulator','iron',mid-d*.08,mid+d*.08,.036,n=12,path=WIRE)
-    for t in (-.1,.1):
-        o.rod('guy_grip','zinc',mid+d*(t-.05),mid+d*(t+.05),.013,n=8,path=WIRE)
+    # Many of the posts lean, so that MAP heights do not run along their axis.
+    plumb = o.inv @ Vector((0,0,1))
+    mid = head+d*((drop-head.dot(plumb))/d.dot(plumb))
+    gap = size*.5+.12
+    for a,b in [(head,mid-d*gap),(mid+d*gap,line[1]),*zip(line[1:],line[2:])]:
+        o.rod('guy','wire',a,b,.0065,n=8,path=WIRE)
+    insulator(o,mid,d,size)
     last = line[-2]
     up = (last-foot).normalized()
     if guard:
@@ -206,6 +226,76 @@ def risers(o, p, key, h, pipes):
             tube(o,'cable','wire',curve([lip-up*w*.35*i,*[place(*q) for q in points]]),thick)
 
 
+def outward(o, bearing):
+    """Level direction of a compass bearing in the frame of a post."""
+    a = direction(bearing)
+    return o.inv @ Vector((cos(a),sin(a),0))
+
+
+def base_plate(o, slab, r, mast, turn):
+    """Plate on levelling nuts, clear of the concrete: square with four bolts, or hexagonal with six under a mast arm.
+    The corners of the hexagon point east and west before the turn, and the bolts stand next to them."""
+    top = slab+.142
+    thick = .046
+    size,ring,bolt = (.345,.31,.019) if mast else (.2286,.215,.019)
+    if mast:
+        o.rod('flange','zinc',(0,0,top-thick),(0,0,top),size/cos(pi/6),n=6,phase=turn)
+    else:
+        o.box('flange','zinc',(0,0,top-thick/2),(size*2,size*2,thick),Matrix.Rotation(turn,3,'Z'))
+    for j in range(6 if mast else 4):
+        a = turn+(j*pi/3 if mast else pi/4+j*pi/2)
+        x,y = ring*cos(a),ring*sin(a)
+        o.post('stud','zinc',x,y,slab-.014,top+(.115 if mast else .074),bolt,n=12)
+        for low,tall in ((top+.007,.044),(top-thick-.067,.06)):
+            o.post('anchor_nut','metal',x,y,low,low+tall,.042,n=6)
+        for low in (top,top-thick-.007):
+            o.post('washer','zinc',x,y,low,low+.007,.044,n=20)
+    o.post('weld','zinc',0,0,top,top+.012,r+.012,r,n=32)
+    return top
+
+
+def oval(half, tall, n=10):
+    """Outline with straight sides and round ends, counter-clockwise."""
+    ends = [(half*cos(a),tall-half+half*sin(a)) for a in np.linspace(0,pi,n)]
+    return ends+[(-u,-v) for u,v in ends]
+
+
+def hand_hole(o, low, skin, bearing, z, half, tall, proud, kind='cover'):
+    """Oval frame welded into a post, with its cover on two screws, or open and dark, or with the cover hanging out at the bottom.
+    z is a MAP height; proud is the distance of the front from the skin of the post."""
+    out = outward(o,bearing)
+    side = Vector((0,0,1)).cross(out)
+    middle = Vector((0,0,z-low))
+    face = skin(z-low)+proud
+    point = lambda u,v,d: middle+side*u+Vector((0,0,v))+out*d
+    def slab(label,mat,shape,back,front,tilt=0.):
+        n = len(shape)
+        lean = lambda v: tilt*(tall-v)
+        o.add(label,mat,[point(u,v,d+lean(v)) for d in (back,front) for u,v in shape],
+              [tuple(reversed(range(n))),tuple(range(n,2*n)),*[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]])
+    outer = oval(half,tall)
+    if kind=='open':
+        inner = oval(half-.012,tall-.012)
+        n = len(outer)
+        ring = [point(u,v,d) for d in (face-.07-proud,face) for shape in (outer,inner) for u,v in shape]
+        faces = []
+        for i in range(n):
+            j = (i+1)%n
+            faces += [(i,j,2*n+j,2*n+i),(n+j,n+i,3*n+i,3*n+j),(2*n+i,2*n+j,3*n+j,3*n+i),(j,i,n+i,n+j)]
+        o.add('hand_hole','zinc',ring,faces)
+        slab('hand_hole_dark','iron',inner,face-.03-proud,min(face-.006,face-proud+.004))
+        return
+    if kind=='loose':
+        slab('hand_hole_dark','iron',oval(half-.012,tall-.012),face-.03-proud,face-proud+.003)
+        slab('cover','metal',outer,face-.007,face,.22)
+        return
+    slab('hand_hole','zinc',oval(half-.006,tall-.006),face-.1-proud,face-.008)
+    slab('cover','zinc',outer,face-.008,face)
+    for v in (-1,1) if half<.072 else (0,):
+        q = point(0,v*(tall-.025),0)
+        o.rod('screw','rust',q+out*face,q+out*(face+.005),.009,n=6)
+
+
 def pole(o,key,h,foot):
     """Measured post families. Local posts use the first mounted head ID."""
     if timber(key):
@@ -245,30 +335,32 @@ def pole(o,key,h,foot):
     mast=key.startswith('mast')
     o.obj['variant']='galvanized'
     r,crown = taper(key)
-    exposure = {'west_lower':.074,'west_sw':.052,'west_se':.046,
-                'bridge_sw':.057,'mast_1':.021,'mast_2':.057,'mast_3':.053,
-                'local_16':.053,'local_39':.105,'local_40':.017}
-    slab = grade(o)+exposure.get(key,.112 if mast else .087)
-    pier(o,slab,.446 if mast else .422)
+    x,y,wide,turn,hand,drain,level = rows['feet'][key]
+    # The top of the slab as measured, or a usual height above the ground where it is hidden in the photos.
+    slab = max(level-foot.z,grade(o)+.012) if level else grade(o)+(.112 if mast else .087)
+    centre = o.local((x,y,foot.z))
+    o.post('foot','concrete',centre.x,centre.y,-.18,slab-.016,wide,n=48)
+    o.post('chamfer','concrete',centre.x,centre.y,slab-.016,slab,wide,wide-.016,48)
     o.obj['base_style']='hex' if mast else 'square'
-    z=flange(o,slab,r,6 if mast else 4,'zinc')
-    o.post('shaft','zinc',0,0,z,h,r,crown,24)
+    z = base_plate(o,slab,r,mast,turn*pi/180)
+    o.post('shaft','zinc',0,0,z,h,r,crown,40)
     o.post('cap','metal',0,0,h,h+.043,crown+.012,n=24)
-    if key!='west_lower':
-        # Raised inspection cover and two cap screws.
-        o.rod('gasket','metal',(0,-r+.018,.553),(0,-r-.008,.553),.105,n=32)
-        o.rod('access','zinc',(0,-r-.008,.553),(0,-r-.018,.553),.102,n=32)
-        for x in (-.078,.078):
-            o.rod('screw','metal',(x,-r-.018,.553),(x,-r-.026,.553),.009,n=6)
+    skin = lambda q: r+(crown-r)*(q-z)/(h-z)
+    if hand:
+        hand_hole(o,foot.z,skin,*hand)
+    if drain:
+        # Small round opening for the ground wire.
+        at,q = drain[0],drain[1]-foot.z
+        out = outward(o,at)
+        o.rod('drain','iron',out*(skin(q)-.02)+Vector((0,0,q)),out*(skin(q)+.0015)+Vector((0,0,q)),.025,n=20)
     if key=='west_lower':
-        for a in (.539,.824):
-            o.post('strap','aluminium',0,0,a,a+.026,r+.004,n=24)
-        o.box('switch_box','zinc',(0,-.243,.69),(.226,.211,.411),path='roadside_unit/edge_device')
-        o.box('cover','aluminium',(0,-.355,.69),(.241,.023,.423),path='roadside_unit/edge_device')
-        o.box('latch','metal',(.101,-.373,.69),(.025,.02,.079),path='roadside_unit/edge_device')
-        for x in (-.054,.054):
-            arc=[(x,-.215-.094*cos(a),.497-.172*sin(a)) for a in np.linspace(0,2.35,13)]
-            for p,q in zip(arc,arc[1:]):
-                o.rod('flex','wire',p,q,.012,n=8,path='roadside_unit/edge_device')
-    elif mast:
-        o.box('handhole','metal',(r-.01,0,.558),(.025,.111,.219))
+        # Junction box on two straps; its MAP height does not follow the ground.
+        up = lambda q: q-foot.z
+        for q in (3.883,4.217):
+            o.post('strap','aluminium',0,0,up(q)-.007,up(q)+.007,skin(up(q))+.0025,n=32)
+        shaft_path,o.path = o.path,'roadside_unit/edge_device'
+        box(o,'junction',Vector((0,-.3,up(4.053))),180,(.22,.38,.415))
+        for line in ([(-.06,-.3,3.85),(-.058,-.3,3.76),(-.04,-.28,3.67),(-.015,-.225,3.615),(0,-.15,3.6)],
+                     [(.05,-.3,3.85),(.048,-.295,3.77),(.038,-.27,3.68),(.02,-.22,3.63),(.008,-.15,3.612)]):
+            tube(o,'flex','wire',curve([(x,y,up(q)) for x,y,q in line]),.012)
+        o.path = shaft_path

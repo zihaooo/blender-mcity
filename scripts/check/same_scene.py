@@ -23,7 +23,7 @@ def digest(*parts):
 
 @functools.cache
 def shape(mesh):
-    """Points, faces, materials per face and UVs of a mesh, to the last bit."""
+    """Points, faces, materials per face, UVs and value per leaf of a mesh, to the last bit."""
     parts = []
     for source, field, size, kind in ((mesh.vertices, 'co', 3, 'f'), (mesh.loops, 'vertex_index', 1, 'i'), (mesh.polygons, 'loop_start', 1, 'i'),
                                       (mesh.polygons, 'material_index', 1, 'i'), (mesh.polygons, 'use_smooth', 1, '?'),
@@ -31,6 +31,10 @@ def shape(mesh):
         data = np.empty(len(source)*size, kind)
         source.foreach_get(field, data)
         parts += [field, data.tobytes()]
+    if tone := mesh.attributes.get('tone'):
+        data = np.empty(len(tone.data), 'f')
+        tone.data.foreach_get('value', data)
+        parts += ['tone', data.tobytes()]
     return digest(*parts)
 
 
@@ -98,7 +102,8 @@ def dump(target):
             others[repr((o.type, extra, size, mats, np.round(world, 4).tolist()))] += 1
             continue
         if o.data.library:
-            plants[repr((shape(o.data), mats))].append(world.ravel())
+            own = [round(o[k], 5) for k in ('plant_light', 'plant_hue') if o.get(k)]          # a plant's own colour, where it has one
+            plants[repr((shape(o.data), mats, *own))].append(world.ravel())
             continue
         if o.data.name not in cache:
             me, n = o.data, len(o.data.polygons)

@@ -1,16 +1,18 @@
 """Buildings / bus stop. Dimensions in metres.
 
-Fitted to four close views of both drives. Local +Y faces the road and +X lies
+Fitted to seven July views, with four of November for the parts they hide. Local +Y faces the road and +X lies
 to the left as seen from it. The glass screen stands in the middle of the front,
 and the two entrances are beside it.
 """
 from mcity.blender.parts import Instance, Matrix, Vector, np, pi, site
 
 HALF, DEEP = 1.885, .924     # corner posts, from the middle to their axes
-SCREEN = (-.863,.885)        # posts of the front screen
+SCREEN = (-.863,.9)          # posts of the front screen
 REAR = ((-.935,.2),(.01,.12),(.945,.2))   # position and width of the rear uprights
 SILL, HEAD = .25, 2.2        # lower and upper edge of the glass
 RIM = (2.22,2.37)            # fascia
+# Underside of each foot plate against the floor: the paving falls to the west and to the road.
+FEET = {'front':(-.028,-.026,-.010,.009),'rear':(-.008,.012,.017)}
 
 
 def screen(o,a,b):
@@ -19,25 +21,33 @@ def screen(o,a,b):
     for z,h in ((SILL-.045,.09),(HEAD+.03,.06)):
         o.beam('rail','iron',p+Vector((0,0,z)),q+Vector((0,0,z)),.05,h)
     mid = Vector((0,0,(SILL+HEAD)/2))
-    o.beam('glass','clear',p+mid,q+mid,.01,HEAD-SILL)
+    o.beam('glass','glass_bronze',p+mid,q+mid,.01,HEAD-SILL)
+
+
+def shoe(o,u,v,low):
+    """Dark foot plate with two anchor bolts."""
+    o.box('shoe','iron',(u,v,low+.004),(.17,.09,.008))
+    for s in (-1,1):
+        o.post('anchor','metal',u+s*.065,v,low+.008,low+.045,.008,n=8)
+        o.post('nut','metal',u+s*.065,v,low+.008,low+.02,.013,n=6)
 
 
 def shelter():
     x,y = site['bus_stop']
-    o = Instance('bus_stop',(x,y,site['bus_stop_floor']),-.009)
+    o = Instance('bus_stop',(x,y,site['bus_stop_floor']),-.0078)
     front = [(-HALF,DEEP),(SCREEN[0],DEEP),(SCREEN[1],DEEP),(HALF,DEEP)]
-    for u,v in front+[(s*HALF,-DEEP) for s in (-1,1)]:
-        o.box('support','iron',(u,v,1.12),(.075,.075,2.24))
-        o.box('sleeve','iron',(u,v,.07),(.092,.092,.14))
-        o.box('shoe','metal',(u,v,.008),(.17,.15,.016))
-        for s in (-1,1):
-            o.post('anchor','metal',u+s*.066,v,.016,.03,.011,n=6)
+    corners = [(-HALF,-DEEP),(HALF,-DEEP)]
+    for (u,v),low in zip(front+corners,(*FEET['front'],FEET['rear'][0],FEET['rear'][2]),strict=True):
+        o.box('support','iron',(u,v,(low+2.24)/2),(.07,.07,2.24-low))
+        o.box('sleeve','iron',(u,v,low+.062),(.079,.079,.124))
+        o.box('slot','slate',(u,v+.04,low+.065),(.008,.002,.05))
+        shoe(o,u,v,low)
     for u,w in REAR:
         # Only the narrow one in the middle reaches the floor; the wide ones end at the lower rail.
-        low = SILL-.09 if w>.15 else 0
+        low = SILL-.09 if w>.15 else FEET['rear'][1]
         o.box('support','iron',(u,-DEEP+.01,(low+2.24)/2),(w,.055,2.24-low))
-        if not low:
-            o.box('shoe','metal',(u,-DEEP+.01,.008),(w+.08,.13,.016))
+        if w<.15:
+            shoe(o,u,-DEEP+.01,low)
     # Front screen, back and both ends. Upright bars stand between the panes.
     screen(o,front[1],front[2])
     screen(o,(-HALF,-DEEP),(HALF,-DEEP))
@@ -51,11 +61,11 @@ def shelter():
     # Timetables on the uprights, a notice on the screen and the stop flag on the end glass.
     for (u,_),tall in zip(REAR,(.33,.375,.33)):
         o.box('timetable_frame','banner_blue',(u,-DEEP+.05,1.53+tall/2),(.235,.026,tall))
-        o.box('timetable','cream',(u,-DEEP+.066,1.688),(.2,.008,.285))
+        o.box('timetable','trim',(u,-DEEP+.066,1.688),(.2,.008,.285))
         for i in range(3):
             o.box('schedule','slate',(u,-DEEP+.071,1.6+.035*i),(.16,.003,.006))
     o.box('notice','white',(-.742,DEEP+.009,1.262),(.155,.006,.145))
-    o.box('notice_head','navy',(-.742,DEEP+.009,1.367),(.155,.006,.065))
+    o.box('notice_head','navy_band',(-.742,DEEP+.009,1.367),(.155,.006,.065))
     for z,h,m in ((2.025,.29,'warning_yellow'),(1.785,.19,'banner_blue')):
         o.box('stop_flag',m,(-HALF-.016,.64,z),(.012,.29,h))
     word = o.text('BUS',(-HALF-.024,.64,2.01),.13,'iron')

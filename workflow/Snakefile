@@ -52,7 +52,7 @@ rule ground:
 rule tall_grass:
     """Clumps of the tall stands, clear of all paving."""
     input:
-        needs('scripts/build/tall_grass.py', without=('grass_clumps', 'lawn_average', 'woodland', 'lawn', 'vegetation')),
+        needs('scripts/build/tall_grass.py', without=('grass_clumps', 'lawn_average', 'woodland', 'lawn', 'vegetation', 'plant_tint')),
         rules.ground.output, 'work/ref_objects.npz', 'work/lawn_colour.npz', 'data/mcity_fns/sfm/backbone/sfm_backbone.npz'
     output: 'layout/fitted/grass_clumps.json'
     resources: mem_mb=8000
@@ -70,7 +70,7 @@ rule lawn:
 rule lawn_average:
     """Average colour of the lawn texture, for the colour check."""
     input:
-        needs('scripts/build/lawn_average.py', without=('lawn_average', 'grass_clumps', 'woodland', 'vegetation')),
+        needs('scripts/build/lawn_average.py', without=('lawn_average', 'grass_clumps', 'woodland', 'vegetation', 'plant_tint')),
         rules.ground.output, rules.lawn.output
     output: 'layout/fitted/lawn_average.json'
     resources: mem_mb=8000, gpu=1

@@ -46,20 +46,22 @@ def call_post(o, h=2.0):
     text.rotation_euler = (text.rotation_euler.to_matrix()@Matrix.Rotation(-pi/2,3,'Z')).to_euler()
 
 
-def light_bollard(o, lift=0, h=1.1):
-    """Pale round bollard: a half-round dome over a clear ring, with a bright reflector cone that flares down inside it.
+def light_bollard(o, top):
+    """Grey round bollard with a half-round dome over a clear ring, in which a bright reflector stands, on a round concrete footing.
 
-    Each footing stands out of the soil by its own amount, `lift` more than the usual 3 cm."""
-    r, h, seat = .085, h+lift, .03+lift
-    ring, neck = h-.265, h-r
-    o.post('footing','concrete',0,0,-.25,seat,.228,n=32)
-    o.post('post','metal',0,0,seat,ring,r,n=24)
-    o.post('reflector','white',0,0,ring,h-.135,r*.94,.02,24)
-    o.post('lamp','white',0,0,h-.135,neck,.032,n=16)
-    o.post('lens','clear',0,0,ring,neck,r*.98,n=24)
+    `top` is the MAP height of the dome. All are 1.08 m high above the footing, which stands out of the soil by up to 27 cm."""
+    r, h = .09, top-o.start.z
+    seat, ring, neck = h-1.082, h-.268, h-r
+    o.post('footing','concrete',0,0,min(seat,0)-.3,seat-.012,.231,n=48)
+    o.post('footing','concrete',0,0,seat-.012,seat,.231,.219,48)
+    o.post('post','bollard_grey',0,0,seat,ring+.004,r,n=32)
+    o.post('reflector','white',0,0,ring,ring+.075,.076,.034,24)
+    o.post('lamp','white',0,0,ring+.075,neck-.05,.028,n=16)
+    o.post('reflector','white',0,0,neck-.05,neck,.034,.06,24)
+    o.post('lens','clear',0,0,ring,neck,r*.985,n=32)
     steps = np.linspace(0,pi/2,7)
     for a,b in zip(steps,steps[1:]):
-        o.post('dome','aluminium',0,0,neck+r*sin(a),neck+r*sin(b),r*cos(a),max(r*cos(b),.002),24)
+        o.post('dome','bollard_grey',0,0,neck+r*sin(a),neck+r*sin(b),r*cos(a),max(r*cos(b),.002),32)
 
 
 def picnic_table(o):
@@ -115,8 +117,8 @@ def pump_trailer(o):
     o.rod('hanger','zinc',(.02,-.1,1.0),(.02,-.46,1.0),.018)
 
 
-def pole_box(o, w, d, h, z):
-    """Weather box between two channel posts."""
+def pole_box(o, w, d, h, z, pipes=0):
+    """Weather box between two channel posts. pipes conduits leave the case downwards, else a single one."""
     for y in (-w/2-.05,w/2+.05):
         o.box('channel','zinc',(0,y,(z+h)/2+.05),(.045,.045,z+h+.1))
     for v in (z+.1,z+h-.1):
@@ -125,50 +127,104 @@ def pole_box(o, w, d, h, z):
     o.box('door','aluminium',(.03+d,0,z+h/2),(.02,w-.06,h-.08))
     o.box('hood','aluminium',(.02+d/2,0,z+h+.015),(d+.06,w+.05,.03))
     o.box('latch','iron',(.05+d,w/2-.09,z+h/2),(.03,.03,.12))
-    o.post('conduit','metal',.02+d/2,0,-.05,z,.028,n=10)
+    if not pipes:
+        o.post('conduit','metal',.02+d/2,0,-.05,z,.028,n=10)
+        return
+    o.box('window','iron',(.02+d*.55,w/2,z+h*.8),(d*.45,.012,h*.18))
+    for y in np.linspace(-w*.25,w*.08,pipes):
+        # The conduits sweep aside together before they enter the ground.
+        o.tube('conduit','metal',[(.02+d/2,y+.2*u*u,z*(1-u)-.12*u) for u in np.linspace(0,1,7)],.019,10)
 
 
-def pad_cabinet(o, w, d, h):
-    o.box('pad','concrete',(0,0,.03),(d+.2,w+.2,.16))
-    o.box('case','zinc',(0,0,.11+h/2),(d,w,h))
-    o.box('hood','aluminium',(0,0,.12+h),(d+.06,w+.06,.05))
-    for y in (-w/4,w/4):
-        o.box('door','aluminium',(d/2+.008,y,.11+h/2),(.016,w/2-.04,h-.12))
+def pad_cabinet(o, w, d, h, top, kind='cabinet'):
+    """Closed cabinet on its own slab, or a dry transformer on feet. h counts from the bottom of the case at height top."""
+    z = top-o.obj.location.z
+    if kind=='transformer':
+        return transformer(o,w,d,h,z)
+    o.box('pad','concrete',(0,0,z-.25),(d+.07,w+.07,.5))
+    o.box('case','aluminium',(0,0,z+(h-.083)/2),(d-.024,w-.012,h-.083))
+    o.box('hood','aluminium',(0,0,z+h-.040),(d,w,.080))
+    o.box('door','aluminium',(d/2-.006,0,z+(h-.083)/2),(.012,w-.1,h-.101))
 
 
-def gate_panel(o):
-    """Operator cabinet of the south gate between two posts."""
-    for y in (-.45,.45):
-        o.post('post','zinc',0,y,-.2,1.7,.044,n=16)
-        o.post('cap','zinc',0,y,1.7,1.74,.048,.02,16)
-    for z in (.7,1.45):
-        o.beam('rail','zinc',(.05,-.45,z),(.05,.45,z),.041)
-    o.box('operator','iron',(.2,0,1.08),(.26,.8,1.05))
-    o.box('door','slate',(.335,0,1.08),(.016,.74,.98))
-    o.box('latch','metal',(.35,.3,1.08),(.02,.04,.12))
-    o.post('conduit','metal',.2,-.2,-.05,.56,.025,n=10)
+def transformer(o, w, d, h, z):
+    o.box('case','zinc',(0,0,z+(h-.032)/2),(d,w,h-.032))
+    o.box('hood','zinc',(0,0,z+h-.016),(d+.012,w+.012,.032))
+    for x in (-1,1):
+        for y in (-1,1):
+            o.box('foot','zinc',(x*(d/2-.05),y*(w/2-.04),z-.12),(.09,.06,.25))
+        # Sloping rain hood above the air slots at the front and at the back.
+        side = [(d/2-.004,h-.034),(d/2+.095,h-.125),(d/2+.095,h-.150),(d/2+.055,h-.187),(d/2-.004,h-.187)]
+        v = [(x*a,y*(w/2+.004),z+b) for y in (-1,1) for a,b in side]
+        n = len(side)
+        f = [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]]
+        o.add('rain_hood','zinc',v,f if x>0 else [q[::-1] for q in f])
+    o.box('maker_plate','divider_yellow',(d/2+.001,0,z+h-.200),(.002,.34,.018))
+    for width,low,high in ((.150,.405,.225),(.095,.540,.430)):
+        o.box('notice','trim',(d/2+.001,0,z+h-(low+high)/2),(.002,width,low-high))
+    o.tube('conduit','trim',[(0,-w/2+.02,z+.135),(.03,-w/2-.08,z+.125),(.10,-w/2-.26,z+.050),(.17,-w/2-.44,z-.060)],.034,16)
+    o.smooth |= {'conduit'}
 
 
-def keypad(o, square=False):
-    """Drive-up keypad on a curved stem. Local +X points at the lane."""
-    if square:
+def gate_panel(o, top, low, high):
+    """Operator cabinet of the south gate between two posts. top is the MAP height of the posts, low and high
+    are the lower and upper edge of the case."""
+    top,low,high = (v-o.start.z for v in (top,low,high))
+    for y in (-.425,.425):
+        o.post('post','zinc',0,y,-.25,top,.03,n=16)
+        o.post('cap','zinc',0,y,top,top+.03,.034,.016,16)
+    for z in (low+.12,high-.12):
+        o.beam('rail','zinc',(.01,-.425,z),(.01,.425,z),.041)
+    mid,tall = (low+high)/2,high-low
+    o.box('operator','iron',(.1,.012,mid),(.26,.712,tall))
+    o.box('door','slate',(.233,.012,mid),(.014,.69,tall-.03))
+    o.box('hood','iron',(.115,.012,high+.008),(.3,.73,.016))
+    left = -.344
+    o.rod('lamp','flasher_red',(.235,left+.055,high-.11),(.255,left+.055,high-.11),.017)
+    for y,z,w,h,mat in ((.17,-.12,.05,.035,'aluminium'),(.33,-.075,.09,.06,'white'),(.50,-.13,.1,.16,'iron'),
+                        (.505,-.09,.06,.05,'white'),(.46,.06-tall,.1,.07,'white'),(.58,.05-tall,.12,.06,'white')):
+        o.box('label',mat,(.244 if mat!='white' else .248,left+y,high+z),(.012,w,h))
+    o.box('latch','metal',(.255,left+.665,mid+.02),(.03,.03,.11))
+    for y in (.52,.6):
+        o.post('conduit','metal',.1,left+y,-.1,low,.021,n=10)
+
+
+def keypad(o, kind=False, reach=.41, level=None):
+    """Key pad on a curved stem. Local +X points at the user. kind: false for a round concrete foot, true for a square
+    one, "flush" for a foot level with the ground. reach is the distance from the stem to the middle of the pad,
+    level the MAP height of the top of the foot, for a foot that the ground of the model does not meet.
+    Sizes from close views of all three at the south gate."""
+    if kind == 'flush':
+        top = .02
+        o.post('base','concrete',0,0,-.3,top,.22,n=28)
+    elif kind:
+        top = .35
         o.box('base','concrete',(0,0,.12),(.42,.42,.46))
     else:
-        o.post('base','concrete',0,0,-.15,.3,.24,n=28)
-    top = .3 if not square else .35
+        top = .23 if level is None else level-o.start.z
+        o.post('base','concrete',0,0,-.22,top,.24,n=28)
     o.box('plate','iron',(0,0,top+.02),(.17,.17,.04))
-    o.post('stem','iron',0,0,top,1.06,.032,n=12)
-    arc = [(.22-.22*cos(a),0,1.06+.2*sin(a)) for a in np.linspace(0,pi/2,7)]
+    r,z = .15,top+.9
+    o.post('stem','iron',0,0,top,z-r,.03,n=12)
+    arc = [(r-r*cos(a),0,z-r+r*sin(a)) for a in np.linspace(0,pi/2,7)]
     for p,q in zip(arc,arc[1:]):
-        o.rod('stem','iron',p,q,.032,n=12)
-    o.rod('stem','iron',arc[-1],(.4,0,1.26),.032,n=12)
-    o.box('keypad','iron',(.48,0,1.2),(.16,.24,.36))
-    o.box('keys','aluminium',(.565,0,1.2),(.012,.13,.17))
+        o.rod('stem','iron',p,q,.03,n=12)
+    o.rod('stem','iron',arc[-1],(reach-.06,0,z),.03,n=12)
+    # The face with the keys leans back below, so that it can be read from above.
+    low,high = z-.13,z+.12
+    corners = [(x,y,h) for h,front in ((low,reach+.04),(high,reach+.1))
+               for x,y in ((reach-.08,-.12),(front,-.12),(front,.12),(reach-.08,.12))]
+    o.add('keypad','iron',corners,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
+    o.box('keys','aluminium',(reach+.072,0,z),(.012,.11,.09))
 
 
-def guard_post(o, h=1.4):
-    o.post('post','post_yellow',0,0,-.3,h-.06,.084,n=24)
-    o.post('dome','post_yellow',0,0,h-.06,h,.084,.04,24)
+def guard_post(o, top):
+    """Yellow plastic sleeve with a half-round dome. `top` is the MAP height of the dome."""
+    r, h = .067, top-o.start.z
+    o.post('post','post_yellow',0,0,-.3,h-r,r,n=24)
+    steps = np.linspace(0,pi/2,7)
+    for a,b in zip(steps,steps[1:]):
+        o.post('dome','post_yellow',0,0,h-r+r*sin(a),h-r+r*sin(b),r*cos(a),max(r*cos(b),.002),24)
 
 
 def hose_block(o):
@@ -277,10 +333,10 @@ BLOCK_M = [(-.066,-.05),(-.026,-.05),(-.026,-.03),(-.034,-.03),(-.034,.008),(0,-
            (.032,.05),(0,.003),(-.032,.05),(-.066,.05),(-.066,.03),(-.056,.03),(-.056,-.03),(-.066,-.03)]
 
 
-def mailbox(o, d=.56, w=.561, h=1.2):
+def mailbox(o, d=.56, w=.557):
     """Mail collection box on angle legs. Local +X is the front with the open chute; it stands on the walk."""
     foot = grade(o)
-    low,spring,arch = .27,.891,.309
+    low,spring,arch = .28,.94,d/2     # the top is a half circle, 1.22 m above the feet
     cheek = .05
     def arc(a,b,n):
         return [(d/2*cos(t),spring+arch*sin(t)) for t in np.linspace(a,b,n)]
@@ -292,23 +348,23 @@ def mailbox(o, d=.56, w=.561, h=1.2):
     whole = [(d/2,low),*arc(0,pi,33),(-d/2,low)]
     for s in (-1,1):
         slab('cheek','mail_blue',whole,min(s*w/2,s*(w/2-cheek)),max(s*w/2,s*(w/2-cheek)))
-    # Between the cheeks the arch is open at the front: a lip, a sloping tray and the back of the chute.
-    lip,top = .2,1.15
-    front = [(d/2,low),*arc(0,lip,4),(-.03,spring+.14),(-.06,spring+arch*sin(top)-.03),*arc(top,pi,23),(-d/2,low)]
+    # Between the cheeks the arch is open at the front: a lip, a tray that rises little and the back of the chute.
+    top = 1.15
+    front = [(d/2,low),(d/2,spring),(-.03,spring+.035),(-.06,spring+arch*sin(top)-.03),*arc(top,pi,23),(-d/2,low)]
     slab('body','mail_blue',front,-w/2+cheek,w/2-cheek)
     o.box('chute_bar','metal',(.09,0,foot+spring+arch-.05),(.012,.12,.012))
     # Door below a rolled seam, with a lock on the left.
-    o.box('seam','mail_blue',(d/2+.006,0,foot+.818),(.02,w-.06,.022))
-    o.box('door','mail_blue',(d/2+.003,0,foot+.565),(.008,w-2*cheek-.012,.44))
-    o.box('door_gap','iron',(d/2+.001,0,foot+.565),(.004,w-2*cheek,.452))
-    o.rod('lock','metal',(d/2+.004,-w/2+.095,foot+.58),(d/2+.013,-w/2+.095,foot+.58),.009,n=12)
+    o.box('seam','mail_blue',(d/2+.006,0,foot+.846),(.02,w-.06,.02))
+    o.box('door','mail_blue',(d/2+.003,0,foot+.595),(.008,w-2*cheek-.007,.48))
+    o.box('door_gap','navy',(d/2+.001,0,foot+.595),(.004,w-2*cheek,.487))
+    o.rod('lock','metal',(d/2+.004,-w/2+.08,foot+.595),(d/2+.013,-w/2+.08,foot+.595),.009,n=12)
     for s in (-1,1):
-        for u,height in ((1,.83),(-1,.8)):
+        for u,height in ((1,.825),(-1,.8)):
             # Angle legs run up the corners outside the box.
             # They run on into the walk, which slopes across the four feet.
             o.box('leg','mail_blue',(u*(d/2-.024),s*(w/2+.003),foot+height/2-.02),(.055,.006,height+.04))
             o.box('leg','mail_blue',(u*(d/2+.003),s*(w/2-.021),foot+(low+.3 if u<0 else height)/2-.02),(.006,.054,(low+.3 if u<0 else height)+.04))
-            for z in (.31,.55,.77):
+            for z in (.31,.54,.78):
                 o.rod('rivet','metal',(u*(d/2-.024),s*(w/2+.005),foot+z),(u*(d/2-.024),s*(w/2+.009),foot+z),.006,n=8)
         logo(o,s,w/2+.001,foot)
 
@@ -322,21 +378,22 @@ def logo(o,s,face,foot):
         for p,q in zip(points,points[1:]):
             o.beam(label,mat,at(*p,lift),at(*q,lift),.002,2*half)
     for i in range(5):
-        z = .688-.021*i
+        z = .706-.0235*i
         strip('postmark','gold',[(a,z+.009*sin((a+.16)*42)) for a in np.linspace(-.162,.016,15)],.0035,.001)
-    strip('postmark','gold',[(-.012+.062*cos(t),.655+.066*sin(t)) for t in np.linspace(.35,pi*1.35,17)],.0035,.0016)
+    strip('postmark','gold',[(-.012+.066*cos(t),.659+.07*sin(t)) for t in np.linspace(.35,pi*1.35,17)],.0035,.0016)
     for label,mat,k,lift in (('letter_edge','gold',1.14,.003),('letter','navy',1.,.0045)):
         pts = [at(.083+k*x,.635+k*z,g) for g in (lift,lift-.002) for x,z in BLOCK_M]
         n = len(BLOCK_M)
         o.add(label,mat,pts,[tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
-    text = o.text('University Mail Service',at(-.004,.535,.002),.031,'gold')
+    text = o.text('University Mail Service',at(-.004,.556,.002),.031,'gold')
     text.rotation_euler = (pi/2,0,0 if s<0 else pi)
 
 
-def timber(o, top, length, width):
-    """Old sleeper laid as an edging, given by the height of its top. The soil hides its lower part."""
+def timber(o, top, length, width, rise=0):
+    """Old sleeper laid as an edging, given by the height of the middle of its top and how much its +Y end lies above the
+    other one. The soil hides its lower part."""
     z = top-o.obj.location.z
-    o.box('timber','driftwood',(0,0,z-.21),(width,length,.42))
+    o.box('timber','driftwood',(0,0,z-.21),(width,length,.42),Matrix.Rotation(np.arctan2(rise,length),3,'X'))
 
 
 BUILD = {'dumpster':dumpster,'steel_cabinet':steel_cabinet,'call_post':call_post,'light_bollard':light_bollard,

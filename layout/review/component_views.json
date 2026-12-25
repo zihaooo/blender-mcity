@@ -102,7 +102,7 @@
   "speed35_sign_001": ["g01379_cam0", "n24_g13445_cam1", "n24_g05951_cam5"],
   "walk_right_sign_001": ["g04039_cam0", "g03005_cam0", "g04101_cam5"],
   "walk_left_sign_001": ["g04039_cam2", "g04009_cam2", "g04101_cam5"],
-  "walk_right_sign_002": ["n24_g13311_cam5", "g04101_cam5", "g03034_cam2"],
+  "walk_left_sign_002": ["n24_g13311_cam5", "g04101_cam5", "g03034_cam2"],
   "right_sign_001": ["g03907_cam2", "g03955_cam5", "g03884_cam2"],
   "roundabout_sign_001": ["g04101_cam3", "g03791_cam0", "n24_g13311_cam4"],
   "winding_sign_001": ["g01781_cam2", "n24_g06571_cam5", "g01792_cam5"],

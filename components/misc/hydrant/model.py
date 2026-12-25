@@ -4,7 +4,8 @@ Three models stand on the site, each drawn from close views of both drives:
   flanged  two on the town walks: ribbed bonnet bolted on above the nozzles
   fluted   an ornate one on an iron grate: ribbed barrel, neck and dome
   round    the EJ WaterMaster 5BR250 of the city standard and an older ribbed one:
-           bonnet and nozzles in one casting, on a flange above the lower barrel
+           bonnet and nozzles in one casting, on a flange above the lower barrel;
+           round_tall, behind the yard fence, has a longer upper barrel and a taller nut
 All have two hose nozzles, one pumper nozzle and pentagonal nuts.
 """
 from mcity.blender.parts import Instance, Vector, base, cos, direction, ground, pi, sin, site
@@ -111,18 +112,19 @@ def fluted(o):
     return FLUTED
 
 
-def round_top(o, foot, ribbed):
-    """Heights count from the middle of the flange; the lower barrel goes down to `foot`."""
-    revolve(o,'lower_barrel',[(foot,.121),(-.03,.121)],RED if ribbed else 'hydrant_faded')
+def round_top(o, foot, ribbed, longer=0.):
+    """Heights count from the middle of the flange; the lower barrel goes down to `foot`.
+    `longer` lifts the bonnet on a longer upper barrel, half as much again for the nut."""
+    revolve(o,'lower_barrel',[(foot,.121),(-.03,.121)],RED if ribbed or longer else 'hydrant_faded')
     revolve(o,'flange',[(-.031,.128),(-.031,.15),(-.026,.1535),(-.004,.1535),(-.004,.149),(.002,.149),(.002,.1535),
                         (.022,.1535),(.028,.148),(.034,.13),(.05,.119)])
     if ribbed:
         revolve(o,'upper_barrel',[(.045,.121),(.215,.121)],ribs=36,depth=.006)
     else:
-        revolve(o,'upper_barrel',[(.045,.119),(.215,.118)])
-    revolve(o,'bonnet',[(.214,.118),(.221,.13),(.231,.13)]+dome(.235,.335,.126,.024,12,1.5)
-            +[(.336,.029),(.343,.029)])
-    o.post('operating_nut',RED,0,0,.343,.374,.019,.016,n=5)
+        revolve(o,'upper_barrel',[(.045,.119),(.215+longer,.118)])
+    revolve(o,'bonnet',[(z+longer,r) for z,r in [(.214,.118),(.221,.13),(.231,.13)]+dome(.235,.335,.126,.024,12,1.5)
+            +[(.336,.029),(.343,.029)]])
+    o.post('operating_nut',RED,0,0,.343+longer,.374+1.5*longer,.019,.016,n=5)
     bolts(o,-.045,.034,.139,6)
     return ROUND
 
@@ -165,10 +167,12 @@ def hydrants():
             lift = .044
         else:
             # The flange stands this far above the grass or gravel.
-            lift = .165 if kind=='round' else .4
-            size = round_top(o,low-lift,kind=='round_ribbed')
+            lift = .4 if kind=='round_ribbed' else .165
+            size = round_top(o,low-lift,kind=='round_ribbed',.04 if kind=='round_tall' else 0.)
         if kind == 'round_ribbed':
             size = size | dict(nozzle=.145)
+        if kind == 'round_tall':
+            size = size | dict(nozzle=.172)
         for i in range(3):
             # The pumper nozzle faces `bearing`; one hose nozzle on each side.
             yaw = direction(bearing)+(i-1)*pi/2-(direction(lean[1]) if lean else 0)
@@ -178,7 +182,7 @@ def hydrants():
                 valve(o,size['nozzle'],axis)
                 continue
             nozzle(o,size['nozzle'],axis,size['barrel'],neck,cap,face,tip,.03)
-            if not kind.startswith('round'):
+            if not kind.startswith('round') or kind=='round_tall':
                 chain(o,size['nozzle'],axis,(face+tip)/2,.17 if kind!='flanged' else .3,size['barrel']+.01)
             elif i<2:
                 loose_chain(o,size['nozzle'],axis,(face+tip)/2,.2 if i else .3)

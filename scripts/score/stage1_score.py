@@ -75,6 +75,8 @@ def interval(hits, n):
     return [round(float(mid-half), 3), round(float(mid+half), 3)]
 
 
+# The distance counts at the ruler point itself. Chains shorter than 30 cm are not listed, so a gap that long is bridged.
+AT_POINT, GAP = .03, .3   # metres along the edge
 ROAD, LOOSE = {'asphalt', 'pad', 'lane', 'blue'}, {'grass', 'gravel'}
 
 
@@ -85,6 +87,14 @@ def meeting(kind, pair):
     a, b = pair.split('|')
     if {a, b} == LOOSE:
         return 'gravel|grass'
+    if b == 'tactile' and a not in ROAD:
+        return 'concrete|tactile'
+    if {a, b} & {'zinc', 'iron'}:
+        return 'concrete|grate' if a in ('concrete', 'gutter', 'curb') else pair
+    if a in ROAD and b == 'lane':   # a concrete road slab beside asphalt
+        return 'road|concrete'
+    if pair == 'concrete|gutter':
+        return pair
     if kind == 'curb':
         return 'curb|loose' if b in LOOSE else 'road|curb' if a in ROAD else 'concrete|curb'
     if b in LOOSE:
@@ -96,14 +106,14 @@ def meeting(kind, pair):
 PHOTO = {'road|grass': {'paving|loose'}, 'road|gravel': {'paving|loose'}, 'walk|grass': {'paving|loose'}, 'walk|gravel': {'paving|loose'},
          'gravel|grass': {'gravel|grass'}, 'road|walk': {'road|concrete', 'road|curb'}, 'walk|tactile': {'concrete|tactile'},
          'road|gutter': {'road|curb', 'road|concrete'}, 'road|curb': {'road|curb'}, 'gutter|curb': {'concrete|curb'},
-         'walk|curb': {'concrete|curb'}, 'curb|loose': {'curb|loose'},
+         'walk|curb': {'concrete|curb', 'concrete|gutter'}, 'walk|grate': {'concrete|grate'}, 'curb|loose': {'curb|loose'},
          # Only among the renamed points: a flush slab that is driven on, and a tactile panel at the road.
          'road|slab': {'road|concrete', 'road|curb'}, 'road|tactile': {'road|tactile', 'road|concrete', 'road|curb'}}
 PHOTO_ROW = {'Curb': ('road|gutter', 'road|curb', 'gutter|curb', 'walk|curb', 'curb|loose'), 'Road edge to grass or gravel': ('road|grass', 'road|gravel'),
              'Sidewalk and other ground edges': ('walk|grass', 'walk|gravel', 'gravel|grass', 'road|walk', 'walk|tactile', 'road|slab', 'road|tactile')}
 
 
-def reference_errors(path, data, names=False):
+def reference_errors(path, data, names=False, reach=None):
     """Distance from every reference point to the scene's boundary where the same surfaces meet.
 
     names: the older rule, which also asks for the same material names.
@@ -132,7 +142,8 @@ def reference_errors(path, data, names=False):
         near = near[same & (data['normal'][near] @ n > .9)]
         d = data['xyz'][near, :2]-p['xy']
         across, along = np.abs(d @ n), np.abs(d @ [-n[1], n[0]])
-        across = across[along < .6]
+        first = along.min() if len(along) else np.inf
+        across = across[along < (reach or (AT_POINT if first < AT_POINT else first+AT_POINT if first < GAP else 0))]
         if p['absent']:   # wrong while the scene still draws an edge there
             out.append((p, np.inf if (across < .5).any() else 0.))
         else:
@@ -176,12 +187,13 @@ def stats(error, weight, limit):
 
 def position(opts):
     data = dict(np.load(opts.lines))
+    edges = dict(np.load(opts.edges))
     kind = np.where(data['end'], 'marking end', data['kind'])
     size, off = data['length'], np.abs(data['shift'])
     summary = {}
-    errors, named = (reference_errors(opts.reference, data, names) for names in (False, True))
-    blind, blind_named = (reference_errors(opts.blind, data, names) if opts.blind else [] for names in (False, True))
-    photo = reference_errors(opts.renamed, data) if opts.renamed else errors
+    errors, named = (reference_errors(opts.reference, edges, names) for names in (False, True))
+    blind, blind_named = (reference_errors(opts.blind, edges, names) if opts.blind else [] for names in (False, True))
+    photo = reference_errors(opts.renamed, edges) if opts.renamed else errors
     pick = lambda some, name: [(p, e) for p, e in some if row_of(p) == name]
     for name, kinds in EDGES.items():
         k = np.isin(data['kind'], kinds)
@@ -197,7 +209,7 @@ def position(opts):
             summary[name]['blind'] = dict(edge_stats([e for _, e in some], opts.limit), perfect_scene=round(ceiling([p for p, _ in some], opts.limit), 2),
                                           same_names=edge_stats([e for p, e in blind_named if p['seen'] in PHOTO_ROW[name]], opts.limit)['within'])
     summary['All ground edges'] = edge_stats([e for p, e in photo if row_of(p)], opts.limit)
-    paint = edge_stats([e for p, e in errors if p['kind'] == 'marking'], opts.limit)
+    paint = edge_stats([e for p, e in reference_errors(opts.reference, data, reach=.6) if p['kind'] == 'marking'], opts.limit)
     for name, what in LINES.items():
         k = kind == what
         seen, ok = k & data['seen'], k & data['matched']
@@ -392,6 +404,7 @@ def left_out_line(files):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--lines', type=Path, required=True, help='lines_both.npz from position_lines.py')
+    ap.add_argument('--edges', type=Path, required=True, help='edges_fine.npz from position_lines.py')
     ap.add_argument('--objects', type=Path, required=True, help='objects.csv from position_objects.py')
     ap.add_argument('--review', type=Path, help='Eye review of matches: unit, verdict; every unit in it is left out')
     ap.add_argument('--reference', type=Path, default=Path('layout/rulers/edge_reference.json'))

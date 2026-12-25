@@ -7,7 +7,8 @@ UP = Vector((0,0,1))
 def gates():
     # Each row: hinge and free end in plan, then the MAP Z of the post top, the free end
     # of the top rail, and the low rail at the hinge and at the free end. A fourth item gives
-    # the stile of a leaf that hangs beside the post: x, y and the top rail there.
+    # the stile of a leaf that hangs beside the post: x, y and the top rail there. "lock" adds the
+    # small lock box at the free end.
     for a,b,(post,top,low,rise),*beside in site['gates']:
         foot = ground(*a)
         o = Instance('swing_gate',(*a,foot),angle(a,b))
@@ -34,12 +35,18 @@ def gates():
                 o.rod('bolt','zinc',(-.081,0,mid+h),(.081,0,mid+h),.009)
             for side in (-1,1):
                 o.box('hinge_arm','zinc',(side*.069,0,mid),(.03,.03,.076))
-            o.post('stile','metal',x,y,z(low)-.2,z(head)+.05,.024)
+            # A second clamp carries the sleeve.
+            heel = z(low)-.1
+            o.post('hinge','zinc',0,0,heel-.035,heel+.035,.057)
+            o.beam('hinge_arm','zinc',(0,0,heel),(x,y,heel),.05,.06)
+            o.post('stile','metal',x,y,z(low)-.15,z(head)+.05,.024)
             o.post('stile_cap','zinc',x,y,z(head)+.05,z(head)+.075,.028,.014)
-            o.post('sleeve','zinc',x,y,z(low)-.25,z(low)-.055,.0305)
+            o.post('sleeve','zinc',x,y,z(low)-.16,z(low)-.045,.0305)
             tip = at(1,0)
             o.post('stile','metal',tip.x,tip.y,tip.z-.045,z(top)+.05,.0302)
             o.post('stile_cap','zinc',tip.x,tip.y,z(top)+.05,z(top)+.075,.034,.018)
+            if 'lock' in beside:
+                o.box('lock_box','zinc',(tip.x,0,z(top)-.18),(.075,.1,.105))
         else:
             for t,s in ((0,1),(0,0)):
                 q = at(t,s)

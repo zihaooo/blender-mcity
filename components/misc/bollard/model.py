@@ -6,13 +6,13 @@ from mcity.blender.parts import Instance, Matrix, base, cos, direction, pi, sin,
 def bollards():
     # Plastic sleeve with a rounded top and two blue bands. The rows give the height of the top;
     # the foot runs on below the ground, so that raised lawn beside a curb does not shorten it.
-    r = .09
+    r = .092
     for x,y,top,*sticker in site['sleeve_bollards']:
         o = Instance('bollard',base((x,y)))
         z = top-o.start.z
         dome = [(z-.05+.05*sin(a),r*(.58+.42*cos(a))) for a in (i*pi/12 for i in range(7))]
         cast_base(o,'post','post_yellow',[(-.25,r),*dome])
-        for drop in (.095,.275):
+        for drop in (.092,.272):
             o.post('band','navy_band',0,0,z-drop-.008,z-drop+.008,r+.0015,n=32)
         for bearing in sticker:
             a = direction(bearing)

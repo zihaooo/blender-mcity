@@ -8,7 +8,7 @@ import json
 from . import ROOT
 
 PLACED, FITTED = ROOT/'layout/placements', ROOT/'layout/fitted'
-WOODLAND, CLUMPS, LAWN_AVERAGE = (FITTED/f'{n}.json' for n in ('woodland', 'grass_clumps', 'lawn_average'))
+WOODLAND, CLUMPS, LAWN_AVERAGE, TINT = (FITTED/f'{n}.json' for n in ('woodland', 'grass_clumps', 'lawn_average', 'plant_tint'))
 
 
 def read(path):
@@ -21,13 +21,30 @@ def lines(rows, indent='  '):
 
 
 def vegetation(woodland=WOODLAND):
-    """Trees and shrubs of vegetation.json, and as 'outside' the woodland written by the scripts."""
-    return {**read(PLACED/'vegetation.json'), 'outside': read(woodland)['rows']}
+    """Trees and shrubs of vegetation.json, and as 'outside' the woodland written by the scripts, with the corrections made by hand."""
+    plan, outside = read(PLACED/'vegetation.json'), read(woodland)['rows']
+    for old, new, why in plan.get('corrections', []):
+        if old in outside:                                           # not there: the scripts have written the woodland again since
+            i = outside.index(old)
+            outside[i:i+1] = [new] if new else []
+        elif old is None and new not in outside:
+            outside.append(new)
+    return {**plan, 'outside': outside}
 
 
 def write_woodland(rows, path=WOODLAND):
     path.write_text('{"about": "Woodland outside the fence. Written by scripts/measure/vegetation.py and tree_skyline.py. Rows as in placements/vegetation.json.",\n'
                     f' "rows": {lines(rows)}}}\n')
+
+
+def plant_tint(path=TINT):
+    """How single trees and shrubs differ in colour from the others of their kind."""
+    return read(path)
+
+
+def write_tint(spread, rows, path=TINT):
+    path.write_text('{"about": "Colour of single plants against their kind. Written by scripts/measure/plant_tint.py. Rows: leaf material, x, y, brightness, hue. spread: largest shift of a plant that was not measured.",\n'
+                    f' "spread": {json.dumps(spread)},\n "plants": {lines(rows)}}}\n')
 
 
 def grass_stands(plan=PLACED/'tall_grass.json', clumps=CLUMPS):

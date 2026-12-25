@@ -1,4 +1,4 @@
-"""Keep the plant meshes of a scene in a library file beside it.
+"""Keep the plant meshes of a scene in library files beside it: tree_v#.blend for trees and shrubs, grass_v#.blend for grass.
 
 The scene keeps every plant object at its place; only the mesh data are linked. A library is never changed once written:
 if the meshes differ from those of all existing libraries, the next version is written. Older scenes keep the look they had.
@@ -11,8 +11,18 @@ import bpy
 import numpy as np
 
 
+def inside(tree):
+    """The nodes of a node group with their settings, values and links."""
+    common = set(bpy.types.Node.bl_rna.properties.keys())
+    rows = [[n.name, n.bl_idname,
+             [str(getattr(n, p.identifier)) for p in n.bl_rna.properties if p.identifier not in common and p.type in ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING')],
+             [[round(x, 5) for x in s.default_value] if hasattr(s.default_value, '__len__') and not isinstance(s.default_value, str) else s.default_value
+              for s in n.inputs if getattr(s, 'default_value', None) is not None]] for n in sorted(tree.nodes, key=lambda n: n.name)]
+    return repr([rows, sorted((k.from_node.name, k.from_socket.identifier, k.to_node.name, k.to_socket.identifier) for k in tree.links)])
+
+
 def fingerprint(meshes):
-    """Hash of everything a mesh contributes to the picture: shape, UVs, faces per material and the material colours.
+    """Hash of everything a mesh contributes to the picture: shape, UVs, value per leaf, faces per material and the material colours.
 
     Images are not read. A material that uses one keeps a hash of it in its custom property 'version'.
     """
@@ -24,11 +34,17 @@ def fingerprint(meshes):
             data = np.empty(len(source)*size, kind)
             source.foreach_get(field, data)
             h.update(data.tobytes())
+        if tone := m.attributes.get('tone'):          # one random value per leaf or blade, see components/vegetation/plant_colour.py
+            data = np.empty(len(tone.data), 'f')
+            tone.data.foreach_get('value', data)
+            h.update(data.tobytes())
         for mat in m.materials:
             h.update(mat.name.encode()+str(mat.get('version', '')).encode())
             for node in sorted(mat.node_tree.nodes, key=lambda n: n.name):
                 h.update(repr([node.bl_idname]+[tuple(round(v, 5) for v in s.default_value) if hasattr(s.default_value, '__len__') else s.default_value
                                                 for s in node.inputs if hasattr(s, 'default_value')]).encode())
+                if node.type == 'GROUP' and node.node_tree:
+                    h.update(inside(node.node_tree).encode())
     return h.hexdigest()
 
 
@@ -40,7 +56,7 @@ def one_name_each():
         bpy.data.materials.remove(m)
 
 
-def share(meshes, folder, name='vegetation'):
+def share(meshes, folder, name='tree'):
     """Move these meshes into a library in the folder, or find the version that already holds them, and link them."""
     meshes = sorted(set(meshes), key=lambda m: m.name)
     names, key = [m.name for m in meshes], fingerprint(meshes)

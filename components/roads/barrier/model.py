@@ -7,8 +7,8 @@ from components.roads.surface.sweep import run,sweep
 def barriers():
     cushions()
     for index,pts in enumerate(site['barriers'],1):
-        o,samples,sides=run('barrier',pts,3.048)
         spec = site['barrier_profiles'].get(str(index),{})
+        o,samples,sides=run('barrier',pts,spec.get('unit_m',3.048))
         half=[(12,-1),(12,3),(5,13),(3,31.55),(2.55,32)]
         profile=[(x*.0254,z*.0254) for x,z in half+[(-x,z) for x,z in half[::-1]]]
         if 'section' in spec:       # cast wall with a plain batter, half widths in metres
@@ -30,8 +30,9 @@ def barriers():
             else:
                 a,b,section = a+gap,b-gap,profile
             sweep(o,'concrete','concrete',section,[a,b],[u,v])
+            tie=spec.get('tie_m',.104)
             for t in (.2,.8):
                 p=a.lerp(b,t)+Vector((0,0,.574))
                 n=u.lerp(v,t).normalized()
-                o.rod('form_tie','slate',p-.104*n,p+.104*n,.016)
+                o.rod('form_tie','slate',p-tie*n,p+tie*n,.016)
         o.finish()

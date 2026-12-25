@@ -4,13 +4,18 @@ Wood and leaves are separate parts in separate collections: hide vegetation/*/le
 Trees with a file in layout/placements/limbs/ carry the limbs traced in the leafless November photos; the leaves grow on them.
 """
 import json
+import random
+import zlib
 from mcity.blender.parts import Instance, ROOT, bpy, collection, dtm, np, pi
-from mcity.plan import vegetation
+from mathutils import Vector
+from mcity.plan import plant_tint, vegetation
+from components.vegetation.plant_colour import add_tone, vary
 from components.vegetation.tree.growth import grow
-from components.vegetation.tree.kinds import MATERIALS, SPECIES
+from components.vegetation.tree.kinds import MATERIALS, SPECIES, VARIATION, YELLOWED
 from components.vegetation.tall_grass.model import MATERIALS as GRASSES, tall_grass
 
 models = {}
+TINT = plant_tint()
 LIMBS = ROOT/'layout/placements/limbs'
 
 
@@ -20,6 +25,11 @@ def ground(x, y):
     v = float(np.clip((y+48)*4, 0, dtm.shape[0]-1.001))
     i, j, a, b = int(u), int(v), u % 1, v % 1
     return float((1-b)*((1-a)*dtm[j, i]+a*dtm[j, i+1])+b*((1-a)*dtm[j+1, i]+a*dtm[j+1, i+1]))
+
+
+def leafy(name):
+    """Is this a material of the leaves or needles of trees and shrubs? The tall grass has leaf_ materials too."""
+    return name in MATERIALS and name.startswith(('leaf_', 'needle_'))
 
 
 def material(name):
@@ -46,6 +56,11 @@ def material(name):
         tree.links.new(shader.outputs[0], mix.inputs[1])
         tree.links.new(back.outputs[0], mix.inputs[2])
         tree.links.new(mix.outputs[0], output.inputs['Surface'])
+    if leafy(name):
+        strength = {}
+        for start in sorted((s for s in VARIATION if name.startswith(s)), key=len):
+            strength.update(VARIATION[start])
+        vary(m, dry_colour=[min(1., c*f) for c, f in zip(rgba, YELLOWED)], **strength)
     return m
 
 
@@ -65,6 +80,8 @@ def build_mesh(name, verts, faces, uv, mat):
         mesh.shade_smooth()
     if mesh.validate():
         raise ValueError(name)
+    if leafy(mat):
+        add_tone(mesh, zlib.crc32(name.encode()), 'FACE')
     return mesh
 
 
@@ -105,16 +122,30 @@ def traced(name, row):
     return dict(data.get('fit', {}), traced=limbs)
 
 
-def plant(name, row):
+def tint(leaf, x, y):
+    """Brightness and hue of one plant against its kind: measured in the July photos, or by chance within the spread of the kind."""
+    near = min(((np.hypot(r[1]-x, r[2]-y), *r[3:]) for r in TINT['plants'] if r[0] == leaf), default=(9.,))
+    if near[0] < 1.:
+        return near[1:]
+    chance = random.Random(f'{x:.2f} {y:.2f}')
+    return [chance.uniform(-a, a) for a in TINT['spread'].get(leaf, (0., 0.))]
+
+
+def plant(name, row, leaning=()):
     kind, seed, x, y, height, width, yaw = row
     s = SPECIES[kind]
     o = Instance(name, (x, y, ground(x, y)), yaw*pi/180)
     o.obj.scale = (width/s['width'], width/s['width'], height/s['height'])
+    if o.obj.name in leaning:                                        # the whole tree leans about its foot
+        o.obj.rotation_euler = (Vector((0, 0, 1)).rotation_difference(Vector((*leaning[o.obj.name], height))).to_matrix() @ o.obj.rotation_euler.to_matrix()).to_euler()
     o.obj['species'] = o.obj['variant'] = kind
     own = traced(o.obj.name, row)
+    own_colour = tint(s['foliage'], x, y)
     evergreen = s['habit'] != 'broadleaf' or bool(s.get('needles')) or s.get('evergreen', False)
     for part, mesh in model(kind, seed, own and o.obj.name, own).items():
-        o.attach(part, mesh, layer(o.path, part, evergreen))
+        child = o.attach(part, mesh, layer(o.path, part, evergreen))
+        if part not in ('wood', 'twigs'):
+            child['plant_light'], child['plant_hue'] = map(float, own_colour)     # read by the node group plant_colour
 
 
 def plant_meshes():
@@ -126,7 +157,7 @@ def foliage():
     from components.backgrounds.tree_line.model import woodland
     plan = vegetation()
     for row in plan['inside']:
-        plant('tree', row)
+        plant('tree', row, plan['leaning'])
     for row in plan['shrubs']:
         plant('shrub', row)
     woodland(plan)
