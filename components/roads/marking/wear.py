@@ -14,7 +14,7 @@ from mcity.blender.nodes import Net, picture
 
 PLAN = ROOT/'layout/fitted/paint_wear.json'
 LOOK = json.loads((ROOT/'layout/markings.json').read_text())['wear']
-PAINTS = ('white', 'yellow', 'yellow_bright', 'yellow_deep', 'blue_paint', 'black_paint')      # with masks
+PAINTS = ('white', 'yellow', 'yellow_bright', 'yellow_deep', 'yellow_pale', 'blue_paint', 'black_paint')      # with masks
 SOUND = ('logo', 'blue')                        # the disk of the roundabout: all of its paint is left, it is only dusty
 NEAR = .05                                      # a face may lie this far outside its stroke, because outlines are rounded to 1 cm
 
@@ -132,6 +132,48 @@ def solid(code):
     return *(v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in (c/255 for c in bytes.fromhex(code))), 1.
 
 
+def rubbed_band(net, look):
+    """1 where the disk is rubbed most, 0 where it is whole: a band along the rim, worst on one side."""
+    m, (x, y) = net.math, look['centre']
+    offset = net.new('ShaderNodeVectorMath', operation='MULTIPLY_ADD')          # from the centre, level
+    net.put(net.p, offset.inputs[0])
+    offset.inputs[1].default_value, offset.inputs[2].default_value = (1, 1, 0), (-x, -y, 0)
+    size = net.new('ShaderNodeVectorMath', operation='LENGTH')
+    net.put(offset.outputs[0], size.inputs[0])
+    size = size.outputs['Value']
+    ahead = net.new('ShaderNodeVectorMath', operation='DOT_PRODUCT')
+    net.put(offset.outputs[0], ahead.inputs[0])
+    side = np.radians(look['side'])
+    ahead.inputs[1].default_value = np.cos(side), np.sin(side), 0
+    turn = m('DIVIDE', ahead.outputs['Value'], m('MAXIMUM', size, .01))         # cosine of the angle to the worst side
+    inner, full = (look['radius']-w for w in look['band'])
+    turned = m('MAXIMUM', net.ramp(turn, *np.cos(np.radians(look['spread'])).tolist()), look['rest'])
+    return m('MULTIPLY', net.ramp(size, inner, full), turned)
+
+
+def sheen(net, look):
+    """A closed film of paint is smooth: at a flat angle it mirrors the sky and stays dark towards the sun. In a band along the rim it is worn in fine
+    streaks; these light up against the sun and glint, because a fine relief tilts their surface. From other sides they hardly show, as in the photos."""
+    m = net.math
+    along = net.new('ShaderNodeVectorMath', operation='MULTIPLY')              # the streaks run north
+    net.put(net.p, along.inputs[0])
+    along.inputs[1].default_value = 1, 1/look['streak'], 1
+    gather = m('MULTIPLY_ADD', net.noise(1/look['cloud'], 2.), look['gather'], -look['gather']/2)      # streaks stand in groups
+    shut = m('MULTIPLY_ADD', rubbed_band(net, look), look['push'], -look['push'])                       # lowers the noise outside the band
+    worn = net.ramp(m('ADD', m('ADD', net.noise(1/look['patch'], 8., .72, along.outputs[0]), gather), shut), *look['edge'])
+    for key, socket in (('roughness', 'Roughness'), ('specular', 'Specular IOR Level')):
+        whole, rubbed = look[key]
+        net.put(m('MULTIPLY_ADD', worn, rubbed-whole, whole), net.shader.inputs[socket])
+    net.shader.inputs['Specular Tint'].default_value = *look['tint'], 1.
+    far = m('DIVIDE', net.new('ShaderNodeCameraData').outputs['View Distance'], LOOK['values']['fade'])
+    near = m('DIVIDE', 1., m('MULTIPLY_ADD', far, far, 1.))
+    bump = net.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = bump.inputs['Distance'].default_value = 1.                  # the relief is in metres
+    grain = m('SUBTRACT', net.noise(1/look['grain'], 2., .6), .5)                                       # around 0, so that the edge of a patch is no step
+    net.put(m('MULTIPLY', grain, m('MULTIPLY', m('MULTIPLY', worn, near), look['relief'])), bump.inputs['Height'])
+    net.put(bump.outputs[0], net.shader.inputs['Normal'])
+
+
 def dress(material, tree):
     net = Net(material)
     flat = tuple(net.shader.inputs['Base Color'].default_value)
@@ -140,12 +182,12 @@ def dress(material, tree):
     paint.inputs['colour'].default_value = film
     paint.inputs['new_roughness'].default_value = net.shader.inputs['Roughness'].default_value
     paint.inputs['sound'].default_value = float(material.name in SOUND)
-    if material.name in LOOK['roughness']:
-        paint.inputs['roughness'].default_value = LOOK['roughness'][material.name]
     for name, socket in (('colour', 'Base Color'), ('roughness', 'Roughness')):
         net.put(paint.outputs[name], net.shader.inputs[socket])
     if material.name != 'blue':                                             # the disk is the ground itself, all others are films on it
         net.put(paint.outputs['alpha'], net.shader.inputs['Alpha'])
+    if material.name in LOOK['sheen']:
+        sheen(net, LOOK['sheen'][material.name])
     material['average_base_colour'] = list(film[:3])                         # read by scripts/score/material_pass.py
 
 
@@ -164,7 +206,7 @@ def wear():
         mesh.vertices.foreach_get('co', points)
         mesh.loops.foreach_get('vertex_index', corner)
         at = points.reshape(-1, 3)[:, :2]+np.array(obj.parent.location)[:2]
-        uv = places(plan, mesh.materials[0].name.split('_bright')[0].split('_deep')[0], at[corner].reshape(-1, 3, 2))
+        uv = places(plan, 'yellow' if mesh.materials[0].name.startswith('yellow') else mesh.materials[0].name, at[corner].reshape(-1, 3, 2))
         lost, total = lost+int((uv[:, 0, 0] == 0).sum()), total+len(uv)
         layer = mesh.uv_layers.get('Wear') or mesh.uv_layers.new(name='Wear')
         layer.data.foreach_set('uv', uv.astype('f').ravel())

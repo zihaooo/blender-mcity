@@ -42,7 +42,7 @@ KINDS = ('asphalt', 'concrete', 'gravel', 'grass', 'foliage', 'marking', 'manufa
 GROUND = {'asphalt', 'concrete', 'gravel', 'grass', 'soil', 'marking'}
 OBJECT = {'manufactured', 'wood', 'masonry', 'glass', 'fabric', 'cladding'}
 ACCEPT = {
-    'asphalt': 'asphalt', 'pad': 'asphalt', 'lane': 'concrete', 'concrete': 'concrete', 'walk_concrete': 'concrete', 'curb': 'concrete', 'collar': 'concrete',
+    'asphalt': 'asphalt', 'pad': 'asphalt', 'lane': 'concrete', 'concrete': 'concrete', 'walk_concrete': 'concrete', 'curb': 'concrete', 'collar': 'concrete', 'pipe_concrete': 'concrete',
     'gravel': 'gravel', 'grass': 'grass', 'soil': 'soil', 'mulch': 'soil', 'bare_earth': 'soil', 'riprap': 'gravel', 'hedge': 'foliage', 'leaf': 'foliage', 'pine': 'foliage',
     'cloth': 'fabric', 'banner': 'fabric', 'banner_blue': 'fabric',
     'roofing': 'cladding', 'driftwood': 'wood', 'container': 'cladding',
@@ -57,6 +57,7 @@ ACCEPT = {
                                             'black', 'ink', 'stone', 'slate', 'tan', 'awning', 'poster', 'sign', 'mauve', 'taupe',
                                             'umber', 'teal', 'curtain', 'shingle', 'peach', 'navy', 'valance', 'ivory', 'white', 'leaf')},
     # Skirt of the garage, shaded foot of the office container (as 'oxide'), boards of the office deck, weathered timber.
+    'far_roof': 'cladding', 'far_brick': 'masonry',
     'garage_skirt': 'cladding', 'oxide_dark': 'manufactured cladding', 'deck_board': 'wood', 'weathered_wood': 'wood',
     'pale_yellow': 'cladding manufactured', 'boulder': 'concrete masonry',
     # Corner walls at the shop fronts and their wire screens, read blind on 24 crops; post_yellow is also the trim of facade_002, like gold.
@@ -384,7 +385,7 @@ def judge(opts, key, seen_kind, name, show=False):
         # Leaves and needles carry the species in their names: leaf_elm, needle_blue_new.
         plant = k['material'].startswith(('leaf_', 'needle_'))
         accept = ['foliage'] if plant else ACCEPT.get(k['material'], 'manufactured').split()
-        if k['material'] in ('white', 'yellow', 'yellow_bright', 'yellow_deep') and k['assembly'].startswith(('segment', 'intersection', 'highway', 'roundabout')):
+        if k['material'] in ('white', 'yellow', 'yellow_bright', 'yellow_deep', 'yellow_pale') and k['assembly'].startswith(('segment', 'intersection', 'highway', 'roundabout')):
             accept = ['marking']
         # The print on a wrapped cabinet shares colours with the shop fronts. The cabinet is a manufactured object.
         if accept == ['cladding'] and k['assembly'].startswith(('blue_cabinet_', 'cabinet_')):

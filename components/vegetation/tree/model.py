@@ -15,7 +15,7 @@ from components.vegetation.tree.kinds import MATERIALS, SPECIES, VARIATION, YELL
 from components.vegetation.tall_grass.model import MATERIALS as GRASSES, tall_grass
 
 models = {}
-TINT = plant_tint()
+TINT, TINTED = plant_tint(), vegetation().get('tints', [])
 LIMBS = ROOT/'layout/placements/limbs'
 
 
@@ -127,8 +127,8 @@ def traced(name, row):
 
 
 def tint(leaf, x, y):
-    """Brightness and hue of one plant against its kind: measured in the July photos, or by chance within the spread of the kind."""
-    near = min(((np.hypot(r[1]-x, r[2]-y), *r[3:]) for r in TINT['plants'] if r[0] == leaf), default=(9.,))
+    """Brightness and hue of one plant against its kind: measured in the July photos, entered by hand, or by chance within the spread of the kind."""
+    near = min(((np.hypot(r[1]-x, r[2]-y), *r[3:5]) for r in [*TINT['plants'], *TINTED] if r[0] == leaf), default=(9.,))
     if near[0] < 1.:
         return near[1:]
     chance = random.Random(f'{x:.2f} {y:.2f}')

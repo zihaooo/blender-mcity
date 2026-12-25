@@ -34,8 +34,8 @@ def sheet(kind, number, points, mat, uv=None):
     child = bpy.data.objects.new(mesh.name, mesh)
     child.parent, child['source'] = empty, empty['source']
     child['hide_in_measurement_passes'] = True                     # the passes measure the pavement below
-    if kind in ('crack', 'joint'):                                 # paper-thin: a shadow or reflected light would show as an edge
-        child.visible_shadow = child.visible_diffuse = False
+    if kind in ('crack', 'joint'):                                 # paper-thin: a shadow, reflected light or a mirror image in smooth paint would show as an edge
+        child.visible_shadow = child.visible_diffuse = child.visible_glossy = False
     for o in (empty, child):
         parts.collection(group(kind)).objects.link(o)
     return empty

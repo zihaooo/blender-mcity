@@ -8,8 +8,10 @@ Steps, in this order; everything in between stands in work/tone:
     observe --drive fns|n24|held         linear colour of every cell in these photos; --part 0 10 reads the first tenth (1 to 2 minutes)
     fields  --drive fns|n24              exposure, vignetting and gloss of all photos, solved together with one tone per block
     tones   --drive fns|n24              tone of every cell without them, from the photos that agree
-    picture                              joins the drives, takes out shade, cracks, paint and covers, and writes the picture; the gutters and the
-                                         parts in layout/pavement_light_areas.json keep a tone of their own and a sharp border
+    picture                              joins the drives, takes out shade, cracks, paint and covers, and writes the picture. The parts in
+                                         layout/pavement_light_areas.json have a tone of their own; how much lighter each is than the rest of
+                                         its material stands only in the .json ('level'), because a step would be blurred in the picture:
+                                         components/roads/surface/look.py puts it back inside the exact outline
     check   --material asphalt           compares it with the held-out July photos (drive "held"), which no other step reads
 
 fns is July, n24 November; use --gap 1 for July and 1.2 for November; held takes every held-out instant.
@@ -495,7 +497,7 @@ def picture(opts):
     S.update(clean=marks == 0, drives=drives, share=[(cover == k)*(1-sum(q for _, m, q, _ in parts if m == k)) for k in range(len(MATERIALS))]+[q for _, _, q, _ in parts],
              most=[LIMIT.get(m, .5) for m in MATERIALS]+[LIMIT.get(MATERIALS[m], .5) for _, m, _, _ in parts], only=[None]*len(MATERIALS)+[d for *_, d in parts],
              walks=[m == 'concrete' for m in MATERIALS]+[MATERIALS[m] == 'concrete' for _, m, _, _ in parts])
-    whole, numbers = np.full(cover.shape, 1, 'f4'), {}
+    whole, step, numbers, steps = np.full(cover.shape, 1, 'f4'), np.ones(cover.shape, 'f4'), {}, {}
     with ProcessPoolExecutor(opts.jobs, mp_context=get_context('fork')) as pool:
         got = list(pool.map(one_surface, range(len(S['share'])), [opts.mark]*len(S['share'])))
     for k, name in enumerate(MATERIALS):
@@ -507,16 +509,21 @@ def picture(opts):
                     level, own = usual+np.log(levels[part]), np.zeros_like(own)
                 elif part == 'gutter':
                     level = usual+np.log(GUTTER)-np.average(own, weights=share)
-                factor += share*np.exp(level-usual+own)
+                if part == 'gutter':                                      # a kind of ground, not an outline: its step stays in the picture
+                    own = own+level-usual
+                else:
+                    steps[part] = float(np.exp(level-usual))
+                    step += share*(steps[part]-1)
+                factor += share*np.exp(own)
         whole[cover == k] = factor[cover == k]
         numbers[name] = row
     pads = [n.startswith('pad') and material(n) == 'asphalt' or n == 'crossing' for n in g['names'].astype(str)]
     colour = np.where(np.isin(g['kind'], np.flatnonzero(pads)), COLOURS.index('pad'), cover)
     numbers['pad'] = dict(area_m2=round(float((colour == COLOURS.index('pad')).sum()*CELL**2), 1),
-                          against_asphalt=round(float(whole[colour == COLOURS.index('pad')].mean()/whole[colour == 0].mean()), 4))
+                          against_asphalt=round(float(whole[colour == COLOURS.index('pad')].mean()/(whole*step)[colour == 0].mean()), 4))
     for k in range(len(COLOURS)):
-        whole[colour == k] = level_out(whole[colour == k])
-    write(whole, colour, numbers, parts, opts.quality)
+        whole[colour == k] = level_out(whole[colour == k], step[colour == k])
+    write(whole, step, colour, numbers, parts, steps, opts.quality)
 
 
 def areas(cover, kind, names):
@@ -543,11 +550,11 @@ def areas(cover, kind, names):
     return out
 
 
-def level_out(factor):
-    """Mean 1. Cells that no photo shows stay even: they have exactly 1."""
+def level_out(factor, step):
+    """Mean 1 together with the steps of the parts. Cells that no photo shows stay even: they have exactly 1."""
     seen_ = factor != 1
     for _ in range(5):
-        factor[seen_] /= factor.mean()
+        factor[seen_] /= (factor*step).mean()
         factor = np.minimum(factor, 254/128)
     return factor
 
@@ -626,9 +633,9 @@ def fronts(before=.3, behind=3.):
         yield np.array([a+before*side, b+before*side, b-behind*side, a-behind*side])
 
 
-def write(whole, colour, numbers, parts, quality):
-    """The picture, north up, and what it measures again after it was saved. Saving mixes neighbours, so narrow curbs drift:
-    every colour is brought back to its average."""
+def write(whole, step, colour, numbers, parts, steps, quality):
+    """The picture, north up, and what it measures again after it was saved, together with the steps of the parts. Saving mixes
+    neighbours, so narrow curbs drift: every colour is brought back to its average."""
     import json
     from scipy.ndimage import distance_transform_edt
     paved = colour >= 0
@@ -642,7 +649,7 @@ def write(whole, colour, numbers, parts, quality):
         code[rim] = whole[beside]*128
         if not cv2.imwrite(str(path), np.clip(np.rint(code), 1, 255).astype('u1')[::-1], [cv2.IMWRITE_JPEG_QUALITY, quality]):
             raise OSError(f'cannot write {path}')
-        back = cv2.imread(str(path), 0)[::-1]/128
+        back = cv2.imread(str(path), 0)[::-1]/128*step
         for k in range(len(COLOURS)):
             whole[colour == k] /= back[colour == k].mean()
     for k, name in enumerate(COLOURS):
@@ -651,7 +658,8 @@ def write(whole, colour, numbers, parts, quality):
         numbers[name].update(mean=round(float(q.mean()), 4), sd=round(float(q.std()), 4), darkest_percent=round(float(low), 3), lightest_percent=round(float(high), 3))
         if abs(q.mean()-1) > .005:
             raise ValueError(f'{name}: mean of the picture is {q.mean():.4f}, not 1')
-    light = {name: dict(material=MATERIALS[k], area_m2=round(float(share.sum()*CELL**2), 1), mean=round(float(back[share > .999].mean()), 4), sd=round(float(back[share > .999].std()), 4))
+    light = {name: dict(material=MATERIALS[k], area_m2=round(float(share.sum()*CELL**2), 1), mean=round(float(back[share > .999].mean()), 4), sd=round(float(back[share > .999].std()), 4),
+                        **({'level': round(steps[name], 4)} if name in steps else {}))
              for name, k, share, _ in parts}
     path.with_suffix('.json').write_text(json.dumps(dict(corner=[X0, Y0], size=[WIDE, HIGH], materials=numbers, areas=light), indent=1)+'\n')
     print(json.dumps(numbers | light, indent=1), round(path.stat().st_size/1e6, 2), 'MB')
@@ -790,11 +798,14 @@ def join(july, november, clean, walks=False):
 def check(opts):
     """Does the picture say what photos show that no step has read? One number per photo and size of the spots: the slope of the
     photo against the picture (1 = true contrast) and their correlation, on the sunlit clean pavement within ten metres."""
+    import json
     c, g = np.load(WORK/'held/chosen.npz'), np.load(WORK/'ground.npz')
     view, block, light = observations('held')
     cover = kinds()[g['kind']]
     clean = cv2.erode(((cover == MATERIALS.index(opts.material)) & (g['paint'] == 0)).astype('u1'), np.ones((3, 3), 'u1')) > 0
-    tone = np.log(np.maximum(cv2.imread(str(FITTED/'pavement_tone.jpg'), 0)[::-1], 1)/128)
+    level = json.loads((FITTED/'pavement_tone.json').read_text())['areas']
+    step = 1+sum(share*(level[part]['level']-1) for part, _, share, _ in areas(cover, g['kind'], g['names'].astype(str)) if 'level' in level[part])
+    tone = np.log(np.maximum(cv2.imread(str(FITTED/'pavement_tone.jpg'), 0)[::-1], 1)/128*step)
     value = np.log(np.maximum(light @ np.array(GREY, 'f4'), .5))
     x = X0+(c['bx']+.5)*BLOCK*CELL
     y = Y0+(c['by']+.5)*BLOCK*CELL

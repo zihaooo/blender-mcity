@@ -1,0 +1,38 @@
+{
+ "note": "Posts beyond the north fence and two far masts, from July photos. MAP metres, all z are MAP heights. Feet are not visible behind the fence: lamps are taken as 7.6 m high, the ground under the poles as in the scene. The parking lot of the brick building (far_building_001) is not built.",
+ "fields": {
+  "lamps": "x, y, top of the head, direction of each head in degrees (0 = north, 90 = east). Posts agree within 0.05 degrees in 3 to 9 views, tops within 6 cm",
+  "poles": "at: x, y at the top; foot: x, y, z of the foot; top; radius: foot, top; arms: z, length, thickness, braced (1); facing: direction of the arms in degrees; can: transformer, x, y from the pole, z of both ends; guard: pale tube over the cable that runs down the pole, x, y from the pole, z of both ends",
+  "wires": "from pole, to pole (both by their place in the list, from 0), sag in the middle. Three conductors between the ends and the middle of the upper arms",
+  "line": "two wires of the road behind: points x, y, z of the span ends; sag; distance between the wires",
+  "lattice": "guyed mast: x, y, foot, top, side of the triangle, z of the antenna ring, its radius",
+  "tube": "mobile-phone mast: x, y, foot, top; platforms: z of the middle, radius, height"
+ },
+ "lamps": [
+  [136.55, 364.38, 17.40, [0]],
+  [113.88, 390.54, 17.60, [88]],
+  [147.17, 379.28, 17.15, [90, 270]],
+  [146.74, 406.61, 17.87, [90, 270]],
+  [167.81, 379.65, 17.12, [278]],
+  [167.14, 407.01, 17.64, [270]],
+  [113.93, 417.56, 17.97, [90]],
+  [123.76, 438.96, 18.28, [180]]
+ ],
+ "poles": [
+  {"at": [113.46, 368.62], "foot": [113.3, 367.55, 9.6], "top": 21.3, "radius": [0.17, 0.12], "facing": 90,
+   "arms": [[21.13, 2.4, 0.2, 1], [20.05, 2.3, 0.1, 0], [18.77, 1.1, 0.1, 0]], "guard": [0.13, -0.13, 15.0, 17.4]},
+  {"at": [113.2, 386.0], "foot": [113.95, 385.2, 9.6], "top": 21.72, "radius": [0.17, 0.12], "facing": 90,
+   "arms": [[21.57, 2.3, 0.11, 0]], "can": [0.22, 0.02, 19.5, 20.45]},
+  {"at": [112.82, 406.58], "foot": [112.82, 406.58, 9.6], "top": 22.42, "radius": [0.17, 0.12], "facing": 90,
+   "arms": [[22.28, 2.75, 0.11, 1], [20.97, 2.3, 0.11, 0]], "guard": [0.1, -0.13, 15.0, 19.6]},
+  {"at": [112.29, 447.08], "foot": [112.29, 447.08, 9.6], "top": 22.35, "radius": [0.17, 0.12], "facing": 90,
+   "arms": [[22.2, 2.6, 0.11, 0]], "can": [0.3, 0.1, 20.2, 21.1]},
+  {"at": [54.66, 468.9], "foot": [54.66, 468.9, 9.6], "top": 22.2, "radius": [0.17, 0.12], "facing": 0,
+   "arms": [[22.05, 2.2, 0.11, 0]]}
+ ],
+ "wires": [[0, 1, 0.9], [1, 2, 1.3], [2, 3, 1.3]],
+ "line": {"points": [[0, 469.5, 22.6], [54.66, 468.9, 22.15], [99, 468.9, 21.3], [150, 468.9, 21.5]], "sag": 0.4, "gap": 0.9},
+ "lattice": [52.0, -322.6, 0, 84.0, 0.8, 78.2, 2.0],
+ "tube": {"at": [744.2, 685.9], "foot": 8, "top": 56.4, "platforms": [[55.4, 2.1, 2.0], [50.3, 1.6, 1.6]]},
+ "guessed": "all feet; the place of the wires of the road between its poles; the poles of that road east of x = 55; width and pattern of the lattice mast"
+}

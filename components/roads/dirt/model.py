@@ -43,6 +43,8 @@ def dirt():
         for key in SETTINGS:
             sheet[key] = float(mark[key])
         sheet['tint'] = linear(mark['colour'])
+        if mark.get('no_shadow'):                                  # else a dark line runs beside a narrow pale one
+            sheet.visible_shadow = False
         if 'height' in mark:                                       # a heap: scripts/check/verify.py lets it stand above the paving
             sheet['height'] = mark['height']
         sheet.parent['mark'] = f"{mark['kind']}: {mark['name']}"

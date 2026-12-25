@@ -1,5 +1,5 @@
 {
-  "note":"Surface xy of posts. Span endpoints and mast bases keyed by label. Head indices use page_head. tops: MAP z of the pole tops. mast_arms: MAP z where the arm axis meets the pole axis, MAP xyz of the arm tip and of the camera on the arm. groups: heads that share one hanger, a single head stands for a back-to-back pair whose other face is not in the list of heads. Fits in span_fields and hanger_fields come from both drives.",
+  "note":"Surface xy of posts. Span endpoints and mast bases keyed by label. Head indices use page_head. tops: MAP z of the pole tops. mast_arms: MAP z where the arm axis meets the pole axis, MAP xyz of the arm tip and of the camera on the arm. groups: heads that share one hanger. Fits in span_fields and hanger_fields come from both drives.",
   "posts":{
     "gate_w":[-29.304,-13.694],"gate_s":[-23.077,-22.962],"gate_n":[-8.546,-17.839],"gate_e":[-5.774,-24.374],
     "west_n":[-25.922,109.019],"west_s":[-15.308,95.516],
@@ -21,7 +21,7 @@
   "span_fields":["z of the messenger at each post and hanger","offset to the left of the straight line there","sag of each run","width of the cable bundle on each run","coil at each post: distance, width, height, turn about the vertical in radians, drop, the height of a thin loop below (0 = none) the depth of the tail below the ring centre where it is a long one, and 1 where the tail hangs under the ring instead of beside the pole, or -1 where it is listed in devices.json"],
   "cables":{
     "gate_w--gate_s":[[5.545, 4.298, 4.61, 5.413], [-0.061, 0.163, 0.129, 0.091], [0.038, 0.028, 0.003], [0.017, 0.02, 0.025], [[0.52, 0.45, 0.775, -0.17, -0.009], [0.52, 0.53, 0.76, 0.03, -0.04]]],
-    "gate_s--gate_n":[[5.281, 4.321, 3.925, 5.843], [0.052, -0.236, -0.164, -0.18], [0.0, 0.037, 0.167], [0.037, 0.036, 0.039], [[0.46, 0.53, 0.79, -0.01, -0.025], [0.57, 0.57, 0.8, -0.42, 0.032]]],
+    "gate_s--gate_n":[[5.281, 4.321, 3.925, 5.843], [0.052, 0, 0, -0.18], [0.0, 0.037, 0.167], [0.037, 0.036, 0.039], [[0.46, 0.53, 0.79, -0.01, -0.025], [0.57, 0.57, 0.8, -0.42, 0.032]]],
     "gate_n--gate_e":[[5.315, 3.964, 3.802, 4.915], [-0.0, -0.097, -0.129, -0.055], [0.0, 0.032, 0.031], [0, 0.018, 0.018], [null, [0.39, 0.46, 0.8, 0.18, 0.016]]],
     "west_n--west_s":[[8.812, 7.622, 7.514, 9.365], [-0.031, 0.006, 0.01, -0.128], [0.035, 0.012, 0.081], [0.018, 0.022, 0.028], [null, [0.33, 0.54, 0.69, -0.01, 0.02]]],
     "west_sw--west_nw":[[10.108, 9.932, 9.953, 10.461], [0.017, -0.115, -0.107, 0.036], [0.006, 0.013, 0.017], [0.016, 0.014, 0], [[0.49, 0.44, 0.52, 0.17, 0.013], null]],
@@ -40,8 +40,8 @@
   "hangers":{
     "10":[[0.26,-0.55,0.26,-0.04],[-0.269,0.124,0.1,0.28,-0.02]],
     "26":[[0.24,1.06,0.26,-0.06],[-0.247,0.1,0.099,-0.09,-0.023]],
-    "51":[[0.27,0.25,0.27,0.07],[-0.152,0.098,0.088,-0.19,-0.008]],
-    "45":[[0.2,-1.23,0.31,0.03],[-0.16,0.115,0.093,0.04,-0.005]],
+    "51":[[0.27,0.25,0.27,0.005],[-0.217,0.098,0.088,-0.19,-0.008]],
+    "45":[[0.2,-1.23,0.31,-0.065],[-0.255,0.115,0.093,0.04,-0.005]],
     "0":[[0.2,-0.11,0.3,0.02],[-0.198,0.102,0.098,0.1,-0.0]],
     "1":[[0.27,-0.07,0.28,-0.02],[-0.205,0.079,0.085,0.06,-0.015]],
     "62":[[0.25,-0.06,0.28,-0.01],[-0.297,0.109,0.097,0.58,-0.011]],
@@ -170,19 +170,19 @@
     "mast_5":[108.193,140.76,0.517,-1,[0,4.915,0.074,0.117,0.017,"open"],null,4.393],
     "mast_6":[131.03,125.906,0.525,-4.2,[9,4.862,0.075,0.119,0.018,"open"],null,4.34]
   },
-  "pedestals_note":"Short signal posts on a cast aluminium base: shape of the base, MAP z of its lower edge, the direction of one flat side in degrees counter-clockwise from east, and the concrete slab below it as x, y and radius, then missing pieces of its rim as direction, half angle and depth. Fitted to the edges in the photos of both drives; the foot of local_59 stands hidden behind the fence and is assumed. riser: where the thin pipe that carries its two heads ends at the top.",
+  "pedestals_note":"Short signal posts on a cast aluminium base: shape of the base, MAP z of its lower edge, the direction of one flat side in degrees counter-clockwise from east, and the concrete slab below it as x, y and radius, then missing pieces of its rim as direction, half angle and depth. wear: 1 for a slab with a whole edge, more for a rough one; edge: radius of its worn upper edge in metres; both read by eye in close photos. Fitted to the edges in the photos of both drives; the foot of local_59 stands hidden behind the fence and is assumed. riser: where the thin pipe that carries its two heads ends at the top.",
   "pedestals":{
-    "local_02":{"base": "octagon", "seat": -2.234, "turn": 19.8, "slab": [-10.067, -34.597, 0.289]},
-    "local_12":{"base": "octagon", "seat": 2.855, "turn": 31.4, "slab": [8.29, 109.139, 0.303]},
+    "local_02":{"base": "octagon", "seat": -2.234, "turn": 19.8, "slab": [-10.067, -34.597, 0.289], "wear": 1.6, "edge": 0.012},
+    "local_12":{"base": "octagon", "seat": 2.855, "turn": 31.4, "slab": [8.29, 109.139, 0.303], "wear": 1.3, "edge": 0.014},
     "local_13":{"base": "octagon", "seat": 3.221, "turn": 18.4, "slab": [33.805, 96.757, 0.303]},
-    "local_19":{"base": "octagon", "seat": 2.768, "turn": 28.1, "slab": [7.747, 98.268, 0.303]},
-    "local_46":{"base": "square", "seat": 7.612, "turn": 69.0, "slab": [153.272, 237.436, 0.292]},
-    "local_53":{"base": "octagon", "seat": 3.195, "turn": 22.6, "slab": [34.485, 108.97, 0.31]},
+    "local_19":{"base": "octagon", "seat": 2.768, "turn": 28.1, "slab": [7.747, 98.268, 0.303], "wear": 1, "edge": 0.018},
+    "local_46":{"base": "square", "seat": 7.612, "turn": 69.0, "slab": [153.272, 237.436, 0.292], "wear": 1.2, "edge": 0.014},
+    "local_53":{"base": "octagon", "seat": 3.195, "turn": 22.6, "slab": [34.485, 108.97, 0.31], "wear": 1.2, "edge": 0.018},
     "local_59":{"base": "octagon", "seat": -1.978, "turn": 20.0, "slab": [-30.115, -35.596, 0.3], "riser": [-30.173, -35.652]},
-    "local_61":{"base": "octagon", "seat": 4.803, "turn": 30.1, "slab": [88.611, 191.076, 0.301]},
-    "local_66":{"base": "square", "seat": 1.66, "turn": 5.3, "slab": [131.465, 34.003, 0.308]},
-    "local_67":{"base": "square", "seat": 7.549, "turn": 62.2, "slab": [146.97, 240.251, 0.297, [-48, 38, 0.035], [-77, 5, 0.03]]},
-    "local_68":{"base": "square", "seat": 1.764, "turn": 37.2, "slab": [138.757, 34.54, 0.308]}
+    "local_61":{"base": "octagon", "seat": 4.803, "turn": 30.1, "slab": [88.611, 191.076, 0.301], "wear": 1, "edge": 0.022},
+    "local_66":{"base": "square", "seat": 1.66, "turn": 5.3, "slab": [131.465, 34.003, 0.308], "wear": 1, "edge": 0.008},
+    "local_67":{"base": "square", "seat": 7.549, "turn": 62.2, "slab": [146.97, 240.251, 0.297, [-48, 38, 0.035], [-77, 7, 0.042]], "wear": 2.4, "edge": 0.008},
+    "local_68":{"base": "square", "seat": 1.764, "turn": 37.2, "slab": [138.757, 34.54, 0.308], "wear": 1, "edge": 0.018}
   },
   "risers":{
     "gate_n":[[[0.223, -0.018], [0.236, -0.02, 1.0], 0.048, 118, [[0.022, [[0.5, -0.05, 0.98], [0.566, 0.05, 0.79], [0.47, 0.14, 0.58], [0.277, 0.19, 0.487], [0.05, 0.23, 0.62], [-0.08, 0.17, 0.95], [-0.103, 0.1, 1.38]]]]]],
@@ -229,7 +229,9 @@
     ]
   },
   "messenger_cameras":{"west_n--west_s":[[1.29,185],[3.33,95]]},
-  "groups":[[58,[58,70,71]],[62,[62,65,72]],[45,[45]],[51,[51]]],
+  "groups":[[58,[58,70,71]],[62,[62,65,72]]],
+  "pairs_note":"The other face of a hanging pair, by the head of the list that hangs beside it: MAP xyz of its middle lens and its compass bearing, fitted to the outlines in both drives. It is not in the list of heads. The hub and the clamp stand half way between the two tops.",
+  "pairs":{"45":[-16.015,-20.85,3.085,138],"51":[-20.19,-22.245,3.455,124]},
   "mounted":[
     [[-10.04,-34.613],[2,3]],[[31.245,91.068],[8]],[[8.332,109.15],[12]],[[33.872,96.749],[13]],[[13.704,91.596],[16]],[[7.731,98.228],[19]],
     [[13.288,112.773],[39]],[[29.925,112.975],[40]],[[153.258,237.488],[46]],[[34.459,109.007],[53]],

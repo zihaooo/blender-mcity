@@ -313,25 +313,30 @@ def bullet(o, p, yaw, pitch):
 
 
 def access_point(o, p, yaw, shaft, opts):
-    """Grey outdoor access point on two bands: a rounded case whose lower front edge stands out as a lip."""
+    """Grey outdoor access point on two bands. p is the middle of its body.
+
+    A front cover hangs 5.5 cm lower than the body behind it, so the underside is an open arch between the cover and the bracket.
+    All sizes are fitted to the outlines of 17 of them in 286 photos of both drives, at half of the contrast against the sky;
+    the columns, 11.9 cm wide, come out right in the same fit.
+    """
     turn = Matrix.Rotation(yaw,3,'Z')@Matrix.Rotation(-opts.get('tilt',5)*pi/180,3,'Y')
     at = lambda x,y,z: p+turn@Vector((x,y,z))
     bands(o,shaft,p.z,(-.065,.065),.011)
     skin = p.xy.normalized()*shaft[0](p.z)
-    loft(o,'access_point','radio_grey',p,turn,[(-.072,.14,.204,.024),(-.055,.161,.236,.026),(.025,.177,.25,.028),(.05,.172,.245,.032),(.064,.14,.21,.03)])
-    loft(o,'lip','radio_grey',at(0,0,-.12),turn,[(-.005,.134,.03,.012),(.056,.15,.036,.014,-.004),(.068,.14,.028,.012,-.008)])
+    loft(o,'access_point','cast_grey',p,turn,[(-.0605,.116,.158,.02,.004),(-.05,.132,.184,.022,.003),(.004,.135,.188,.022,.003)])
+    loft(o,'cover','cast_grey',p,turn,[(0,.141,.192,.022,.001),(.006,.149,.199,.024),(.024,.149,.201,.024,-.001),(.031,.149,.249,.024,-.025),
+                                        (.049,.149,.255,.026,-.028),(.057,.140,.246,.025,-.028),(.0605,.122,.228,.02,-.028)])
     # The underside with its connectors is dark.
-    o.box('underside','iron',at(.004,0,-.141),(.112,.13,.008),turn)
-    o.box('clamp','iron',at(-.077,0,0),(.022,.07,.17),turn)
-    for dz in (-.065,.065):
-        o.beam('bracket','iron',(*skin*.8,p.z+dz),(*at(-.078,0,dz).xy,p.z+dz*.95),.045,.03)
-    # Round joint at the foot of the bracket and the cable gland beside the lip.
-    o.rod('joint','iron',at(-.06,-.035,-.105),at(-.06,.035,-.105),.034,n=16)
+    o.box('underside','iron',at(-.012,0,-.0945),(.066,.112,.007),turn)
+    for dz,r in ((-.074,.016),(.066,.011)):
+        o.beam('bracket','iron',(*skin*.8,p.z+dz),(*at(-.056,0,dz).xy,at(-.056,0,dz).z),.05,2*r)
+    # Round joint of the bracket at the lower rear edge and the cable gland behind the cover.
+    o.rod('joint','iron',at(-.074,-.04,-.09),at(-.074,.04,-.09),.02,n=16)
     side = opts.get('gland',.045)
-    o.rod('gland','iron',at(.012,side,-.12),at(.012,side,-.155),.013,n=10)
+    o.rod('gland','iron',at(.008,side,-.095),at(.008,side,-.128),.012,n=10)
     if 'cable' in opts:
         x,y,z = opts['cable']
-        flex(o,at(.012,side,-.15),Vector((x,y,z-o.start.z)),.03,'steel',.003,Vector((*p.xy.normalized()*.03,0)))
+        flex(o,at(.008,side,-.123),Vector((x,y,z-o.start.z)),.03,'aluminium',.003,Vector((*p.xy.normalized()*.03,0)))
 
 
 def cameras(o, p, yaw, shaft, opts):
@@ -998,10 +1003,21 @@ def device(o, kind, p, opts, shaft=None):
                 tube(o,'cable','wire',curve([Vector((*head,low-.16)),Vector((*head.lerp(foot,.35),low-.25)),Vector((*foot,low-.38)),Vector((*foot,low-.8)),Vector((*foot,low-1.25)),Vector((*foot,low-1.7))]),.011)
         if out.length > .07:
             o.rod('standoff','metal',(*mount,low-.07),(p.x,p.y,low-.07),.022,n=8)
-    elif kind == 'flood':
-        o.rod('arm','iron',(*mount,p.z-.17),(p.x,p.y,p.z-.17),.022,n=10)
-        o.post('pivot','iron',p.x,p.y,p.z-.17,p.z,.022,n=10)
-        o.box('lamp','iron',p,(.12,.3,.17),turn@Matrix.Rotation(.45,3,'Y'))
+    elif kind == 'arm_camera':
+        # Camera in a weather housing below a sunshield, on a curved pipe. p is the middle of the housing; it looks down along its bearing.
+        body = turn@Matrix.Rotation(opts['tilt']*pi/180,3,'Y')
+        at = lambda x,y,z: p+body@Vector((x,y,z))
+        o.box('housing','iron',at(-.004,0,-.011),(.246,.136,.07),body)
+        o.box('shield','iron',at(0,0,.0305),(.273,.166,.007),body)
+        for side in (-1,1):
+            o.box('shield','iron',at(0,side*.0795,.014),(.273,.007,.034),body)
+        o.box('window','window',at(.1195,0,-.008),(.002,.1,.045),body)
+        o.box('back','metal',at(-.1275,0,-.008),(.002,.095,.045),body)
+        o.box('knuckle','iron',at(0,0,-.068),(.055,.045,.05),body)
+        end = Vector((*mount,p.z-.224))
+        foot = p+turn@Vector((-.06,0,-.219))
+        tube(o,'arm','iron',curve([at(0,0,-.08),p+turn@Vector((-.004,0,-.15)),p+turn@Vector((-.02,0,-.195)),foot,foot.lerp(end,.5),end]),.013)
+        bands(o,shaft,end.z,(0,),.03)
     else:
         raise ValueError(kind)
 

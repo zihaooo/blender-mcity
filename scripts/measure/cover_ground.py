@@ -17,6 +17,7 @@ from mcity.ground import surface
 from mcity.layout import surfaces
 
 WRONG, EDGE, WIDTH, STEEP = .025, .08, .8, .12     # least error, level rim round the iron, least width and mean slope of the blend
+SOFT = 'gravel', 'bare_earth', 'mulch'          # these follow the ground, all other surfaces keep their height
 LEAST = .15                                      # least room between the middle and paving
 BESIDE = 1.                                      # closer to a curb the lawn is lifted: always use the measured height
 
@@ -49,7 +50,7 @@ def slope_around(at, radius, base, hard):
 
 def main():
     layers = surfaces()
-    hard = sh.union_all([s for k, s in layers.items() if k != 'gravel'])
+    hard = sh.union_all([s for k, s in layers.items() if k not in SOFT])
     sh.prepare(hard)
     base, spots, near = surface(covers=False), [], []
     for c in json.loads((ROOT/'layout/placements/covers.json').read_text())['covers']:

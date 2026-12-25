@@ -48,7 +48,8 @@ They are not in Git. Snakemake makes the first six itself.
 | the place or number of a cover | `measure/cover_ground.py`, then build: the ground around it follows the casting |
 | a colour of a joint or of the paving beside it | the widths in `looks` of `layout/pavement_joints.json` belong to these colours: work them out again |
 | a marking added, moved or removed | `measure/paint_wear.py photos` and `pack`: its mask belongs to its place |
-| cracks seen in the photos | `measure/pavement_maps.py` (an hour), `measure/pavement_cracks.py`, `measure/pavement_sealer.py`, then build |
+| `pavement_tone.jpg` or `.json`, `pavement_light_areas.json` | `measure/paint_wear.py pack`: thin paint is measured against the pavement of its place |
+| cracks seen in the photos | `measure/pavement_maps.py` (an hour), `measure/pavement_cracks.py`, `measure/pavement_seams.py` (edges without sealer), `measure/pavement_sealer.py`, then build |
 | joints seen in the photos | `measure/joints.py`, then build; for the highway also `measure/groove_dirt.py` |
 | outlines or heights of paving | `measure/pavement_tone.py ground` and `picture` on the new `work/site.npz`, then build |
 | `riprap.json` or the ground at the south drain | `measure/riprap_top.py`, then build |

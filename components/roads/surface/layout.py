@@ -313,7 +313,9 @@ def surfaces():
     for name, group in LAYOUT['concrete'].items():
         layers[name] = sh.union_all([sh.Polygon(p) for p in group.values()]).intersection(pavement)
     rolled = disk(south['centre'], south['ring']).difference(layers['roundabout_blue'])
-    layers['curb_gutter'] = sh.union_all([v['gutter'] for v in edges.values()]+[rolled])
+    # Between an island and a slab beside it the gutter fills the corners.
+    fills = [sh.Polygon(f['area']) for k in islands for f in DATA['rings'][k].get('fill', [])]
+    layers['curb_gutter'] = sh.union_all([v['gutter'] for v in edges.values()]+[rolled, sh.union_all(fills).difference(medians)])
     gravel = [v['gravel'].intersection(v['area']) for k, v in edges.items() if k != 'outer']
     gravel += [edges['outer']['gravel'].difference(outer)]
     # A shoulder stops at a paved stub that crosses it.

@@ -8,7 +8,7 @@ from collections import Counter
 
 from mathutils import Matrix, Vector
 
-from components.roads.cover import grate, inlet, iron, small, square
+from components.roads.cover import buried, grate, inlet, iron, small, square
 from components.roads.cover import round as cast
 from components.roads.cover.lines import around, chipped, covered, wider
 from components.roads.cover.opening import cut, surfaces
@@ -86,15 +86,20 @@ def covers():
         else:
             rise = r['rise'] if r['rise'] < 0 else max(r['rise'], FLUSH)
             o = Instance(r['type'], Vector((r['x'], r['y'], r['z']))+up*rise, idx=r['number'])
-            hole = surround(o, r, piece(o, r), rise, skins)
+            size = piece(o, r)
+            hole = surround(o, r, size, rise, skins)
+            buried.cover(o, r, wider(size, 0 if 'ring_turn' in r else r.get('ring', 0)), rise, skins)
         o.finish()
         o.obj.rotation_euler = turn.to_euler()
         for key in ('kind', 'note', 'invented'):
             if r.get(key):
                 o.obj[key] = r[key]
         for child in o.obj.children:             # read by the nodes of iron.py
-            child['level'] = child.location.z
-            child['tone_offset'] = [v-1 for v in r['tone']]
+            inside = child.name.endswith('_floor')           # the iron in an opening of an inlet: all recess, and in shade
+            child['level'] = -1. if inside else child.location.z
+            if child.name.endswith('_loose_stones'):
+                child['hide_in_measurement_passes'] = True   # as those of the gravel: the passes measure what lies below
+            child['tone_offset'] = [v*(inlet.SHADE if inside else 1)-1 for v in r['tone']]
         if hole is not None:
             points = np.array([turn @ Vector((*p, 0)) for p in hole])[:, :2]+[r['x'], r['y']]
             holes.append((points, r['z'], STAY if r['kind'] in INLETS else ()))

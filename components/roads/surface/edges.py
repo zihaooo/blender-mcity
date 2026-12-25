@@ -12,11 +12,13 @@ layout/road_edges.json holds, for every outline, stations in metres along it:
            the top runs down to "height" above the gutter joint; "photo" and "sure" say where it was read
   section  "square" on the town blocks, whose upright curbs have a sharp foot; all other upright curbs have a rounded one
   rolled   [from, to] stretches with the wide rolled section
+  inlet    [from, to] stretches with the flat section round the casting of a vaned inlet; it goes before "rolled"
   sunk     hollows of the gutter at inlets: "depth" is how far the foot of the curb lies below the level gutter, as [station, metres].
            The gutter falls evenly to it from the joint, the top of the curb stays level; "photo" and "sure" as above
+  fill     only on a median: outlines of flush concrete that was cast with the gutter, up to a slab beside it; "photo" and "sure" as above
 "section" holds the cross-sections of the curbs. "levels" are shares of the height, from the foot up. They are reached at the given places:
   upright, square  metres from the line where face and flat top would meet, positive towards the back
-  rolled           shares of the width of the raised part, from its front
+  rolled, inlet    shares of the width of the raised part, from its front
 What the layout gives to the raised part in front of the foot is ground and belongs to the pan.
 "returns" holds the curbs that turn away from the street and run down, drawn by curb_returns() in layout.py:
   ring, from  the street curb and the station where the return leaves its foot line
@@ -39,7 +41,7 @@ TOP = .30      # raised part: from the foot of the sloped face to the back
 CREST = .16    # its flat top
 FACE = .04     # least width of the sloped face; a narrow curb gives up flat top for it
 END = .35      # length over which a shoulder runs out
-CHANGE = .5    # smoothing length, in metres, where one section changes to the other
+CHANGE = .5    # smoothing length, in metres, where one section changes to the other; half of it at an inlet
 NOSE = .4      # radius up to which notches in the curb lines are filled at a nose that is tighter than the casting is wide
 
 
@@ -87,12 +89,13 @@ def levels(item, s, top, stretch=1):
     run, room = top-flat(top), flat(top)/2
     upright = np.array(section[item.get('section', 'upright')])[:, None]
     upright = run+upright*np.where(upright < 0, np.minimum(run/-upright[0], stretch), np.minimum(room/upright[-1], 1))
-    rolled = np.array(section['rolled'])[:, None]*top
-    share = np.zeros(len(s))
-    for a, b in item.get('rolled', []):
-        share[(s >= a) & (s <= b)] = 1
-    share = gaussian_filter1d(share, CHANGE/STEP, mode='wrap')
-    return upright+share*(rolled-upright)
+    out = upright
+    for kind, change in (('rolled', CHANGE), ('inlet', CHANGE/2)):
+        share = np.zeros(len(s))
+        for a, b in item.get(kind, []):
+            share[(s >= a) & (s <= b)] = 1
+        out = out+gaussian_filter1d(share, change/STEP, mode='wrap')*(np.array(section[kind])[:, None]*top-out)
+    return out
 
 
 def lowered(ends, s, top):

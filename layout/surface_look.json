@@ -5,7 +5,7 @@
     "sand": "contrast of fine grains, sand_per_metre of them", "spots": "of the mottle: largest spots per metre, number of sizes (each half the one before), strength of a size against the one before",
     "mottle": "contrast of the spots", "brush": "contrast of the brushed lines; brush_per_metre: along and across them",
     "stamp": "depth of pressed brick joints, metres", "relief": "height of the stones, metres", "roughness": "of the shader",
-    "fade": "distance in metres where half of the grain is left, so that it does not shimmer", "tint": "colour of a zone against its material; its brightness is in the tone picture", "area": "outline of this name in pavement_light_areas.json",
+    "fade": "distance in metres where half of the grain is left, so that it does not shimmer", "tint": "colour and brightness of a zone against its material, on top of its level and of the tone picture", "area": "outline of this name in pavement_light_areas.json. Every outline there is a zone of its material, with its own brightness from pavement_tone.json, also without an entry here",
     "tone (path)": "large-scale brightness of the pavement, only on level faces, written by the measuring script; null: none"
   },
   "tone": "layout/fitted/pavement_tone.json",
@@ -27,15 +27,20 @@
     "tactile": {"sand": 0.08, "mottle": 0.12, "relief": 0.0002, "roughness": 0.85, "fade": 20}
   },
   "zones": {
+    "walk_concrete": {
+      "old_walk_main_east": {"seen": "July and November: the walk along the east side of the main block is 0.9 to 1.09 times the asphalt beside it (22 July photos per place, y 116 to 142; November 0.90), with the tone picture alone it was 1.24 to 1.50. The outline is wider than the walk and ends at its joints and behind the red plate", "sure": 0.8,
+               "outline": [[70.552, 150.767], [72.374, 148.349], [72.864, 146.841], [72.96, 143.557], [72.923, 141.054], [72.963, 130.304], [72.76, 117.298], [72.472, 112.751], [71.779, 111.765], [70.105, 112.876], [70.503, 113.161], [70.834, 115.507], [70.877, 132.802], [71.049, 143.79], [70.762, 147.154], [69.176, 149.454], [68.106, 149.893], [68.791, 153.007], [70.712, 151.918], [70.076, 151.018]], "tint": [0.77, 0.78, 0.80]}
+    },
     "asphalt": {
       "spur": {"seen": "July g1989_cam1; coarser stones east of x = 130, the west end is not a sharp line; box larger than the asphalt", "sure": 0.8,
                "outline": [[130, 150], [180, 150], [180, 176], [130, 176]], "stone_size": 0.011, "stone": 0.75, "mottle": 0.34},
       "infill": {"area": "old_bay_east", "stone": 0.3, "stone_hue": 0.1, "mottle": 0.20, "relief": 0.0005, "tint": [0.97, 1.0, 1.05]},
       "yard": {"seen": "July g1129_cam2; box larger than the asphalt", "sure": 0.8,
-               "outline": [[-40, 182], [-23.4, 182], [-23.4, 217], [-14, 218], [-14, 226], [-40, 226]], "mottle": 0.45}
+               "outline": [[-40, 182], [-23.4, 182], [-23.4, 217], [-14, 218], [-14, 226], [-40, 226]], "mottle": 0.6, "stone_size": 0.011, "stone": 0.95, "stone_hue": 0.15, "sand": 0.2, "tint": [1.03, 1.03, 1.03]}
     },
     "lane": {
       "ground": {"area": "ground_lane", "stone": 0.30, "stone_hue": 0.2, "mottle": 0.22, "brush": 0.10, "tint": [0.96, 1.0, 1.07]},
+      "new_slab": {"area": "new_slab_east_street", "seen": "colour against the old slabs beside it, light of the lens taken out: 1.55, 1.68, 1.80 (R, G, B) in 63 July photos, 1.63, 1.79, 1.92 in 76 of November; the brightness is the level of the area in fitted/pavement_tone.json; half of the difference in hue is taken, because red is nearly burnt on the light slab", "tint": [0.95, 1.0, 1.045]},
       "stamped": {"seen": "outline in pavement_joints.json", "stamp": 0.004, "brush": 0.0, "mottle": 0.20},
       "town": {"seen": "July g4625_cam1, g4636_cam3; box larger than the street", "sure": 0.8,
                "outline": [[14.8, 90], [80, 90], [80, 116], [14.8, 116]], "brush": 0.03, "mottle": 0.20}

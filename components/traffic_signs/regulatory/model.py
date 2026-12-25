@@ -7,7 +7,7 @@ from components.traffic_signs.regulatory.paddle import yield_marker
 from mathutils import Vector
 
 
-def stop_marker(o, pointed=False, cross=None, turn=0, lean=(0,0)):
+def stop_marker(o, pointed=False, cross=None, turn=0, lean=(0,0), tape=None):
     # R1-6a, 12 x 36 in, on a perforated post that stands on a steel cross.
     # The older plate is taller, tapers to a point and carries the STATE LAW line.
     # cross is its finish, turn its bearing relative to the plate, lean the offset of the plate top.
@@ -60,12 +60,16 @@ def stop_marker(o, pointed=False, cross=None, turn=0, lean=(0,0)):
         o.rod('bolt','zinc',(x,0,z+h),(x+.006,0,z+h),.0085,.006,n=16)
     if pointed:
         panel(o,'slot','iron',x-INK,z+.195,rectangle(.012,.055,.005))
+    if tape:        # blue tape on the bare back: right, up from the base and size, seen from behind
+        u,h,w,t = tape
+        panel(o,'tape','wrap',-IN,z+h,[(u+a*w/2,b*t/2) for a,b in ((-1,-1),(1,-1),(1,1),(-1,1))],-1)
     # The cross lies flat and everything above it leans.
     for verts,_ in o.parts.values():
         verts[:] = [(a+lean[0]*max(0,c-z-.05)/1.15,b+lean[1]*max(0,c-z-.05)/1.15,c) for a,b,c in verts]
 
 
 def markers():
+    tapes = {(x,y):q for x,y,*q in site['marker_tapes']}
     for x,y,bearing,kind,*extra in site['yield_posts']:
         o = Instance('pedestrian_marker',base((x,y)),direction(bearing))
         o.obj['variant'] = kind
@@ -77,19 +81,19 @@ def markers():
             # The lean is given east and north, the bearing of the cross on the map.
             finish,turn,(e,n) = extra or (None,bearing,(0,0))
             a = bearing*pi/180
-            stop_marker(o,kind=='stop_pointed',finish,turn-bearing,(e*sin(a)+n*cos(a),-e*cos(a)+n*sin(a)))
+            stop_marker(o,kind=='stop_pointed',finish,turn-bearing,(e*sin(a)+n*cos(a),-e*cos(a)+n*sin(a)),tapes.get((x,y)))
         o.finish()
 
 
-def give_way(o,z,one_way=False):
+def give_way(o,z,one_way=False,red='vermilion'):
     # R1-2, nominal 36-inch equilateral blank. Offsets normal to each edge.
     def triangle(d,r):
         a=18*IN-d*3**.5
         return fillet([(-a,a/3**.5),(0,-2*a/3**.5),(a,a/3**.5)],r)
     x=blank(o,z,triangle(0,2*IN),'white',IN)
-    panel(o,'border','vermilion',x,z,triangle(.75*IN,1.25*IN),
+    panel(o,'border',red,x,z,triangle(.75*IN,1.25*IN),
           holes=[triangle(5.75*IN,1.25*IN)])
-    legend(o,'YIELD',x+INK,z+(18/3**.5-5.75-2-1.5)*IN,3*IN,'vermilion')
+    legend(o,'YIELD',x+INK,z+(18/3**.5-5.75-2-1.5)*IN,3*IN,'marker_base' if red=='vermilion_pale' else red)
     bolts(o,x+INK,z+.194,z-.311)
     if one_way:
         one_way_sign(o,z+.455)
@@ -167,8 +171,33 @@ def smooth(points,steps=5):
     return [*out,pts[-2]]
 
 
-def keep(o,z,make='broad'):
-    x = board(o,z,24*IN,30*IN)
+def folded(o,z):
+    """24 x 30 in plate whose lower left corner is folded forward and up. Fold line and tip measured at g3165/1, g3169/3 and g3983/1."""
+    a,b = Vector((-.305,-.215)),Vector((-.095,-.381))       # ends of the fold on the left and the lower edge
+    x0 = IN+.00254
+    def cut(points):
+        """Open chain of a counterclockwise outline that stays above the fold line, from the lower edge round to the left edge."""
+        side = lambda p:(b-a).cross(p-a)
+        pts = [Vector(p) for p in points]
+        k = next(i for i in range(len(pts)) if side(pts[i-1])<0<=side(pts[i]))
+        chain = [p for p in pts[k:]+pts[:k] if side(p)>=0]
+        ends = [p+(q-p)*(side(p)/(side(p)-side(q))) for p,q in ((pts[k],pts[k-1]),(chain[-1],pts[(pts.index(chain[-1])+1)%len(pts)]))]
+        return [ends[0],*chain,ends[1]]
+    line = lambda d:cut(rectangle(24*IN-2*d,30*IN-2*d,max(.006,.0381-d)))
+    x = blank(o,z,line(0),'white',IN)
+    panel(o,'keyline','iron',x,z,[*line(.009525),*reversed(line(.0254))])
+    tip = (x0+.046,-.150,z-.207)
+    ring3 = [(x0,a.x,z+a.y),(x0,b.x,z+b.y),tip]
+    n = (Vector(ring3[1])-Vector(ring3[0])).cross(Vector(ring3[2])-Vector(ring3[0])).normalized()
+    if n.x<0:
+        ring3,n = ring3[::-1],-n
+    under = [Vector(p)-.0025*n for p in ring3]
+    o.add('fold','aluminium',[*ring3,*under],[(0,1,2),(5,4,3),(0,3,4,1),(1,4,5,2),(2,5,3,0)])
+    return x+INK
+
+
+def keep(o,z,make='broad',fold=False):
+    x = folded(o,z) if fold else board(o,z,24*IN,30*IN)
     axis,side,tip,half,base,w,shaft = KEEP[make]
     outline = smooth([*side,*((-u,v) for u,v in reversed(side[:-1]))])
     panel(o,'island','iron',x,z,mm([(axis+u,v) for u,v in outline]))
@@ -214,6 +243,8 @@ def parking(o,z,style):
         return no_stopping(o,z)
     if style in ('two_hours','four_hours'):
         return hours(o,z,style)
+    if style=='taped':
+        return taped(o,z)
     x = blank(o,z,rectangle(12*IN,18*IN,IN),'white',IN)
     red = 'vermilion'
 
@@ -283,6 +314,35 @@ def tow(o,x,z,hand,worn=None):
     for flake in flakes:
         panel(o,'direction',red,x,z,[(side*u,v) for u,v in mm(flake)])
     bolts(o,x,z+.1905,z-.1905)
+
+
+def taped(o,z):
+    """Parking plate with its text covered by three black tapes. Measured at g5877/2, g5879/2 and N24 1673/2."""
+    x = blank(o,z,rectangle(12*IN,18*IN,1.5*IN),'white',IN)
+    panel(o,'keyline','street_green',x,z,rectangle(.278,.432,.030),holes=[rectangle(.256,.410,.0185)])
+    # Upper left, upper right, lower right, lower left corner in mm. The left ends lie on the border.
+    for k,q in enumerate((((-148,125),(122,121),(121,76),(-148,79)),((-147,24),(127,22),(125,-29),(-147,-24)),((-150,-79),(122,-82),(121,-129),(-150,-125)))):
+        panel(o,'tape','sign_ink',x+INK,z,mm(q))
+    bolts(o,x,z+.194,z-.188)
+
+
+def bike_lane(o,z):
+    """R3-17, 30 x 24 in. Bicycle and lettering measured at N24 8314/2 and 8316/2, seen in July at g4294/1 and g4309/3."""
+    from components.traffic_signs.panel.model import disc
+    x = blank(o,z,rectangle(30*IN,24*IN,1.5*IN),'iron',IN)
+    panel(o,'field','white',x,z-.176,rectangle(.715,.210,.012))
+    legend(o,'BIKE',x+INK,z-.178,5*IN,width=.262,y=-.192)
+    legend(o,'LANE',x+INK,z-.178,5*IN,width=.316,y=.166)
+    for u in (-.152,.123):
+        panel(o,'wheel','white',x,z+.075,[(u+a,b) for a,b in ring(.087)],holes=[[(u+a,b) for a,b in ring(.069)]])
+    # Millimetres from the plate centre: fork with the handlebar, top tube, down tube, seat tube, seat stay, chain stay, crank with pedals.
+    for k,(points,w) in enumerate((([(-152,75),(-129,99),(-111,127),(-98,173),(-88,217)],12),([(-96,229),(-85,238),(-54,238)],11),([(-94,179),(36,178)],14),
+            ([(-100,158),(-5,58)],13),([(39,192),(0,63)],13),([(39,176),(121,76)],13),([(-2,54),(121,75)],13),([(-11,91),(3,12)],7),([(-21,91),(-1,91)],8),([(-7,12),(13,12)],8))):
+        stroke(o,x+INK*(1+.1*k),z,mm(points),.001*w,label='frame',mat='white')
+    panel(o,'saddle','white',x+INK*2,z,mm([(-2,207),(75,216),(62,203),(41,192),(23,195)]))
+    for u,v,r in ((-152,75,9),(-4,57,11),(121,75,8)):
+        disc(o,x+INK,.001*u,z+.001*v,.001*r,'white')
+    bolts(o,x,z+.279,z-.279)
 
 
 def no_stopping(o,z):

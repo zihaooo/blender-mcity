@@ -373,23 +373,25 @@ def measure(hand, maps, track):
             more['invented'] = True
         out.append({'name': name, 'surface': surface, 'look': look, 'seen': shown, **more, 'line': coords(line)})
     for g in hand['joints']:
-        own = {'width': g['width']} if 'width' in g else {}
+        by_hand = {'width': g['width']} if 'width' in g else {}        # stays as it is
+        own = dict(by_hand)
         for line, row, basis in straight(g):
             kept = basis if basis == 'invented' else g.get('kept')
             new, shown, *more = (line, kept, 0, None, None) if kept else snap(line, maps[g['map']], g['look'] in pale)
-            if g['look'] in pale:
+            if g['look'] in pale and 'width' not in g:
                 own['width'] = round(float(np.nanmax(strength(new, maps[g['map']], 1)))/contrast[g['look']], 4)
             add(g['name'], g['surface'], g['look'], new, shown or basis, **own)
             moved.append((g['name'], row, not kept and shown, *more))
         for line in long(g):
             new, dark = follow(line, maps[g['map']], .10)
             shown = drives(dark.mean(1), LONG)
-            add(g['name'], g['surface'], g['look'], line if shown == 'hand' else new, shown)
+            add(g['name'], g['surface'], g['look'], line if shown == 'hand' else new, shown, **by_hand)
         for line in circles(g):
-            add(g['name'], g['surface'], g['look'], line, drives(follow(line, maps[g['map']], .10)[1].mean(1), LONG))
+            add(g['name'], g['surface'], g['look'], line, drives(follow(line, maps[g['map']], .10)[1].mean(1), LONG), **by_hand)
+    given = {g['name'] for g in hand['joints'] if 'width' in g}
     for look, value in contrast.items():
         if value < 0:
-            widths([row for row in out if row['look'] == look], {g['name']: maps[g['map']] for g in hand['joints']}, track, value)
+            widths([row for row in out if row['look'] == look and row['name'] not in given], {g['name']: maps[g['map']] for g in hand['joints']}, track, value)
     rings = outlines()
     for g in hand['curbs']:
         name = 'curb_'+g['ring']
@@ -417,7 +419,7 @@ def measure(hand, maps, track):
             add('border_'+pair[0], pair[0], look, line, g['kept'], between=pair, width=g['width'])
         for line in lines:
             p = along(line.coords)[0]
-            for a, b, dark in stretches(line.coords, maps['raised' if 'curb' in pair[0] else 'road'], 40):
+            for a, b, dark in stretches(line.coords, maps['raised' if pair[0] == 'curb' else 'road'], 40):
                 add('border_'+pair[0], pair[0], look, p[a:b], drives(dark, EDGE/2), between=pair)
     return out, moved
 

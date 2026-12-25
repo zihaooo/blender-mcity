@@ -219,6 +219,9 @@ def main():
     ramp[curb] *= level[curb]
     ramp[drop[level[drop] == 0]] = 0
     ramp[turned], tall[turned] = factors, 1
+    # The walk across the road lies a little higher than the asphalt, but not everywhere.
+    for x, y, near in LAYOUT['crossing_walks_level']:
+        ramp[np.intersect1d(tri[ids == names.index('sidewalk_refuge')], np.flatnonzero(np.hypot(*(xy-(x, y)).T) < near))] = 0
     # The loose ground of a bed follows the lawn around it.
     green = np.isin(ids, [names.index(k) for k in ('grass', *beds.KINDS)])
     # Grade the adjacent lawn into the walk. A vertex touching road or
@@ -261,7 +264,7 @@ def main():
     i, j = np.nonzero((neighbors >= 0) & (delta[:, None] > delta[neighbors]))
     a = tri[i, (j+1)%3]
     b = tri[i, (j+2)%3]
-    walls = np.c_[i, a, b, delta[neighbors[i, j]]][(ramp[a] > 0) | (ramp[b] > 0)]   # none along the foot of a curb
+    walls = np.c_[i, a, b, delta[neighbors[i, j]]][np.maximum(ramp[a], ramp[b]) > 1e-6]   # none along the foot of a curb, where a hollow may leave a rounding error
     groups = components(ids, neighbors)
     # Collapse cutoffs smaller than 0.1 m² at coincident pavement boundaries into
     # the largest connected paved neighbour, keeping the triangulation intact.

@@ -351,7 +351,7 @@ def pole(o,key,h,foot):
         seat = row['seat']-foot.z
         x,y,wide,*broken = row['slab']
         centre = o.local((x,y,foot.z))
-        cast_base.slab(o,seat,centre.x,centre.y,wide,seat+.35,broken)
+        cast_base.slab(o,seat,centre.x,centre.y,wide,seat+.35,broken,row.get('wear',1),row.get('edge',.012),int(key[-2:]))
         z = getattr(cast_base,row['base'])(o,seat,row['turn']*pi/180)
         o.post('shaft','aluminium',0,0,z,h,taper(key)[0],n=32)
         return

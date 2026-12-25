@@ -36,7 +36,7 @@ def main():
     scene = bpy.context.scene
     cycles(scene)
     site = np.load(opts.site, allow_pickle=True)
-    kind = site['names'][site['ids']].astype(str) == 'grass'
+    kind = np.isin(site['names'][site['ids']].astype(str), ('grass', 'island'))
     mat = bpy.data.materials.new('grass')
     mat.use_nodes = True
     paint(mat, plan['colour'], colours)

@@ -13,5 +13,5 @@ def build():
     position,top,used,template = heads_model(heads,hung)
     poles = {k:base(p) for k,p in supports['posts'].items()}
     heights = {k:p.z+6.5 for k,p in poles.items()}
-    spans(supports,poles,heads,position,top,template,heights,used)
+    spans(supports,poles,position,top,template,heights,used)
     hardware(heads,supports,poles,position,top,heights,used)

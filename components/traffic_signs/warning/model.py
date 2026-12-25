@@ -51,16 +51,29 @@ def two_direction(o,z):
     fasteners(o,x+INK,z,15*IN)
 
 
-def chevron(o,z,width):
+def chevron(o,z,width,faded=False):
+    """faded: the print is bleached to orange and the plate is creased along its post."""
     # W1-8. The three smaller boards have wider margins than the 24 in panels.
     height,margin,spacing = {18:(24,1,18), 24:(30,.875,24)}[width]
     o.obj['width_in'] = width
     w = width*IN/2
     h = (height/2-margin)*IN
-    x = blank(o,z,rectangle(2*w,height*IN,IN),'warning_yellow',IN)
+    x = blank(o,z,rectangle(2*w,height*IN,IN),'faded_yellow' if faded else 'warning_yellow',IN)
     tip = w-margin*IN
-    panel(o,'chevron','sign_ink',x,z,[(-tip,0),(0,h),(tip,h),(0,0),(tip,-h),(0,-h)])
+    if faded:
+        panel(o,'crease','sign_ink',x+INK,z,[(-.0012,-.29),(.0018,-.29),(.0035,-.12),(.0012,.03),(.0015,.17),(.003,.285),(-.001,.285),(-.0012,.03)])
+    panel(o,'chevron','faded_arrow' if faded else 'sign_ink',x,z,[(-tip,0),(0,h),(tip,h),(0,0),(tip,-h),(0,-h)])
     fasteners(o,x+INK,z,spacing*IN)
+
+
+def advisory(o,z):
+    # W13-1P, 18 in square, on the ramp side of the reeds. The number is read in g2057/1 to g2066/1; MPH stands behind the reeds.
+    from components.traffic_signs.panel.alphabet import legend
+    x = board(o,z,18*IN,18*IN,'warning_yellow',inset=.375*IN,border=.5*IN,r=1.5*IN)
+    legend(o,'1',x,z+.068,8*IN,series='D',y=-.115)
+    legend(o,'O',x,z+.068,8*IN,series='D',y=.065,width=.145)
+    legend(o,'MPH',x,z-.130,4*IN)
+    fasteners(o,x+INK,z,15*IN)
 
 
 def circulate(o,x,z):
@@ -104,9 +117,11 @@ def warning(o,z,kind,make=None):
     if kind.startswith('walk'):
         ped(o,z,1 if kind=='walk_right' else -1,size=make)
     elif kind=='chevron':
-        chevron(o,z,make)
+        chevron(o,z,*make)
     elif kind=='both':
         two_direction(o,z)
+    elif kind=='advisory':
+        advisory(o,z)
     else:
         x = diamond(o,z,size=.9144 if kind in ('roundabout','stop_ahead') else .762)
         ink = lambda label,q,s=1: panel(o,label,'iron',x,z,[(.001*s*u,.001*v) for u,v in q])
@@ -132,7 +147,7 @@ def warning(o,z,kind,make=None):
 
 
 def cross_ahead(o,z):
-    x=diamond(o,z,'gold',.762)
+    x=diamond(o,z,'warning_yellow',.762)      # against the plaque, g470/2 and g5481/2
     pedestrian(o,x,z,size='work')
     x=board(o,z+1.165,30*IN,18*IN,'marker_base')
     arrow(o,x,z+1.165,(-.162,-.135),(.171,.131),.085)

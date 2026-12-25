@@ -5,17 +5,18 @@ gives the heights of gutter and curb below it and the lines -front, hinge, back 
 curb stays whole, because it is measured there; where the casting is open, a dark sheet covers it.
 
 flat     grate of waved bars in the gutter, nothing at the curb
-vaned    the same grate with a back on the curb face that has four openings
+vaned    the same grate with a back on the curb face that has four openings: iron in their lower part, dark above
 box      waved grate, and a hood on the curb face and top with one wide opening
 """
 from components.roads.cover.relief import Cast
 from mcity.blender.parts import np
 
 RIM = .032
-FLUSH, DARK = .004, .002                        # height above the concrete of the iron, and of the dark sheet in its openings
+FLUSH, DARK = .007, .005                        # height above the concrete of the iron, and of the dark sheet in its openings
 DEEP = .03                                      # the edges of the iron go into the concrete by this
 POST, CORNER = .045, .022                       # width of the frame of a hood, size of the cut corners of its opening
 WINDOW, FIRST, HIGH, ROUND = .10, .0185, .018, .012      # openings of a vaned back: width, start beside the middle, distance to the hinge, corners
+LIT, SHADE = .72, .40                           # share of such an opening where the light falls on iron inside, and how much of it (read by model.py)
 STEP = .008                                     # along the slope of the curb
 
 
@@ -106,14 +107,14 @@ def hole(r, edge=.004):
     return np.r_[np.c_[x, front], np.c_[x, back][::-1]]
 
 
-def dark(o, ground, length, start, end):
+def dark(o, ground, length, start, end, high=DARK, label='throat', mat='shaft'):
     """The sheet on what is not cut out below the openings."""
     a = length/2-.02
     xs, ys = lines(-a, a, .025), lines(start, end, STEP)
     x, y = (v.ravel() for v in np.meshgrid(xs, ys, indexing='ij'))
     n, c = len(ys), Cast()
-    c.add(ground.above(x, y, DARK), [(n*i+j, n*i+n+j, n*i+n+j+1, n*i+j+1) for i in range(len(xs)-1) for j in range(n-1)])
-    c.into(o, 'throat', 'shaft')
+    c.add(ground.above(x, y, high), [(n*i+j, n*i+n+j, n*i+n+j+1, n*i+j+1) for i in range(len(xs)-1) for j in range(n-1)])
+    c.into(o, label, mat)
 
 
 def flat(o, r, ground):
@@ -135,6 +136,7 @@ def vaned(o, r, ground):
     bars(c, ground, r['length'])
     c.into(o, 'casting', 'cast_iron')
     dark(o, ground, r['length'], min(-.02, r['hinge']-.01), high+.01)
+    dark(o, ground, r['length'], low-.005, low+LIT*(high-low), DARK+.001, 'floor', 'cast_iron')
 
 
 def box(o, r, ground):

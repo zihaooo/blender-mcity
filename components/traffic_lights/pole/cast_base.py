@@ -57,19 +57,42 @@ def octagon(o, seat, turn, path=None):
     return seat+OCTAGON[-1][0]-.03
 
 
-def slab(o, seat, x, y, r, depth, broken=(), path=None):
-    """Round slab with a rounded rim, and round shading of it and of the post that will stand on it. broken: pieces missing at the rim, as direction, half angle and depth of the break."""
+def slab(o, seat, x, y, r, depth, broken=(), wear=1, edge=.012, seed=0, path=None):
+    """Round slab cast in a tube: a little out of round, its upper edge worn and spalled, with air holes in the side.
+
+    broken: larger pieces missing at the rim as direction, half angle in degrees and depth of the break, measured in the photos.
+    wear: 1 for a slab with a whole edge, more for a rough one. edge: radius of the worn upper edge.
+    The small marks stand at free places, but the same seed always gives the same slab.
+    """
     o.smooth |= {'foot','collar','shaft'}
-    n = 72
-    def reach(a):
-        out = r
-        for way,half,deep in broken:
-            off = abs((a-way*pi/180+pi)%(2*pi)-pi)/(half*pi/180)
-            if off < 1:
-                # Uneven break: the rim steps back within a few centimetres of its ends.
-                out -= deep*min(1,(1-off)*3)*(.8+.2*sin(9*a+deep*400))
-        return out
-    way = [2*pi*i/n for i in range(n)]
-    rim = [reach(a) for a in way]
-    at = lambda inner,z: [(x+(q-inner)*cos(a),y+(q-inner)*sin(a),z) for a,q in zip(way,rim)]
-    rings(o,'foot','concrete',[at(0,seat-depth),at(0,seat-.014),at(.003,seat-.007),at(.007,seat-.003),at(.014,seat)],path)
+    rnd = np.random.default_rng(seed)
+    n = 160
+    way = np.arange(n)*2*pi/n
+    def wave(low, high, k=4):
+        """Smooth closed curve, mostly between -1 and 1."""
+        return sum(m*np.cos(q*way+p) for q,m,p in zip(rnd.integers(low,high,k),rnd.uniform(.6,1,k),rnd.uniform(0,2*pi,k)))/k**.5
+    def off(to, half):
+        """0 in the middle of a mark, 1 at its ends."""
+        return abs((way-to*pi/180+pi)%(2*pi)-pi)/(half*pi/180)
+    radius = r+.0016*wave(2,5)+.0006*wear*wave(9,30)
+    edge = (edge*(1+.2*wear*wave(4,20))).clip(.005,.03)
+    for to,half,deep in broken:
+        # Steep ends and an uneven face.
+        radius = radius-deep*np.minimum(1,(1-off(to,half)).clip(0)*3)*(.86+.14*np.sin(9*way+to)+.1*np.sin(31*way))
+    # Spalls of the edge, 2 to 6 cm long, twice as long on a rough slab: the edge steps back and reaches lower there.
+    spall = np.zeros(n)
+    for to,half,deep in zip(rnd.uniform(0,360,int(4+3*wear)),rnd.uniform(2,6,99)*wear**.8,rnd.uniform(.004,.008,99)):
+        spall = np.maximum(spall,deep*min(wear,1.8)*np.minimum(1,(1-off(to,half)).clip(0)*2.5))
+    low = edge+1.6*spall
+    levels = [(radius+.0015*(wear-1)*wave(8,40),np.full(n,q)) for q in (depth,.13,.09,.065)]
+    levels += [(radius,low+.004),(radius-.12*edge-.35*spall,low*.62),(radius-.4*edge-.8*spall,low*.25),(radius-edge-spall,low*0),(radius-edge-spall-.02,low*0)]
+    rings(o,'foot','concrete',[[(x+q*cos(a),y+q*sin(a),seat-d) for a,q,d in zip(way,side,drop)] for side,drop in levels],path)
+    # Air holes: flat dark spots, 4 to 15 mm wide, just proud of the side.
+    for _ in range(60):
+        k,h,s = int(rnd.integers(n)),rnd.uniform(.022,.14),rnd.uniform(.002,.0045)
+        long = rnd.uniform(1,1.7)
+        a,q = way[k],radius[k]+.0004+.0015*(wear-1)
+        out,side = Vector((cos(a),sin(a),0)),Vector((-sin(a),cos(a),0))
+        middle = Vector((x,y,seat-h))+out*q
+        spot = [middle+side*(s*long*cos(b))+Vector((0,0,s*(.8+.2*cos(3*b+k))*sin(b))) for b in (j*pi/4 for j in range(8))]
+        o.add('air_hole','bronze',spot,[tuple(range(8))],path)

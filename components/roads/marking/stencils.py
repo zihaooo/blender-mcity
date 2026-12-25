@@ -56,14 +56,14 @@ def through(length, axis=0, head=1.42, wide=.55):
 
 # The heads of the turn arrows are stencils of their own. The crew laid them by hand, so they sit a little askew on the shaft.
 # Read on the overhead maps of both drives: tip (x, y), half width, length from tip to wings, notch in the base, turn in degrees.
-HEADS = dict(left=(-.92, .689, .71, .675, .08, -8.), left_long=(-.925, .66, .72, .89, .02, -1.),
+HEADS = dict(left=(-.92, .673, .91, .865, .10, -8.), right_town=(-.92, .689, .71, .675, .08, -8.), left_long=(-.925, .66, .72, .89, .02, -1.),
              right=(-.99, .352, .91, .865, .245, -11.), combined=(-1.115, -.331, .855, .83, .16, -4.6),
              combined_town=(-1.145, -.50, .855, .83, .16, -3.7))
 SHAFTS = dict(right=(.78, -.595), combined=(.60, -1.226), combined_town=(.60, -1.346))      # start of the bend: x of the shaft, y; all others (.78, -.235)
 
 
 def turn(kind):
-    """Arrow to the left with a tangent quarter bend. Right turns are its mirror image; right_town has the head of left."""
+    """Arrow to the left with a tangent quarter bend. Right turns are its mirror image."""
     x, y = SHAFTS.get(kind, (.78, -.235))
     r = .89
     theta = np.linspace(0,np.pi/2,19)
@@ -77,7 +77,7 @@ def turn(kind):
         stem = translate(through(4.08,x,1.32,.53),0,.09)
     else:
         stem = sh.box(x-.152,y-.785,x+.152,y+.005)
-    tip, across, wide, length, notch, askew = HEADS.get(kind, HEADS['left'])
+    tip, across, wide, length, notch, askew = HEADS[kind]
     head = sh.Polygon([(0,0),(length,wide),(length-notch,0),(length,-wide)])
     head = translate(rotate(head,askew,origin=(.6*length,0)),tip,across)
     base = translate(rotate(sh.Point(length-notch,0),askew,origin=(.6*length,0)),tip,across)
@@ -126,6 +126,24 @@ def accessible():
     return sh.union_all(parts)
 
 
+@lru_cache(None)
+def cyclist():
+    """What is left of a bicycle symbol in the lane at (15.35, 120.2): wheel, frame and rider, traced from five July photos."""
+    t = np.radians(np.linspace(0, 360, 49))
+    parts = [sh.LineString(np.c_[-.238+.143*np.cos(t)+.05*np.sin(t), .415+.39*np.sin(t)]).buffer(.03)]
+    for points, width in [([(.126, .606), (-.008, .242), (-.092, .076)], .085),
+                                 ([(-.014, .173), (-.062, -.106), (-.05, -.318), (.017, -.591)], .15),
+                                 ([(-.014, -.591), (.095, -.964)], .045),
+                                 ([(.089, -.903), (.102, -1.009)], .085),
+                                 ([(.117, .158), (.171, -.121)], .085),
+                                 ([(.32, .339), (.423, .121)], .09),
+                                 ([(.335, .764), (.265, .576), (.317, .409)], .045),
+                                 ([(.486, .939), (.544, .748)], .055),
+                                 ([(.223, -.212), (.238, -.297)], .06)]:
+        parts.append(sh.LineString(points).buffer(width/2, cap_style='flat', join_style='mitre'))
+    return sh.union_all(parts)
+
+
 def stencil(kind):
     if kind == 'target':
         return target()
@@ -143,6 +161,8 @@ def stencil(kind):
         return railway(.28)
     if kind == 'accessible':
         return accessible()
+    if kind == 'cyclist':
+        return cyclist()
     raise ValueError(kind)
 
 

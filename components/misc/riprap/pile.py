@@ -67,9 +67,9 @@ class Pile:
         self.now[part] = np.where(on, np.maximum(self.now[part], top+height), self.now[part])
         self.laid.append((*at, height, pick, *size, *turn, kind))
 
-    def proportions(self, width):
-        """Length, width and height factors of a stone of this mean width."""
-        return width*self.rng.uniform((1., 1., .85), (1.25, 1.2, 1.35))
+    def proportions(self, width, flat=1.):
+        """Length, width and height factors of a stone of this mean width. flat: factor on the height."""
+        return width*self.rng.uniform((1., .85, .75), (1.4, 1.1, 1.2))*(1., 1., flat)
 
     def lying(self, tilt=.35):
         return np.array([*self.rng.normal(size=2)*tilt, self.rng.uniform(0, 2*np.pi)])
@@ -79,10 +79,11 @@ class Pile:
         half = len(self.forms)//2
         return int(self.rng.integers(half))+(half if width < SMALL else 0)
 
-    def fill(self, area, sizes, cover, kind, most, loose, small=1.6):
+    def fill(self, area, sizes, cover, kind, most, loose, small=1.6, flat=1., tilt=.35):
         """Stones where the surface lies lowest against the goal. cover: share of the area that gets stones. small: above 1.3 small sizes
         are more frequent than large ones.
-        loose: single stones at chance places on the ground, not a pile up to the measured height."""
+        loose: single stones at chance places on the ground, not a pile up to the measured height.
+        flat, tilt: factor on the height of the stones, and how far they lean, for stones that lie on their broad side."""
         area = area & np.isfinite(self.goal)
         wanted, done, count = area.sum()*cover, np.zeros(self.shape, bool), 0
         if loose:
@@ -99,7 +100,7 @@ class Pile:
             for _ in range(7):
                 low, high = sizes
                 width = low*(high/low)**self.rng.beta(1.3, small)
-                pick, size, turn = self.shapes(width), self.proportions(width), self.lying()
+                pick, size, turn = self.shapes(width), self.proportions(width, flat), self.lying(tilt)
                 laid = self.lay(at, pick, size, turn)
                 if laid is None:
                     continue
@@ -196,8 +197,9 @@ def stones(plan, top, ground, forms):
     for z in reversed(zones):                                   # a later zone lies over the earlier ones
         fine, coarse = z['sizes']
         loose, where, share = z['cover'] < 1, free & z['at'], z.get('coarse', .5)
-        first = pile.fill(where, (.6*coarse+.4*fine, coarse), share*z['cover'], z['kind'], plan['most']-len(pile.laid), loose)
-        rest = pile.fill(where, z['sizes'], z['cover'], z['kind'], plan['most']-len(pile.laid), loose, z.get('small', 1.6))
+        lie = {k: z[k] for k in ('flat', 'tilt') if k in z}
+        first = pile.fill(where, (.6*coarse+.4*fine, coarse), share*z['cover'], z['kind'], plan['most']-len(pile.laid), loose, **lie)
+        rest = pile.fill(where, z['sizes'], z['cover'], z['kind'], plan['most']-len(pile.laid), loose, z.get('small', 1.6), **lie)
         count[z['name']] = first, rest
         free &= ~z['at']
     off = [pile.large(p, one['z'], one['width'], one['height']) for one, p in zip(plan['large'], big_at)]

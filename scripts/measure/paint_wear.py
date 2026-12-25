@@ -4,7 +4,8 @@
            pavement beside it. Strokes that July does not show in full are read in November too. The result stays in the folder
            work/paint_wear.
   pack     turns it into coverage (0 bare, 1 full paint) and writes layout/fitted/paint_wear.png and .json, read by
-           components/roads/marking/wear.py.
+           components/roads/marking/wear.py. The film is measured against the pavement of its place in the scene: pack again when
+           layout/fitted/pavement_tone.jpg or .json or layout/pavement_light_areas.json has changed.
 
 Shade and exposure cancel, because each pixel is divided by the pavement within about 15 cm in the same photo.
 The big M of the roundabout has no mask: its paint is whole.
@@ -34,18 +35,36 @@ SYMBOL = 1.6                    # the same for words and symbols, which are too 
 SHIFT = 10                      # a photo may be moved by this many pixels to meet the outline
 CLEAR = .12                     # contrast from which on a photo shows the paint clearly enough to place it
 REACH, PHOTOS, TRIES = 11., 6, 14 # metres; photos for one piece; more than so many are tried only while none shows the whole piece
-COLOURS = dict(white='ebe6e1', yellow='deab71', yellow_bright='f0c757', yellow_deep='e29c42', blue_paint='8fd1e8', black_paint='433e40',
+COLOURS = dict(white='ebe6e1', yellow='deab71', yellow_bright='f0c757', yellow_deep='e29c42', yellow_pale='eac297',
+               blue_paint='8fd1e8', black_paint='433e40',
                asphalt='7b716a', concrete='9a9286', gutter='9a9286', blue='252938')       # as in the scene; wear.py compares the paints
+LANE = 'a29787', ('highway_concrete', 'segment_concrete')       # the concrete of streets and highway has a colour of its own (components/roads/surface/model.py)
 GLARE = .01                     # colourless light that paint and pavement reflect besides their colour, from sound lines in 23 renders of the scene
 EDGE_BLUR = 1.6                 # a photo blurs the edge of a stroke by about this many pixels of a strip
+SHARPER = 1.                    # how much of that is taken back where paint is nearly gone
+SPOT_BLUR = 2.4                 # the same for spots inside a stroke, which the photos do not show at quite the same place
 PALE, THIN = 9, (.25, .5)       # paint that is paler over a spot of more than so many pixels is thin there, down to this part of the best:
                                 # the lower one where the pavement beside it is even enough to tell
 BORDER = 2.2, 3.                # pixels: tears less deep than this at the edge of narrow and wide strokes are blur of the photos
 CLOSED = .70, .88               # where this much paint is left around a pixel, its small holes are noise and get closed
-LIGHTS, LIGHT_TRIES, CLIPPED = 8, 40, .1       # photos for the brightness of a piece, how many are tried, and the share of overexposed pixels that a photo may have
+LIGHTS, LIGHT_TRIES, CLIPPED = 8, 60, .1       # photos for the brightness of a piece, how many are tried, and the share of overexposed pixels that a photo may have
+BRIGHT = .85                    # nor may its paint be brighter than this part of white: in a small photo blur hides the overexposed pixels
+RED = 1.12, .75                 # red of the pavement against its brightness in the photos, and the red light that yellow paint may have
+PHOTO_BLUR = 1.1                # a photo spreads the light of a line by about this many of its own pixels: the same line read .14 lower at .36 pixels per centimetre
+LIGHT_SIZE, SMALL, FEW = .6, .28, 3            # pixels per centimetre of these photos; smaller ones count where fewer than FEW are not overexposed
+ROW = 6                         # values that brightness() gives for one photo
+TRUST = .6, 1.4                 # paint must raise the mean light of its stroke by so much, as a share of the pavement, before that light tells how strong the film is
+THIN_FILM, HOLED = (.4, .7), (.75, .9)         # strokes with a film between the first two numbers and thinner ones, and with a shape between the last two and
+                                # less, are drawn as crumbs, see crumbs()
+CRUMB = .55                     # film of such a crumb: in the closest July photos they are white, but smaller than a pixel
+DULL = .9                       # photos show closed paint with this part of the contrast of its colours, on all pavements
 SHADE = .20, .25, .46           # light in a small shadow against the sun, red, green, blue: read on the stop line at (78.9, 181.5)
 FAR, HEIGHTS = 1., np.arange(-3, 4)*.02      # below this many pixels per cm the height of the ground is searched as well
-WHOLE = json.loads((ROOT/'layout/markings.json').read_text())['wear']['whole']       # strokes without wear, seen by eye
+WEAR = json.loads((ROOT/'layout/markings.json').read_text())['wear']
+WHOLE = WEAR['whole']           # strokes without wear, seen by eye
+FLAKES = WEAR['flakes']         # strokes with ragged white remains, see flakes()
+FLAKE = .95, .12, .4            # film of these remains, metres along and across a stroke in which their light stays the same, and how much the middle counts
+TONE = ROOT/'layout/fitted/pavement_tone.jpg'
 WIDE = 4096                     # pixels of the packed picture
 EDGE, LAP = .03, 1.6            # kept around a stroke; common part of two rows of a long line, longer than any paint triangle
 KINDS = ('blue', 'gutter', 'concrete', 'asphalt')
@@ -53,10 +72,12 @@ KINDS = ('blue', 'gutter', 'concrete', 'asphalt')
 # Fitted to 27 markings judged by eye. Bright paint swells in the July photos, most of all on light concrete, and hides small holes: the higher
 # limits there make up for it, so that both drives give the same share where they show the same paint.
 LIMITS = dict(n24=dict.fromkeys(KINDS, (.12, .72)), fns=dict(blue=(.15, .75), gutter=(.25, .65), concrete=(.25, .65), asphalt=(.15, .75)))
+FLECK = 2.                      # paint is darker in a spot where it falls by more than so many times the grain of the pavement beside it
+SOUND, TORN = .95, .5           # a line with this much of its paint has no half worn spots: they are blur, only what lies below the second number is a hole
 GAP, SAME = .02, .15            # November fills a larger gap than this when its share differs less than SAME from July where both show the paint
 ABOUT = ('Written by scripts/measure/paint_wear.py. strokes: left = share of the paint that is left in July 2026; photo = the closest one; sure = good '
          '(three photos or more along all of it, at least 1.5 pixels per cm), fair or low; film = light of this paint against whole paint of the colour in colours, both against the '
-         'bare pavement; light = part of the stroke where a photo that is not overexposed gives it; november = share of the stroke that only November '
+         'bare pavement, read on the paint that is left alone where that is little; light = part of the stroke where a photo that is not overexposed gives it; november = share of the stroke that only November '
          'shows; invented = share that no photo shows, filled with the usual wear. pieces: where a stroke lies in paint_wear.png. line: its centreline in MAP metres; start: metres along and to the '
          'left of it at the centre of the first pixel; step: metres per pixel; box: column, row, width, height, from the top left corner.')
 
@@ -247,27 +268,44 @@ class Piece:
 
 
 def brightness(photos, piece, near, dz, free):
-    """Mean light of the painted area against its pavement in the closest photos: rows of red, green, blue and the share that is overexposed.
-    Ends when enough photos are not."""
+    """Mean light of the painted area against its pavement in the closest photos: rows of red, green, blue, the share that is overexposed,
+    how clearly the photo shows the paint, and the light of the pavement in it. Ends when enough photos are not overexposed."""
     core = cv2.erode(piece.inside.astype('u1'), np.ones((5, 5), 'u1')) > 0
     if core.sum() < .2*piece.inside.sum():
         core = piece.inside
-    rows = []
+    rows, good = [], 0
     for size, v in near[:LIGHT_TRIES]:
-        r = piece.seen(photos, v, dz) if size > .6 or not rows else None
+        if rows and size < (LIGHT_SIZE if good >= FEW else SMALL) or good == LIGHTS:
+            break
+        r = piece.seen(photos, v, dz)
         if r is None:
             continue
-        ratio, value, clip, _ = r
+        ratio, value, clip, level = r
         if piece.colour == 'white':
             ratio = sunlit(ratio)
         ds, dt, clear, _ = shift(value, piece.inside, free)
         moved = np.roll(core, (round(ds), round(dt)), (0, 1)) if clear > CLEAR else core
-        light = np.nanmean(ratio[moved], 0)
-        if np.isfinite(light).all():
-            rows.append([round(float(v), 3) for v in (*light, clip)])
-        if sum(r[3] < CLIPPED for r in rows) == LIGHTS:
-            break
+        soft = cv2.GaussianBlur(piece.inside.astype('f'), (0, 0), PHOTO_BLUR/size/(100*STEP))
+        light = 1+(np.nanmean(ratio[moved], 0)-1)/soft[core].mean()          # what the blur took out of the line
+        row = [round(float(v), 3) for v in (*light, clip, clear, GREY @ level)]
+        if not np.isfinite(light).all():
+            continue
+        rows.append(row)                                                    # an overexposed one too: it shows how clear the view can be
+        good = int((open_view(np.array(rows)) & ~overexposed(np.array(rows), piece.colour)).sum())
     return rows
+
+
+def open_view(rows):
+    """Which photos show the paint. Plants or a guardrail stand in front of it where a photo shows it less than half as clearly as the best
+    one, or not at all although another one does."""
+    best = rows[:, 4].max()
+    return rows[:, 4] >= max(best/2, min(best, CLEAR))
+
+
+def overexposed(rows, colour):
+    """Which photos only tell that the paint is brighter than they show. Of yellow paint red is cut off long before green."""
+    red = (rows[:, 0]*rows[:, 5]*RED[0] > RED[1]) if colour == 'yellow' else False
+    return (rows[:, 3] >= CLIPPED) | (rows[:, :3] @ GREY*rows[:, 5] > BRIGHT) | red
 
 
 def middle_of(values, weights):
@@ -277,8 +315,9 @@ def middle_of(values, weights):
     return values[order][np.searchsorted(total, total[-1]/2)]
 
 
-def stroke(photos, ground, kind_of, all_paint, colour, axis, width, shape):
-    """The unrolled stroke: colour against the pavement as the middle of its closest photos, where it was seen, and notes on each piece."""
+def stroke(photos, ground, kind_of, all_paint, height, colour, axis, width, shape):
+    """The unrolled stroke: colour against the pavement as the middle of its closest photos, where it was seen, and notes on each piece.
+    height: how much higher the ground lies than the scene has it, or None: then far photos tell."""
     s, t, xy = strip(axis, width, shape)
     z = ground(xy.reshape(-1, 2)).reshape(xy.shape[:2])
     xyz = np.dstack([xy, z])
@@ -310,7 +349,7 @@ def stroke(photos, ground, kind_of, all_paint, colour, axis, width, shape):
             rows = []
             near = photos.near(mid, way/np.linalg.norm(way))
             piece = Piece(xyz[part], inside[part], kind[part], bare[part], colour)
-            dz = piece.height(photos, [v for _, v in near]) if near and near[0][0] < FAR else 0.
+            dz = height if height is not None else piece.height(photos, [v for _, v in near]) if near and near[0][0] < FAR else 0.
             for n, (size, v) in enumerate(near):
                 if n >= TRIES and rows:
                     break
@@ -378,11 +417,11 @@ def outline(shape):
 
 
 def current(path, shape):
-    """Was this stroke read, and with the outline that it has now?"""
+    """Was this stroke read with the outline that it has now, and with all values that brightness() gives today?"""
     if not path.exists():
         return False
     with np.load(path) as d:
-        return np.array_equal(d['outline'], outline(shape))
+        return np.array_equal(d['outline'], outline(shape)) and all(len(row) == ROW for n in json.loads(str(d['notes'])) for row in n.get('light', []))
 
 
 def photos(opts):
@@ -414,7 +453,8 @@ def photos(opts):
             continue
         views = Photos(drive)
         for n, (name, *row) in enumerate(todo, 1):
-            r = stroke(views, ground, areas, paint, *row)
+            known = WEAR['heights'].get(group(name))
+            r = stroke(views, ground, areas, paint, known and round(known[2]-float(ground(np.array([known[:2]]))[0]), 3), *row)
             path = file(opts.work, name, drive)
             half = path.with_name('half_'+path.name)                      # so that a stopped run leaves no broken file
             np.savez_compressed(half, notes=json.dumps(r.pop('notes')), outline=outline(row[3]), **r)
@@ -436,37 +476,89 @@ def sunlit(ratio):
 
 
 def linear(name):
-    v = np.array([int(COLOURS[name][k:k+2], 16)/255 for k in (0, 2, 4)])
+    return light_of(COLOURS[name])
+
+
+def light_of(code):
+    v = np.array([int(code[k:k+2], 16)/255 for k in (0, 2, 4)])
     return np.where(v <= .04045, v/12.92, ((v+.055)/1.055)**2.4)
 
 
-def whole(paint, kind):
-    """Light of whole paint against its pavement, as a photo shows it."""
-    return float((GREY @ linear(paint)+GLARE)/(GREY @ linear(KINDS[kind])+GLARE))
+def whole(paint, kind, tone=1.):
+    """Light of whole paint against its pavement, as a photo shows it. tone: how much brighter the pavement is there than others of its kind."""
+    return float((GREY @ linear(paint)+GLARE)/(GREY @ linear(KINDS[kind])*tone+GLARE))
 
 
-def middle_light(rows):
+def whole_contrast(paint, colour, kind, tone):
+    """Contrast of whole paint on pavement of these kinds and tones."""
+    return contrast(((linear(paint)+GLARE)/(np.array([linear(k) for k in KINDS])[kind]*tone[..., None]+GLARE)).astype('f'), colour)
+
+
+def pavement_tone():
+    """Function of MAP points (..., 2): how much brighter the pavement is there than the colour of its kind. The scene shows the same: the
+    picture of tones, the step inside the outlines of layout/pavement_light_areas.json, and the lighter concrete of the lanes."""
+    from mcity.layout import surfaces
+    plan = json.loads(TONE.with_suffix('.json').read_text())
+    areas = json.loads((ROOT/'layout/pavement_light_areas.json').read_text())['areas']
+    steps = [(sh.Polygon(a['outline']), plan['areas'][a['name']]['level']) for a in areas if 'level' in plan['areas'].get(a['name'], {})]
+    base = surfaces()
+    steps += [(sh.union_all([base[n] for n in LANE[1]]), GREY @ light_of(LANE[0])/(GREY @ linear('concrete')))]
+    for area, _ in steps:
+        sh.prepare(area)
+    # Smooth, because the pavement below a stroke was not seen: it is taken from both sides.
+    tone = cv2.GaussianBlur(cv2.imread(str(TONE), cv2.IMREAD_GRAYSCALE)[::-1].astype('f')/128, (0, 0), 2)
+    size = np.array(plan['size'])/tone.shape[::-1]
+
+    def at(p):
+        p = np.asarray(p)
+        x, y = np.moveaxis((p-plan['corner'])/size-.5, -1, 0)
+        out = map_coordinates(tone, [y, x], order=1, mode='nearest')
+        for area, step in steps:
+            out = np.where(sh.contains_xy(area, p[..., 0], p[..., 1]), out*step, out)
+        return out
+    return at
+
+
+def main_kind(r, part):
+    """The kind of pavement below most of this part of a stroke. part: first and last row, first and last column."""
+    part = slice(*part[:2]), slice(*part[2:])
+    kind = r['kind'][part][r['inside'][part] & (r['kind'][part] >= 0)]
+    return int(np.bincount(kind).argmax()) if len(kind) else r['ground']
+
+
+def middle_tone(r, part):
+    part = slice(*part[:2]), slice(*part[2:])
+    return float(r['tone'][part][r['inside'][part]].mean())
+
+
+def middle_light(rows, colour):
     """Median light of a piece over its photos. An overexposed photo only tells that the paint is brighter than it shows (Kaplan-Meier).
     Returns the light and whether it is known; else it is the lower limit."""
-    rows = np.array(rows).reshape(-1, 4)
-    light, open_ = rows[:, :3] @ GREY, rows[:, 3] >= CLIPPED
+    rows = np.array(rows).reshape(-1, ROW)
+    rows = rows[open_view(rows)] if len(rows) else rows
+    light, open_ = rows[:, :3] @ GREY, overexposed(rows, colour)
+    least = np.sort(light[open_])[-2] if open_.sum() > 1 else 0.             # so bright it is for sure: two photos agree
     order = np.lexsort((open_, light))
     left = 1.
     for n, k in enumerate(order):
         if not open_[k]:
             left *= 1-1/(len(order)-n)
             if left <= .5:
-                return float(light[k]), True
-    return float(light.max()) if len(light) else 0., False
+                return float(max(light[k], least)), True
+    most = float(light.max()) if len(light) else 0.
+    return most, bool((light[~open_] > .9*most).any())                      # a photo that is not overexposed shows about as much
 
 
-def load(folder, name, colour, drive='fns'):
-    """One stroke of one drive. top: the contrast of its best paint, or None where too little of it was seen."""
+def load(folder, row, tone, drive='fns'):
+    """One stroke of one drive. row: from strokes(); tone: the function of pavement_tone().
+    In the result, top is the contrast of its best paint, or None where too little of it was seen."""
+    name, colour, axis, width, shape = row
     path = file(folder, name, drive)
     if not path.exists():
         return None
     with np.load(path) as d:
         r = {k: d[k] for k in d}
+    r['tone'] = tone(strip(axis, width, shape)[2]).astype('f')
     ratio = r['ratio'].astype('f')
     # The photo spreads the light of the paint over its edge; inside the stroke that is made good.
     soft = cv2.GaussianBlur(r['inside'].astype('f'), (0, 0), EDGE_BLUR)
@@ -533,47 +625,120 @@ def share(r, drive):
     noise = 1.48*np.median(np.abs(beside_it-np.median(beside_it))) if len(beside_it) > 100 else np.inf
     near = np.clip(cv2.GaussianBlur(near, (0, 0), PALE/2), np.clip(3*noise, THIN[0]*best, THIN[1]*best), best)
     left = np.clip((r['value']/near-bare)/(full_-bare), 0, 1).astype('f')
+    # Flecks in closed paint that do not reach the ground: the film is thinner there. What the pavement shows as well is grain of the photo.
+    fleck = np.clip(1-value/np.maximum(near, 1e-3)-FLECK*noise/np.maximum(near, 1e-3), 0, 1-THIN[0])
     # Beside a crack the pavement is dark and the paint seems brighter: more than the usual level does not count.
     usual = spread([np.percentile(near[p][on[p]], 60) if on[p].sum() > 100 else level for p in parts], parts, value.shape)
-    strong = np.clip(near/usual, THIN[0], 1)
+    strong = np.where(r['seen'], np.clip(near/usual, THIN[0], 1), 1)
     # Grain of the photo looks like chips. A small hole within closed paint is grain, a crumb on bare ground too.
     inside = r['inside'].astype('f')
     around = cv2.GaussianBlur(left*inside, (0, 0), 2.4)/np.maximum(cv2.GaussianBlur(inside, (0, 0), 2.4), .05)
     closed = np.clip((around-CLOSED[0])/(CLOSED[1]-CLOSED[0]), 0, 1)
     left = left+(1-left)*closed*closed*(3-2*closed)
+    if not symbol(left.shape) and on.any() and left[on].mean() > SOUND:
+        left = np.clip(left/TORN, 0, 1)
     # The outline is a clean cut. A tear that is not deeper than BORDER takes the paint behind it.
     depth, border = distance_transform_edt(r['inside']), BORDER[int(r['inside'].sum(1).max()*STEP > .2)]
     if (depth > border).any():
         i, j = distance_transform_edt(depth <= border, return_distances=False, return_indices=True)
         left = np.where(r['inside'] & (depth <= border), np.maximum(left, left[i, j]), left)
-    return left, strong
+        fleck = np.where(r['inside'] & (depth <= border), np.minimum(fleck, fleck[i, j]), fleck)
+    return left, strong*np.where(r['seen'], 1-left*fleck, 1)
 
 
-def film(r, left, strong, paints, usual):
-    """How much of the light of whole paint the paint that is left has, 0 to 1: old paint is thin and dirty all over. So the mean light of
-    every piece is the one of its photos. paints: name of the paint at a place; usual: film where no photo is dark enough to tell.
+def whole_of(r, paints, colour):
+    """Contrast of whole paint at every pixel of a stroke, on the pavement of its place."""
+    most = whole_contrast(paints(r['notes'][0]['at']), colour, r['kind'], r['tone'])
+    for note in r['notes']:
+        if 'part' in note:
+            a0, a1, b0, b1 = note['part']
+            part = slice(a0, a1), slice(b0, b1)
+            most[part] = whole_contrast(paints(note['at']), colour, r['kind'][part], r['tone'][part])
+    return most
+
+
+def remains(r, left, strong, paints, colour):
+    """Film read from the paint that is left alone: its contrast against that of whole paint on the same pavement, within some
+    decimetres. The mean light of a stroke tells nothing where little paint is left or where the pavement is about as bright as the paint."""
+    most, inside = whole_of(r, paints, colour), r['inside'].astype('f')
+    flat = cv2.GaussianBlur(left*strong*inside, (0, 0), SPOT_BLUR)/np.maximum(cv2.GaussianBlur(inside, (0, 0), SPOT_BLUR), .05)      # as the photos show it
+    out = np.full(left.shape, np.nan, 'f')
+    for k in np.unique(r['kind'][r['kind'] >= 0]):
+        use = (r['inside'] & r['seen'] & (r['kind'] == k)).astype('f')*left*flat**2                    # the middle of a spot tells more than its edge
+        for size in (.15, .4, 1.2, 4.):                               # the smallest area that holds enough paint
+            up, down, area = (cv2.GaussianBlur(v.astype('f'), (0, 0), size/STEP) for v in (use*r['value']/most, use*flat, use))
+            new = np.isnan(out) & (r['kind'] == k) & (area > .02)
+            out[new] = (up/np.maximum(down, 1e-6))[new]
+    out[np.isnan(out)] = np.nanmedian(out) if np.isfinite(out).any() else np.nan
+    return np.clip(out/DULL, 0, 1.5)
+
+
+def film(r, left, strong, paints, colour, usual):
+    """How much of the light of whole paint the paint that is left has, 0 to 1: old paint is thin and dirty all over. Where enough paint is
+    left, the mean light of every piece is the one of its photos; elsewhere the contrast of the paint that is left counts.
+    paints: name of the paint at a place; usual: film where no photo is dark enough to tell.
     Returns the film and the share of the pieces whose light is known."""
     known = []
     for note in r['notes']:
         if note.get('light'):
             a0, a1, b0, b1 = note['part']
-            light, sure = middle_light(note['light'])
-            known.append(((a0+a1)/2, (b0+b1)/2, (light-1)/(whole(paints(note['at']), r['ground'])-1), sure))
+            light, sure = middle_light(note['light'], colour)
+            most = whole(paints(note['at']), main_kind(r, note['part']), middle_tone(r, note['part']))-1
+            known.append(((a0+a1)/2, (b0+b1)/2, (light-1)/most, sure, most))
     if not known:
         return usual*strong, 0.
-    known, parts, out, sure = np.array(known, float), chunks(left.shape), [], 0
+    known, parts, out, trust, sure = np.array(known, float), chunks(left.shape), [], [], 0
     middle = np.median(known[known[:, 3] == 1, 2]) if known[:, 3].any() else usual
     for p in parts:
         s, t = ((v.indices(n)[0]+v.indices(n)[1])/2 for v, n in zip(p, left.shape))
-        _, _, want, ok = known[np.hypot(known[:, 0]-s, known[:, 1]-t).argmin()]
+        _, _, want, ok, most = known[np.hypot(known[:, 0]-s, known[:, 1]-t).argmin()]
         want = want if ok else max(want, middle)                    # at least so bright; the pieces beside it tell more
         core = cv2.erode(r['inside'][p].astype('u1'), np.ones((5, 5), 'u1')) > 0
-        core = core if core.any() else r['inside'][p]
+        core = (core if core.any() else r['inside'][p]) & r['seen'][p]
         out.append(want/max((left*strong)[p][core].mean(), .05) if core.any() else np.nan)
+        trust.append(np.clip((most*left[p][core].mean()-TRUST[0])/(TRUST[1]-TRUST[0]), 0, 1) if core.any() and ok and colour in ('white', 'yellow') else 1.)
         sure += ok
     out = np.clip(out, 0, 2)
     out[np.isnan(out)] = np.nanmean(out)
-    return np.clip(spread(out, parts, left.shape)*strong, 0, 1).astype('f'), sure/len(parts)
+    level, trust = (spread(v, parts, left.shape) for v in (out, trust))
+    if (trust < 1).any():
+        paint = remains(r, left, strong, paints, colour)
+        level = np.where(np.isfinite(paint), trust*level+(1-trust)*paint, level)
+    return np.clip(level*strong, 0, 1).astype('f'), sure/len(parts)
+
+
+def crumbs(r, left, film, paints, colour):
+    """Shape and film of paint that is nearly gone. It is no even thin film: crumbs are left between the stones, many of them where few wheels
+    ran, few elsewhere (fns g04056 cam3, fns g04043 cam0). So the light of every place tells how many are left there."""
+    thin = film[r['inside'] & (left > .3)]
+    weight = float(np.clip((THIN_FILM[1]-np.median(thin))/(THIN_FILM[1]-THIN_FILM[0]), 0, 1)) if len(thin) else 0.
+    weight *= float(np.clip((HOLED[1]-left[r['inside']].mean())/(HOLED[1]-HOLED[0]), 0, 1))           # a closed line has a thin film
+    if colour not in ('white', 'yellow') or not weight:
+        return left, film
+    light = r['value']+SHARPER*(r['value']-cv2.GaussianBlur(r['value'], (0, 0), SPOT_BLUR))            # the photos spread the light of small spots
+    light = np.clip(light/whole_of(r, paints, colour)/DULL, 0, 1)*np.clip(left/.25, 0, 1)
+    light = np.where(r['seen'], (1-weight)*left*film+weight*light, left*film)
+    film = np.maximum(np.maximum(film, weight*CRUMB), light)
+    return np.clip(light/np.maximum(film, 1e-3), 0, 1).astype('f'), film.astype('f')
+
+
+def flakes(r, left, film):
+    """Shape and film of lines whose remains are narrow and white. The closest July photos are overexposed there: the paint swells in them
+    and looks wide, and the light of the dark photos then makes it a pale film. The dark photos show the same light in fewer, white
+    spots (fns g05043 cam5). So the film becomes white and only the brightest pixels stay, as many as keep the light of the place."""
+    strong, inside = np.maximum(film, FLAKE[0]), r['inside'].astype('f')
+    near = lambda v: cv2.GaussianBlur(v*inside, (0, 0), FLAKE[1]/STEP)/np.maximum(cv2.GaussianBlur(inside, (0, 0), FLAKE[1]/STEP), .05)
+    want = near(left*film/strong)
+    depth = distance_transform_edt(r['inside'])           # where the photos are white all over, the middle of the line stays: paint wears from its edges
+    value = cv2.GaussianBlur(r['value'], (0, 0), 1.2)/r['full']+FLAKE[2]*(depth/depth.max()).astype('f')
+    width = .1
+    shape = lambda limit: np.minimum(np.clip((value-limit)/width+.5, 0, 1), np.clip(left/.25, 0, 1)).astype('f')
+    low, high = np.full(left.shape, float(value.min())-width, 'f'), np.full(left.shape, float(value.max())+width, 'f')
+    for _ in range(14):                         # the limit that leaves the wanted share at every place
+        limit = (low+high)/2
+        more = near(shape(limit)) > want
+        low, high = np.where(more, limit, low), np.where(more, high, limit)
+    return np.where(r['seen'], shape((low+high)/2), left*film/strong).astype('f'), strong.astype('f')
 
 
 def same_paint(rows, other):
@@ -603,8 +768,29 @@ def fill(r, other, same, typical):
         rest &= ~use
         from_november = float((use & inside).sum()/size)
     known = inside & ~rest
-    r['left'][rest] = float(r['left'][known].mean()) if known.sum() > .1*size else typical
+    if known.sum() > .1*size:
+        r['left'][rest] = float(r['left'][known].mean())
+    else:
+        r['left'][rest], r['film'][rest] = typical
     return from_november, float((rest & inside).sum()/size)
+
+
+def crossed(rows):
+    """Where a line runs into a wider bar of the same paint, the reading of the bar counts where it shows more: beside the line there is no bare pavement."""
+    bars = [(row, r) for row, r in rows if len(row[2].coords) == 2 and not symbol(r['left'].shape)]
+    for (name, colour, axis, width, shape), r in rows:
+        for (_, tone, bar, wide, area), b in bars:
+            if tone != colour or wide <= width*1.5 or shape.intersection(area).area < .1*width**2:
+                continue
+            xy = place(axis, r['s'], r['t']).reshape(-1, 2)
+            on = sh.contains_xy(area, xy[:, 0], xy[:, 1])
+            a, way = np.array(bar.coords[0]), np.subtract(*bar.coords[::-1])/bar.length
+            d = xy[on]-a
+            i, j = (((v-at[0])/STEP).round().astype(int).clip(0, len(at)-1) for v, at in ((d@way, b['s']), (d@[-way[1], way[0]], b['t'])))
+            more = np.zeros(len(xy), bool)
+            more[on] = (b['left']*b['film'])[i, j] > (r['left']*r['film']).reshape(-1)[on]
+            for key in ('left', 'film'):
+                r[key].reshape(-1)[more] = b[key][i, j][more[on]]
 
 
 def sureness(notes):
@@ -647,7 +833,8 @@ def pack(opts):
     """All masks in one picture, red the shape and green the film, and the place of every stroke in it."""
     from components.roads.marking.model import strokes, tones
     every, toned = [r for r in strokes() if r[1] in SIGN], tones()
-    rows = [(r, load(opts.work, r[0], r[1])) for r in every]
+    tone = pavement_tone()
+    rows = [(r, load(opts.work, r, tone)) for r in every]
     missing = [r[0] for r in every if not current(file(opts.work, r[0], 'fns'), r[4])]
     if missing:
         raise SystemExit(f'{len(missing)} strokes were not read yet with their present outline, first {missing[0]}: run the step photos')
@@ -658,35 +845,40 @@ def pack(opts):
         tone, box = toned.get('/'.join(name.split('/')[:2]), (colour, None))
         return lambda at: tone if box is None or box.contains(sh.Point(at)) else colour
 
-    def usual(name, colour, lights):
-        """Film of paint whose photos are all overexposed: the middle of its group or its colour."""
-        return float(np.median(lights.get(group(name)) or lights.get(colour) or [1.]))
     lights = {}
     for (name, colour, *_), r in rows:
-        full_ = [(whole(paints(name, colour)(n['at']), r['ground']), *middle_light(n['light'])) for n in r['notes'] if n.get('light')]
-        for w, light, known in full_:
+        for n in r['notes']:
+            light, known = middle_light(n.get('light', []), colour)
             if known:
                 for key in (group(name), colour):
-                    lights.setdefault(key, []).append(np.clip((light-1)/(w-1), 0, 1))
+                    lights.setdefault(key, []).append(np.clip((light-1)/(whole(paints(name, colour)(n['at']), main_kind(r, n['part']), middle_tone(r, n['part']))-1), 0, 1))
 
     def judge(name, colour, r, drive):
+        """Shape and film. Where all photos are overexposed the film is the middle of its group or its colour."""
         r['left'], strong = (r['inside'].astype('f'), np.ones(r['inside'].shape, 'f')) if name in WHOLE else share(r, drive)
-        r['film'], r['known'] = film(r, r['left'], strong, paints(name, colour), usual(name, colour, lights))
+        usual = float(np.median(lights.get(group(name)) or lights.get(colour) or [1.]))
+        r['film'], r['known'] = film(r, r['left'], strong, paints(name, colour), colour, usual)
+        if name not in WHOLE:
+            r['left'], r['film'] = crumbs(r, r['left'], r['film'], paints(name, colour), colour)
+        if name in FLAKES:
+            r['left'], r['film'] = flakes(r, r['left'], r['film'])
     other, seen = {}, {}
-    for (name, colour, *_), r in rows:
+    for row, r in rows:
+        name, colour = row[:2]
         judge(name, colour, r, 'fns')
         if r['seen'][r['inside']].mean() > .9:
             for key in (group(name), colour):
-                seen.setdefault(key, []).append(float(r['left'][r['inside']].mean()))
-        o = load(opts.work, name, colour, 'n24')
+                seen.setdefault(key, []).append([float(r[k][r['inside']].mean()) for k in ('left', 'film')])
+        o = load(opts.work, row, tone, 'n24')
         if o:
             other[name] = o | dict(full=r['full'])
             judge(name, colour, other[name], 'n24')
     same = same_paint(rows, other)
     boxes, notes = [], {}
+    closed = {row[0]: fill(r, other.get(row[0]), same.get(group(row[0])), np.median(seen.get(group(row[0])) or seen[row[1]], 0)) for row, r in rows}
+    crossed(rows)
     for (name, colour, axis, width, shape), r in rows:
-        typical = float(np.median(seen.get(group(name)) or seen[colour]))
-        november, invented = fill(r, other.get(name), same.get(group(name)), typical)
+        november, invented = closed[name]
         seen_in = [n for n in r['notes'] if 'view' in n] or (other[name]['notes'] if name in other else [])
         best = max(seen_in, key=lambda n: n.get('size', 0), default={})
         notes[name] = dict(left=round(float(r['left'][r['inside']].mean()), 2), film=round(float(r['film'][r['inside']].mean()), 2), light=round(float(r['known']), 2),

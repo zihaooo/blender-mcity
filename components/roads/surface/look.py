@@ -3,6 +3,7 @@
 Every material goes through two shared node groups: 'pavement' makes colour, roughness and relief from a flat colour,
 'weather' stands behind it, ready for wet and snow (AGENTS.md, section 7). One Principled BSDF stays at the top of each material.
 The average colour stays that of the palette: scripts/build/surface_average.py measures the factor ('level') that takes care of it.
+Only the colour of asphalt is raised on top (MATT): with its Diffuse Roughness it then sends back as much light as the colour of the palette on an even surface. The scores read the colour of the palette.
 Position is in MAP metres, so no UV is needed. Fine stones fade out with the distance, before a pixel holds many of them.
 """
 import hashlib
@@ -19,8 +20,14 @@ PLAN = ROOT/'layout/surface_look.json'
 AREAS = ROOT/'layout/pavement_light_areas.json'
 AVERAGE = ROOT/'layout/fitted/surface_average.json'
 JOINTS = ROOT/'layout/pavement_joints.json'
+SURFACES = {'concrete': 'walk_concrete'}               # names in the tone picture that are not those of the materials
 REMARKS = {'note', 'values', 'estimates', 'contrast', 'seen', 'sure', 'photo', 'invented', 'invented_values'}
-CORNER, SIZE, CELL = (-60., -50.), (260., 420.), .2    # the picture of the zones in MAP metres
+CORNER, SIZE, CELL = (-60., -50.), (260., 420.), .2    # the pictures of the zones in MAP metres
+# Diffuse Roughness, and the factor on the colour that goes with it. Rough paving sends light back towards the sun: seen against the sun, asphalt is .10
+# darker and with the sun behind .20 lighter (natural logarithm) than an even surface, at 2 to 45 degrees above the ground (34 July views). It also gets
+# darker on average by this setting; 1.08 keeps its light against walks (11 views) and sealer. Walks show nothing of this. Lane: 10 views, less sure.
+MATT = {'asphalt': (.4, 1.08), 'pad': (.4, 1.08), 'lane': (.3, 1.)}
+REACH, FADE = .4, .01                                  # they hold the distance to the outline up to REACH; a zone fades out over FADE, both in metres
 # Inputs of the group and their defaults. What they mean stands under 'values' in the settings.
 INPUTS = dict(tone=1., stone_size=.01, stone=0., stone_hue=0., sand=0., mottle=0., brush=0., scrape=1., stamp=0., relief=0., roughness=.9, fade=20.)
 
@@ -124,25 +131,36 @@ def weather():
     return tree
 
 
-def zone_picture(plan):
-    """Up to three zones for each material in the channels of one picture: the share of each cell inside the outline."""
+def inside(outline, x, y):
+    """Distance of the places (x, y) to an outline, positive inside."""
+    a, b = np.array(outline, float), np.roll(outline, -1, 0)
+    away, within = np.full(np.broadcast(x, y).shape, np.inf), np.zeros(np.broadcast(x, y).shape, bool)
+    for p, q in zip(a, b):
+        along = np.clip(((x-p[0])*(q[0]-p[0])+(y-p[1])*(q[1]-p[1]))/((q-p) @ (q-p)), 0, 1)
+        away = np.minimum(away, np.hypot(p[0]+along*(q[0]-p[0])-x, p[1]+along*(q[1]-p[1])-y))
+        if p[1] != q[1]:
+            within ^= ((p[1] > y) != (q[1] > y)) & (x < p[0]+(y-p[1])*(q[0]-p[0])/(q[1]-p[1]))
+    return np.where(within, away, -away)
+
+
+def zone_pictures(zones):
+    """The zones of one material: three in the channels of one picture, the next three in the next. Each material has pictures of its own,
+    because outlines may reach over surfaces of other materials. A picture holds the distance to the outline
+    and not the share of a cell, because between two cells a distance is exact: the edge is straight and sharp, however large the cells are."""
     wide, high = (round(s/CELL) for s in SIZE)
-    cover = np.zeros((high*4, wide*4, 3), bool)
-    x, y = (CORNER[i]+(np.arange(n*4)+.5)*CELL/4 for i, n in enumerate((wide, high)))
-    for zones in plan['zones'].values():
-        for channel, zone in enumerate(zones.values()):
-            points = np.array(zone['outline'])
-            for row in np.flatnonzero((y > points[:, 1].min()) & (y < points[:, 1].max())):
-                a, b = points, np.roll(points, -1, 0)
-                cut = (a[:, 1] > y[row]) != (b[:, 1] > y[row])
-                ends = np.sort(a[cut, 0]+(y[row]-a[cut, 1])*(b[cut, 0]-a[cut, 0])/(b[cut, 1]-a[cut, 1]))
-                for left, right in ends.reshape(-1, 2):
-                    cover[row, (x > left) & (x < right), channel] = True
-    share = cover.reshape(high, 4, wide, 4, 3).mean((1, 3))
-    image = bpy.data.images.new('road_zones', wide, high, alpha=False, is_data=True)
-    image.pixels.foreach_set(np.dstack([share, np.ones((high, wide))]).astype('f').ravel())
-    image.pack()
-    return image
+    field = np.full((-(-len(zones)//3), 3, high, wide), -REACH, 'f4')
+    x, y = (CORNER[i]+(np.arange(n)+.5)*CELL for i, n in enumerate((wide, high)))
+    for k, zone in enumerate(zones.values()):
+        low, top = np.min(zone['outline'], 0)-REACH, np.max(zone['outline'], 0)+REACH
+        col, row = (slice(*np.searchsorted(v, (low[i], top[i]))) for i, v in enumerate((x, y)))
+        field[k//3, k % 3, row, col] = inside(zone['outline'], x[col], y[row][:, None])
+    images = []
+    for part in field:
+        image = bpy.data.images.new('road_zones', wide, high, alpha=False, is_data=True)
+        image.pixels.foreach_set(np.dstack([*np.clip(.5+part/(2*REACH), 0, 1), np.ones((high, wide))]).astype('f').ravel())
+        image.pack()
+        images.append(image)
+    return images
 
 
 def values(path):
@@ -156,11 +174,23 @@ def settings():
         look.update({k: v for k, v in plan['materials'].get(look.pop('like', None), {}).items() if k not in look})
     plan['bricks'] |= values(JOINTS)['stamped'][plan['bricks']['of']]
     plan['zones']['lane']['stamped']['outline'] = plan['bricks']['outline']
-    areas = {row['name']: row['outline'] for row in values(AREAS)['areas']}
+    areas = {row['name']: row for row in values(AREAS)['areas']}
+    measured = json.loads((ROOT/plan['tone']).read_text())['areas'] if plan['tone'] else {}
+    for name, row in areas.items():                                  # each has a lightness of its own, so each is a zone of its material
+        zones = plan['zones'].setdefault(SURFACES.get(row['material'], row['material']), {})
+        if not any(zone.get('area') == name for zone in zones.values()):
+            zones[name] = {'area': name}
     for zones in plan['zones'].values():
         for zone in zones.values():
             if 'area' in zone:
-                zone['outline'] = areas[zone.pop('area')]
+                name = zone.pop('area')
+                zone['outline'] = areas[name]['outline']
+                if plan['tone']:
+                    if name not in measured:
+                        raise ValueError(f'{plan["tone"]} has no level for the area {name} of {AREAS.name}. Run scripts/measure/pavement_tone.py picture')
+                    if abs(areas[name].get('level', measured[name]['level'])-measured[name]['level']) > .001:
+                        raise ValueError(f'{plan["tone"]} has another level for the area {name} than {AREAS.name}. Run scripts/measure/pavement_tone.py picture')
+                    zone['tone'] = measured[name]['level']
     return plan
 
 
@@ -171,20 +201,21 @@ def fingerprint(plan):
     if plan['tone']:
         files += [(ROOT/plan['tone']).with_suffix(end) for end in ('.json', '.jpg')]
     data = b''.join(f.read_bytes() for f in files)
-    code = ''.join(inspect.getsource(f) for f in (stone_share, pavement, dressed))
+    code = ''.join(inspect.getsource(f) for f in (stone_share, pavement, inside, zone_pictures, dressed))
     return hashlib.sha256(json.dumps(plan, sort_keys=True).encode()+code.encode()+data).hexdigest()[:16]
 
 
-def dressed(mat, look, zones, plan, groups, image, level):
+def dressed(mat, look, zones, plan, groups, images, level):
     """Give one material its nodes."""
     net = Net(mat)
     flat = np.array(net.shader.inputs['Base Color'].default_value[:3])
     look = INPUTS | look
-    masks = {}
-    if zones:
+    channels = []
+    for image in images:
         parts = net.new('ShaderNodeSeparateColor')
         net.put(net.on_map(image, CORNER, SIZE), parts.inputs[0])
-        masks = {name: net.ramp(parts.outputs[i], .3, .7) for i, name in enumerate(zones)}       # sharper than the cells
+        channels += parts.outputs
+    masks = {name: net.ramp(channel, .5-FADE/(4*REACH), .5+FADE/(4*REACH)) for name, channel in zip(zones, channels)}
     surface = net.new('ShaderNodeGroup', node_tree=groups[0])
     colour = tuple(flat*level)
     for name, zone in zones.items():
@@ -199,12 +230,14 @@ def dressed(mat, look, zones, plan, groups, image, level):
         for name, zone in zones.items():
             if key in zone:
                 value = net.math('MULTIPLY_ADD', masks[name], zone[key]-look[key], value)
+        look[key] = value
         net.put(value, surface.inputs[key])
 
     def printed(path, lies, socket):
-        """Factors from a picture that lies on the site: 128 is 1."""
+        """Factors from a picture that lies on the site: 128 is 1. A zone with a factor of its own multiplies them."""
         shade = net.on_map(picture(path.with_suffix('.jpg')), lies['corner'], lies['size'])
-        net.put(net.math('MULTIPLY_ADD', net.math('MULTIPLY_ADD', shade, 255/128, -1.), level_face, 1.), surface.inputs[socket])
+        factor = net.math('MULTIPLY', shade, look[socket])
+        net.put(net.math('MULTIPLY_ADD', net.math('MULTIPLY_ADD', factor, 255/128, -1.), level_face, 1.), surface.inputs[socket])
     if plan['tone']:
         printed(ROOT/plan['tone'], json.loads((ROOT/plan['tone']).read_text()), 'tone')
     if mat.name in plan['scrapes']['places']:                        # pale scrapes, read from photos
@@ -238,7 +271,10 @@ def dress(measured=True):
         if stored['of'] != fingerprint(plan):
             raise ValueError('The average colours belong to another look of the pavement. Run scripts/build/surface_average.py')
         levels = stored['level']
-    groups, image = (pavement(plan), weather()), zone_picture(plan)
+    groups, images = (pavement(plan), weather()), {name: zone_pictures(zones) for name, zones in plan['zones'].items()}
     for name, look in plan['materials'].items():
-        zones = plan['zones'].get('asphalt' if name == 'pad' else name, {})
-        dressed(materials[name], look, zones, plan, groups, image, np.array(levels.get(name, (1., 1., 1.))))
+        kind = 'asphalt' if name == 'pad' else name
+        matt, light = MATT.get(name, (0., 1.))
+        light = light if measured else 1.
+        dressed(materials[name], look, plan['zones'].get(kind, {}), plan, groups, images.get(kind, []), np.array(levels.get(name, (1., 1., 1.)))*light)
+        materials[name].node_tree.nodes['Principled BSDF'].inputs['Diffuse Roughness'].default_value = matt

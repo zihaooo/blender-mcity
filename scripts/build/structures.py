@@ -13,6 +13,7 @@ from components.buildings.cantilever.model import cantilever
 from components.buildings.test_frame.model import frames
 from components.backgrounds.water_tower.model import water_tower
 from components.backgrounds.far_building.model import far_buildings
+from components.backgrounds.far_post.model import far_posts
 
 
 def build():
@@ -31,3 +32,4 @@ def build():
     frames()
     water_tower()
     far_buildings()
+    far_posts()

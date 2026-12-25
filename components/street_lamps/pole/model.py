@@ -74,30 +74,31 @@ def half_width(i,z,top):
     return a+(b-a)*min(max(z/top,0),1)
 
 
-def pedestal(o,h,exposed,round_shaft,radius):
-    pier(o,h,radius,depth=.3)
+def pedestal(o,h,exposed,round_shaft,radius,shift=(0,0)):
+    """Footing and foot of a column. shift: MAP x and y of the middle of the footing against the column."""
+    pier(o,h,radius,depth=.3,centre=(o.inv@Vector((*shift,0))).xy)
     o.obj['base_style'] = 'open' if exposed else 'cover'
     if exposed:
         # Painted plate on four bolts, read from its corners and bolts in close views of lamps 4, 7 and 15.
-        o.box('plate','iron',(0,0,h+.075),(.258,.258,.02))
+        o.box('plate','lamp_column',(0,0,h+.075),(.258,.258,.02))
         for x in (-.1,.1):
             for y in (-.1,.1):
                 anchor(o,x,y,h,h+.085,.01,plate=.02,end=.04)
-        o.box('weld','iron',(0,0,h+.09),(.133,.133,.01))
+        o.box('weld','lamp_column',(0,0,h+.09),(.133,.133,.01))
         return h+.085
     # Folded cover with a narrow top bevel, corner seam and retaining screws.
     half = COVER[round_shaft]
-    o.box('shoe','iron',(0,0,h+.069),(2*half,2*half,.138))
+    o.box('shoe','lamp_column',(0,0,h+.069),(2*half,2*half,.138))
     corners = [(s*r,t*r,h+z) for z,r in ((.138,half),(.155,half-.0185))
                for s,t in ((1,1),(-1,1),(-1,-1),(1,-1))]
-    o.add('shoulder','iron',corners,[(3,2,1,0),(4,5,6,7)]+
+    o.add('shoulder','lamp_column',corners,[(3,2,1,0),(4,5,6,7)]+
           [(i,(i+1)%4,4+(i+1)%4,4+i) for i in range(4)])
     for s in (-1,1):
-        o.box('joint','slate',(s*(half+.0005),0,h+.069),(.002,.003,.136))
+        o.box('joint','wire',(s*(half+.0005),0,h+.069),(.002,.003,.136))
         for t in (-1,1):
-            o.rod('rivet','metal',(s*(half-.0005),.7*half*t,h+.105),(s*(half+.0035),.7*half*t,h+.105),.004,n=8)
+            o.rod('rivet','wire',(s*(half-.0005),.7*half*t,h+.105),(s*(half+.0035),.7*half*t,h+.105),.004,n=8)
     if round_shaft:
-        o.post('socket','iron',0,0,h+.155,h+.174,.112,n=24)
+        o.post('socket','lamp_column',0,0,h+.155,h+.174,.112,n=24)
     return h+.154
 
 
@@ -157,7 +158,7 @@ def handhole(o,z,face,size,bearing):
     side = Vector((-d.y,d.x,0))
     verts = [d*x+side*u*q+Vector((0,0,z+v*q)) for x,q in ((face-.012,1),(face+.006,1),(face+.011,.88)) for u,v in ring]
     n = len(ring)
-    o.add('handhole','iron',verts,[tuple(reversed(range(n))),tuple(range(2*n,3*n)),
+    o.add('handhole','lamp_column',verts,[tuple(reversed(range(n))),tuple(range(2*n,3*n)),
           *[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(2) for i in range(n)]])
 
 
@@ -180,11 +181,11 @@ def lamps():
             o.obj['base_style']='embedded'
         else:
             h = site['lamp_footings'][i-1]-o.start.z
-            bottom = pedestal(o,h,i in site['open_shoe_lamps'],circular,site['lamp_footing_radius'].get(str(i),.305))
+            bottom = pedestal(o,h,i in site['open_shoe_lamps'],circular,site['lamp_footing_radius'].get(str(i),.305),site['lamp_footing_shift'].get(str(i),(0,0)))
             if circular:
-                o.post('shaft','zinc' if i==24 else 'iron',0,0,bottom,top,*(RADIO if i==24 else ROUND),n=32)
+                o.post('shaft','zinc' if i==24 else 'lamp_column',0,0,bottom,top,*(RADIO if i==24 else ROUND),n=32)
             else:
-                o.box('shaft','iron',(0,0,(bottom+top)/2),(SIDE,SIDE,top-bottom))
+                o.box('shaft','lamp_column',(0,0,(bottom+top)/2),(SIDE,SIDE,top-bottom))
             if circular:
                 o.post('cap','slate',0,0,top-.002,top+.031,half_width(i,top,top)+.006,n=32)
             else:
@@ -202,7 +203,7 @@ def lamps():
                 weather_cover(o,h+site['lamp_sockets'].get(str(i),REAR),SIDE/2,.2,rear)
         if i not in (24,32):
             if long_arm:
-                long_mount(o,top,cable=i!=2)
+                long_mount(o,top,cable=i!=2,ring=site['lamp_cable_rings'].get(str(i)))
                 area_light(o,top)
             else:
                 roadway_light(o,mount(o,top,half_width(i,top-.12,top),circular),top)

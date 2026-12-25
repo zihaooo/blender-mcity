@@ -40,6 +40,9 @@ def area(mark):
         half = mark['side']/2
         return sh.union_all([sh.LineString(turned(np.array(SIDES[k])*half, mark['turn'], mark['square'])).buffer(mark['width']/2, cap_style='square')
                              for k in mark['sides']])
+    if 'ring' in mark:
+        x, y, radius = mark['ring']
+        return sh.Point(x, y).buffer(radius, quad_segs=90).boundary.buffer(mark['width']/2)
     return sh.LineString(mark['line']).buffer(mark['width']/2, cap_style='flat')
 
 

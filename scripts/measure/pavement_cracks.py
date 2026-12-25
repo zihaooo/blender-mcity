@@ -40,8 +40,12 @@ WIDTHS = ((.011, .045), (.022, .085))         # line and distance of the pavemen
 ALONG = .05                                   # half length of the filter
 SLIP, CLEAR = (.04, .12), .16                 # how far the same crack may lie apart in the two drives after the shift: weak lines, clear lines
 LOW, LOW_ONE = .05, .10                       # weakest evidence of a line, seen in both drives or in one (natural log of light)
-ZERO, ZERO_ONE = .075, .17                    # evidence above this counts for a line, below it against the line
-TWIG, ALONE = .035, .12                       # least sum of it along a side twig and along a line that hangs together with nothing, metres
+ZERO, ZERO_ONE = .055, .17                    # evidence above this counts for a line, below it against the line
+SHADE = .3, .25, .08                          # as dark as this in one drive and less than this share of it in the other, as a shadow is: evidence above this counts for it
+COARSE = 16                                   # a map from photos with fewer pixels per metre cannot speak against the other drive
+TWIG, ALONE = .030, .06                       # least sum of it along a side twig and along a line that hangs together with nothing, metres
+NEAR = .035                                   # how far an open crack on the sharp map may lie from its trace, metres
+TOUCH = .04                                   # an open crack that ends this near to another one ends on it, metres
 RIM, SURE = .25, .10                          # an open crack that heads for the edge of the pavement this near goes on to it; nearer than SURE without a trace
 STUB, GAP = .10, .9                           # shorter side twigs are left out, shorter gaps are closed, metres
 DASH, BESIDE = (1.1, 4.5, .25), .16           # shortest, longest and widest dash of a lane line; a line this near to it is the seam below it, metres
@@ -79,6 +83,14 @@ def fill(shape, x, y, n, r=R):
     return mask > 0
 
 
+def covered(drive, x, y, n):
+    """Where the map of a drive cannot speak against the other one, n x n pixels of the maps from (x, y): areas `blind` of layout/pavement_cracks.json, such as the shadows of trees."""
+    if 'blind' not in S:
+        rows = json.loads((ROOT/'layout/pavement_cracks.json').read_text()).get('blind', ())
+        S['blind'] = {d: sh.union_all([sh.Polygon(r['outline']) for r in rows if r['drive'] == d]) for d in ('fns', 'n24')}
+    return fill(S['blind'][drive], x, y, n, MAP)
+
+
 def light(drive, x, y, n, r=R):
     """Natural log of the light, as a share of the asphalt, on n x n cells from (x, y), and where the map has a picture."""
     m = np.load(S['maps']/f'{drive}.npy', mmap_mode='r')
@@ -89,6 +101,13 @@ def light(drive, x, y, n, r=R):
     part[a:a+piece.shape[0], b:b+piece.shape[1]] = piece/100.
     empty = cv2.resize((part == 0).astype('u1'), (n, n), interpolation=cv2.INTER_NEAREST)
     return np.log(np.maximum(cv2.resize(part, (n, n), interpolation=cv2.INTER_AREA), .02)), cv2.dilate(empty, np.ones((5, 5))) == 0
+
+
+def fineness(drive, x, y, n):
+    """Pixels per metre of the best photo of a map, on n x n cells from (x, y)."""
+    m = np.load(S['maps']/f'{drive}_fine.npy')
+    row, col = (((c+(np.arange(n)+.5)/R-o)*m.shape[0]/(Y1-Y0)).astype(int).clip(0, size-1) for c, o, size in zip((y, x), (Y0, X0), m.shape))
+    return m[np.ix_(row, col)]
 
 
 def level(log, good, r=R):
@@ -184,6 +203,11 @@ def block(job):
     out = np.where(both, pair, np.where(sa, a.max(0), np.where(sb, b.max(0), 0)))
     noise = np.where(both, np.sqrt(na*nb), np.where(sa, na, nb))
     kind = np.where(both, 3, np.where(sa, 1, np.where(sb, 2, 0))).astype('u1')
+    # What one drive cannot show, because its photos are too coarse or the place is `blind`, the other one shows alone.
+    for f, own, name, value in ((a.max(0), na, 'n24', 1), (b.max(0), nb, 'fns', 2)):
+        poor = (fineness(name, x0, y0, n) < COARSE) | (cv2.resize(covered(name, x0, y0, n*MAP//R).astype('u1'), (n, n), interpolation=cv2.INTER_NEAREST) > 0)
+        alone = both & poor & (f-ZERO_ONE > out-ZERO)
+        out, noise, kind = np.where(alone, f, out), np.where(alone, own, noise), np.where(alone, value, kind).astype('u1')
     byte = lambda q, s: np.clip(q*s, 0, 255).astype('u1')
     np.savez_compressed(S['work']/f'x{x}_y{y}.npz', evidence=byte(out, 200)[core], july=byte(a.max(0), 200)[core], november=byte(b.max(0), 200)[core],
                         noise=byte(noise, 1000)[core], seen=kind[core], shift=sums)
@@ -214,7 +238,14 @@ def site(key):
     return out
 
 
-def thin(evidence, noise, seen):
+def unlike():
+    """Where one drive shows a dark line and the other one next to nothing."""
+    a, b = (cv2.dilate(site(k), np.ones((5, 5), 'u1')) for k in ('july', 'november'))
+    dark = np.maximum(a, b)
+    return (dark > 200*SHADE[0]) & (np.minimum(a, b) < SHADE[1]*dark)
+
+
+def thin(evidence, noise, seen, shade):
     """Pixels (n, 2: row, column) of the centre lines of everything that could be a crack, and how much each speaks for it."""
     out = []
     k, m, (rows, cols) = 40*R, 2*R, evidence.shape
@@ -234,7 +265,7 @@ def thin(evidence, noise, seen):
             y, x = np.nonzero(skeleton)
             y, x = y+r0, x+c0
             keep = (y >= r) & (y < r+k) & (x >= c) & (x < c+k)
-            out.append(np.c_[y, x, e[y-r0, x-c0]-np.where(s[y-r0, x-c0] == 3, ZERO, ZERO_ONE)][keep])
+            out.append(np.c_[y, x, e[y-r0, x-c0]-np.where(s[y-r0, x-c0] == 3, np.where(shade[y, x], SHADE[2], ZERO), ZERO_ONE)][keep])
     out = np.concatenate(out)
     return out[:, :2].astype(int), out[:, 2]
 
@@ -432,6 +463,20 @@ def even(xy, step):
     return smooth
 
 
+def drift(points):
+    """How far the same place lies apart on the November map, for every point, metres."""
+    out = np.zeros((len(points), 2))
+    corner = np.floor((points-[X0, Y0])/BLOCK).astype(int)
+    for bx, by in np.unique(corner, axis=0):
+        here = np.flatnonzero((corner == [bx, by]).all(1))
+        x, y = X0+bx*BLOCK-1, Y0+by*BLOCK-1
+        with np.load(S['work']/f'x{x+1}_y{y+1}.npz') as f:
+            blur = [cv2.GaussianBlur(q, (0, 0), .8) for q in f['shift']]
+        cell = ((points[here]-[x, y]+EDGE-1)/3-.5).T[::-1]
+        out[here] = np.stack([ndimage.map_coordinates(q/(blur[2]+.02), cell, order=1, mode='nearest')/R for q in blur[:2]], 1)
+    return out
+
+
 def profiles(points, normal):
     """Darkness across the lines, 1 - light / light of the pavement, at ACROSS metres beside every point, for both drives. nan: not seen."""
     out = np.full((2, len(points), len(ACROSS)), np.nan, 'f')
@@ -442,18 +487,13 @@ def profiles(points, normal):
         n = (BLOCK+2)*MAP
         road = fill(S['road'], x, y, n, MAP)
         clean = road & ~(cv2.dilate(fill(S['paint'], x, y, n, MAP).astype('u1'), np.ones((9, 9))) > 0)
-        with np.load(S['work']/f'x{x+1}_y{y+1}.npz') as f:
-            total = f['shift']
-        blur = [cv2.GaussianBlur(q, (0, 0), .8) for q in total]
         for k, drive in enumerate(('fns', 'n24')):
             log, seen = light(drive, x, y, n, MAP)
             flat, tone = level(log, seen & clean, MAP)
             dark = np.where(seen, 1-np.exp(flat-tone), np.nan).astype('f')
             at = points[here][:, None]+normal[here][:, None]*ACROSS[None, :, None]
             if k:
-                cell = ((points[here]-[x, y]+EDGE-1)/3-.5).T[::-1]
-                move = [ndimage.map_coordinates(q/(blur[2]+.02), cell, order=1, mode='nearest')/R for q in blur[:2]]
-                at = at+np.stack(move, 1)[:, None]
+                at = at+drift(points[here])[:, None]
             uv = (at-[x, y])*MAP-.5
             out[k, here] = cv2.remap(dark, uv[..., 0].astype('f'), uv[..., 1].astype('f'), cv2.INTER_LINEAR, borderValue=np.nan)
     return out
@@ -587,7 +627,7 @@ def finish(points, owner, both, evidence):
         if not is_sealed and len(q[0]) < LINK/STEP and np.median(q[2]) > WORN:
             is_sealed = sealer.query(q[0][[0, -1]])[0].max() < 2*STEP
         out.append(row(*q, is_sealed) | ({'straight': True} if is_seam else {}))
-    return sorted(together(to_the_rim(below_dashes(out), evidence)), key=lambda r: (r['line'][0][1]//BLOCK, r['line'][0][0]//BLOCK, r['line'][0]))
+    return sorted(on_the_map(together(to_the_rim(below_dashes(out), evidence))), key=lambda r: (r['line'][0][1]//BLOCK, r['line'][0][0]//BLOCK, r['line'][0]))
 
 
 def below_dashes(rows):
@@ -655,6 +695,79 @@ def to_the_rim(rows, evidence):
     return rows
 
 
+def on_the_map(rows):
+    """Open cracks along the darkest way on the sharp maps, see darkest_way(). A crack that ends on another one still ends there when that one has moved."""
+    way = [np.array(row['line'])[:, :2] for row in rows]
+    flat = [i for i, row in enumerate(rows) if row['kind'] == 'open' and len(way[i]) > 1]
+    tree = sh.STRtree([sh.LineString(way[i]) for i in flat])
+    joined = []                                               # row, its end, the row it ends on
+    for i in flat:
+        for end in (0, -1):
+            tip = sh.Point(way[i][end])
+            near = [(sh.distance(tip, tree.geometries[j]), flat[j]) for j in tree.query(tip.buffer(TOUCH)) if flat[j] != i]
+            if near and min(near)[0] < TOUCH:
+                joined.append((i, end, min(near)[1]))
+    moved = {i: darkest_way(rows[i], way[i][[0, -1]]) for i in flat if not rows[i].get('below_paint')}
+    moved = {i: p for i, p in moved.items() if p is not None}
+
+    def foot(i, end, other):
+        """The place on the other crack, as it lies now, where this one ends."""
+        line = sh.LineString((moved[other] if other in moved else np.array(rows[other]['line']))[:, :2])
+        return np.array(line.interpolate(line.project(sh.Point(way[i][end]))).coords[0])
+    ends = {}
+    for i, end, other in joined:
+        ends.setdefault(i, way[i][[0, -1]].copy())[end] = foot(i, end, other)
+    for i, tips in ends.items():
+        if i in moved:
+            again = darkest_way(rows[i], tips)
+            moved[i] = moved[i] if again is None else again
+    for i, end, other in joined:                              # the other one may have got a new end as well
+        p = moved[i] if i in moved else np.array(rows[i]['line'])
+        p[end, :2] = foot(i, end, other)
+        moved[i] = p
+    for i, p in moved.items():
+        rows[i]['line'] = p.round(3).tolist()
+    return [row for row in rows if row['kind'] != 'open' or length(np.array(row['line'])[:, :2]) > STEP]          # one that shrank to a point is gone
+
+
+def darkest_way(row, ends):
+    """The way of an open crack between two ends along the darkest pixels of the map, not more than NEAR from its trace, so that it keeps its small corners. The width is
+    measured there from the signed darkness across the line: grain beside the crack counts for nothing. None: a part of the map is empty there."""
+    r = int(np.ceil(BESIDE*MAP))
+    ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*r+1,)*2)
+    november = row['seen'] == 'November'
+    trace = np.array(row['line'])[:, :2]
+    if november:                                              # its map lies a few centimetres beside that of July
+        ends, trace = ends+drift(ends), trace+drift(trace)
+    low = np.floor((trace.min(0)-2*BESIDE-[X0, Y0])*MAP).astype(int).clip(0)
+    high = np.ceil((trace.max(0)+2*BESIDE-[X0, Y0])*MAP).astype(int)
+    m = np.load(S['maps']/('n24.npy' if november else 'fns.npy'), mmap_mode='r')[low[1]:high[1], low[0]:high[0]]/100.
+    way = np.zeros(m.shape, 'u1')
+    cv2.polylines(way, [((trace-[X0, Y0])*MAP-low-.5).round().astype(np.int32)], False, 1)
+    far = cv2.distanceTransform(1-way, cv2.DIST_L2, 5)/MAP
+    if (m[far < .05] == 0).any():
+        return None
+    side = (far > .03) & (far < BESIDE) & (m > 0)
+    weight = cv2.filter2D(side.astype('f'), -1, ring.astype('f'))
+    base = cv2.filter2D((side*np.minimum(m, 1.3)).astype('f'), -1, ring.astype('f'))/np.maximum(weight, 1e-6)
+    dark = 1-m.astype('f')/np.maximum(base, .05)
+    tips = [tuple(q) for q in np.floor((ends-[X0, Y0])*MAP-low).astype(int)[:, ::-1].clip(0, np.array(m.shape)-1)]
+    cost = np.where(far < NEAR, 1/(.03+cv2.GaussianBlur(dark, (0, 0), .7).clip(0, .6)), 1e4)
+    path = np.array(route_through_array(cost, *tips, fully_connected=True, geometric=True)[0])
+    if len(path) < 6:
+        return None
+    xy = ndimage.gaussian_filter1d((path[:, ::-1]+.5+low)/MAP+[X0, Y0], 1., axis=0, mode='nearest')
+    xy[[0, -1]] = ends
+    t = np.gradient(xy, axis=0)
+    t /= np.maximum(np.linalg.norm(t, axis=1), 1e-9)[:, None]
+    at = (xy[:, None]+np.stack([-t[:, 1], t[:, 0]], 1)[:, None]*np.arange(-.03, .0301, .005)[None, :, None]-[X0, Y0])*MAP-low-.5
+    across = cv2.remap(dark, at[..., 0].astype('f'), at[..., 1].astype('f'), cv2.INTER_LINEAR, borderValue=0)
+    area = ndimage.gaussian_filter1d(ndimage.median_filter(across.sum(1)*.005, 9, mode='nearest'), 5., mode='nearest')
+    if november:
+        xy = xy-drift(xy-drift(xy))
+    return fewer(np.c_[xy, (area/OPEN).clip(.003, .025)], .004)
+
+
 def together(rows):
     """The lines without the scraps: groups of touching lines that are shorter than SCRAP in all."""
     shapes = [sh.LineString(np.array(r['line'])[:, :2]) for r in rows]
@@ -667,7 +780,7 @@ def together(rows):
 def lines(opts):
     S['road'], S['concrete'], S['paint'] = ground()
     evidence, noise, seen = (site(k) for k in ('evidence', 'noise', 'seen'))
-    pixels, votes = thin(evidence, noise, seen)
+    pixels, votes = thin(evidence, noise, seen, unlike())
     raw = chains(runs(pixels, votes))
     rows, count = bridge(raw, evidence)
     print(len(pixels), 'pixels', len(raw), 'lines', round(sum(length(p[0]) for p in raw)/R), 'm;', count, 'gaps closed')

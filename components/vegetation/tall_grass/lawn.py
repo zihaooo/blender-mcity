@@ -32,8 +32,8 @@ SIZES = (('big', .25, 0), ('mid', .125, 12), ('tuft', 0, 4), ('straw', 0, 8))
 NEAR_GROUND = .12
 LIGHT = 20, 4.                                 # viewport: one blade in this many, this many times as wide (chosen by the user, 2026-12-24)
 BEND = .03                                     # most that a corner of a tile may lie off the ground
-RING = .11, .55, .45                           # metres round the iron of a cover, share of dry tufts there, their height (July photos)
-LOW_TOP = .15                                   # slabs up to this high are trimmed round like paving
+RING = (.11, .32), (.65, .2), .45              # round the iron of a cover: metres, share of dry tufts at these distances, their height (July photos)
+LOW_TOP = .3                                    # slabs and footings up to this high are trimmed round like paving
 COVER = .4                                     # no blades in a body whose top is up to this far above the ground: higher tops hide them
 
 
@@ -183,6 +183,73 @@ def tile(name, size, count, low, high, width, seed, mat, tuft=False):
     return bpy.data.objects.new(name, differ(mesh))
 
 
+def low_weed(name, size, count, high, seed, mat):
+    """A small, open plant of the gravel: short runners with small leaves, and a few thin blades between them. The stones show through.
+    Every leaf has the five points of the blades of tile(), short and wide."""
+    rng = np.random.default_rng(seed)
+    runs, thin = int(rng.integers(5, 9)), count//4
+    n = count-thin
+    run, along = rng.integers(runs, size=n), rng.random(n)**.8
+    way, far, rise = rng.random(runs)*2*pi, rng.uniform(.3, 1, runs)*size/2, rng.uniform(.25, 1, runs)*high
+    t = way[run]+rng.normal(0, .5, n)*along
+    foot = np.c_[far[run]*along*np.cos(t), far[run]*along*np.sin(t), .002+rise[run]*np.sqrt(along)*rng.uniform(.5, 1, n)]
+    foot[:, :2] += rng.normal(0, .003, (n, 2))
+    a, lift, long = rng.random(n)*2*pi, rng.uniform(-.1, .9, n), rng.uniform(.007, .015, n)
+    wide = long*rng.uniform(.2, .34, n)
+    r, t = size*.3*np.sqrt(rng.random(thin)), rng.random(thin)*2*pi                           # the thin blades
+    foot = np.r_[foot, np.c_[r*np.cos(t), r*np.sin(t), np.zeros(thin)]]
+    a, lift = np.r_[a, rng.random(thin)*2*pi], np.r_[lift, rng.uniform(.6, 1.35, thin)]
+    long, wide = np.r_[long, rng.uniform(.02, .05, thin)], np.r_[wide, np.full(thin, .0012)]
+    out = np.c_[np.cos(a)*np.cos(lift), np.sin(a)*np.cos(lift), np.sin(lift)]*long[:, None]
+    side = np.c_[-np.sin(a), np.cos(a), rng.uniform(-.35, .35, count)]*wide[:, None]
+    middle = foot+out*.6
+    v = np.stack([foot-side*.4, foot+side*.4, middle-side, middle+side, foot+out], 1).reshape(-1, 3)
+    f = (np.array([(0, 1, 3), (0, 3, 2), (2, 3, 4)])[None]+5*np.arange(count)[:, None, None]).reshape(-1, 3)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(v.tolist(), [], f.tolist())
+    mesh.materials.append(mat)
+    return bpy.data.objects.new(name, differ(mesh))
+
+
+def litter(name, size, count, seed, mat):
+    """Dry clippings that the mower left: blades lying flat, one over the other."""
+    rng, n = np.random.default_rng(seed), count
+    r, a, long = size/2*np.sqrt(rng.random(n)), rng.random(n)*2*pi, rng.uniform(.015, .05, n)
+    t = rng.random(n)*2*pi
+    foot = np.c_[r*np.cos(t), r*np.sin(t), rng.uniform(.002, .007, n)]
+    way = np.c_[np.cos(a), np.sin(a), rng.uniform(-.06, .1, n)]*long[:, None]
+    side = np.c_[-np.sin(a), np.cos(a), rng.uniform(-.3, .3, n)]*.0016
+    middle = foot+way*.55+np.c_[-np.sin(a), np.cos(a), np.zeros(n)]*(rng.normal(0, .12, n)*long)[:, None]
+    v = np.stack([foot-side, foot+side, middle-side, middle+side, foot+way], 1).reshape(-1, 3)
+    f = (np.array([(0, 1, 3), (0, 3, 2), (2, 3, 4)])[None]+5*np.arange(n)[:, None, None]).reshape(-1, 3)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(v.tolist(), [], f.tolist())
+    mesh.materials.append(mat)
+    return bpy.data.objects.new(name, differ(mesh))
+
+
+def clippings(places, bleached):
+    """Points on the covers that dry clippings hide in part, with the first tile to pick from. places: share by name of the cover, bleached: covers
+    with pale ones. They lie in patches."""
+    down, rows, step = Vector((0, 0, -1)), [], .04
+    for name, share in places.items():
+        rng = np.random.default_rng(zlib.crc32(name.encode()))
+        top = faces_of(lambda o: o.parent and o.parent.name == name and o.material_slots and o.material_slots[0].material.name != 'grass')
+        corner = [o.matrix_world @ Vector(c) for o in bpy.context.scene.objects if o.type == 'MESH' and o.parent and o.parent.name == name for c in o.bound_box]
+        if not corner:
+            raise ValueError(f'{name} is named in the clippings of layout/placements/lawn.json, but the scene has no such cover')
+        (x0, y0), (x1, y1) = np.min(corner, 0)[:2], np.max(corner, 0)[:2]
+        spots = [(x, y) for x in np.arange(x0, x1, step) for y in np.arange(y0, y1, step)]
+        hits = [top.ray_cast(Vector((x+rng.uniform(-.02, .02), y+rng.uniform(-.02, .02), 60)), down) for x, y in spots]
+        hits = [h for h in hits if h[0] is not None and h[1].z > .7]
+        at = np.array([h[0][:2] for h in hits])
+        waves = [(rng.normal(size=2)*(2*pi/w/1.4), rng.random()*2*pi) for w in (.5, .5, .3, .3, .2, .2)]        # patches 0.2 to 0.5 m wide
+        level = sum(np.sin(at @ k+p) for k, p in waves)+.8*rng.normal(size=len(at))
+        level += 2.5*(((at-[(x0+x1)/2, (y0+y1)/2])/[(x1-x0)/2, (y1-y0)/2])**2).sum(1)                                        # the rim is blown free first
+        rows += [(h[0], h[1], 24 if name in bleached else 20) for h, rank in zip(hits, level.argsort().argsort()) if rank < share*len(hits)]
+    return rows
+
+
 def light_tile(full):
     """The same tile for the viewport: every n-th blade, wider, with the same height, foot and lean."""
     step, wide = LIGHT
@@ -239,10 +306,11 @@ def obstacles(ground, soil):
     return BVHTree.FromPolygons(v, f), BVHTree.FromPolygons(v, tops), names
 
 
-def place(data, surface, solid, slabs, near, lids, stone, trim):
+def place(data, surface, solid, slabs, near, lids, stone, trim, straw):
     """Tiles that meet an object, bent ground or a hole in it break up into tufts, and tufts on an object go, unless soil covers it there.
     Heights and slopes are those of the mesh. slabs: tops of low slabs. trim: share of the
-    height beside them, and metres to the full height. lids: covers of manholes, the grass round them is dry. stone: gravel, tufts grow in it."""
+    height beside them, and metres to the full height. lids: covers of manholes, the grass round them is dry. stone: gravel, tufts grow in it.
+    straw: places and slopes of the dry clippings, and their first tile."""
     down, up = Vector((0, 0, -1)), Vector((0, 0, 1))
 
     def flat(hit, normal, half):
@@ -276,7 +344,8 @@ def place(data, surface, solid, slabs, near, lids, stone, trim):
     green = []
     for row in kept['tuft']:
         foot = surface.ray_cast(Vector((*row[:2], 60)), down)[0]
-        dry = foot is not None and lids.find_nearest(foot, RING[0])[0] is not None and rng.random() < RING[1]
+        gap = lids.find_nearest(foot, RING[0][1])[3] if foot is not None else None
+        dry = gap is not None and rng.random() < np.interp(gap, *RING[:2])
         if dry:
             kept['straw'].append((*row[:2], row[2]*RING[2]))
         else:
@@ -291,7 +360,7 @@ def place(data, surface, solid, slabs, near, lids, stone, trim):
             turn.append(tuple(rotation.to_euler()))
             pick.append(first+int(rng.integers(4)))
             size.append((1, 1, trimmed(hit, share)))
-    for key, first in (('stone', 4), ('stone_dry', 8)):         # the round tufts, larger or smaller, turned at random
+    for key, first in (('stone', 4), ('stone_dry', 8), ('stone_leaf', 16)):      # the round tufts, larger or smaller, turned at random
         for x, y, wide, share in data[key] if key in data else ():
             hit, normal, _, _ = stone.ray_cast(Vector((x, y, 60)), down)
             if hit is None or solid.find_nearest(hit, .05)[0] is not None or within(near, hit, COVER):
@@ -300,6 +369,11 @@ def place(data, surface, solid, slabs, near, lids, stone, trim):
             turn.append(tuple((up.rotation_difference(normal if normal.z > 0 else -normal).to_matrix() @ Matrix.Rotation(rng.random()*2*pi, 3, 'Z')).to_euler()))
             pick.append(first+int(rng.integers(4)))
             size.append((wide, wide, share))
+    for hit, normal, first in straw:
+        at.append(tuple(hit))
+        turn.append(tuple((up.rotation_difference(normal).to_matrix() @ Matrix.Rotation(rng.random()*2*pi, 3, 'Z')).to_euler()))
+        pick.append(first+int(rng.integers(4)))
+        size.append((1, 1, 1))
     return at, turn, pick, size
 
 
@@ -360,7 +434,9 @@ def lawn(plan_file=PLAN, data_file=DATA, check=True):
         for o in (tile(f'turf_a{k}', .5, round(dense*.25), low, high, width, k, mat),
                   tile(f'turf_b{k}', .12, round(dense/256*1.15), low, high, width, 9+k, mat, True),
                   tile(f'turf_c{k}', .15, 110, low*1.1, high*1.9, .003, 20+k, coloured('leaf_straw'), True),
-                  tile(f'turf_d{k}', .25, round(dense/16), low, high, width, 30+k, mat)):
+                  tile(f'turf_d{k}', .25, round(dense/16), low, high, width, 30+k, mat),
+                  low_weed(f'turf_e{k}', .13, 80, .025, 40+k, mat), litter(f'turf_f{k}', .1, 60, 50+k, coloured('leaf_straw')),
+                  litter(f'turf_g{k}', .1, 60, 60+k, coloured('leaf_hay'))):
             thin = light_tile(o)
             for where, tile_ in ((tiles, o), (light, thin)):
                 where.objects.link(tile_)
@@ -371,7 +447,7 @@ def lawn(plan_file=PLAN, data_file=DATA, check=True):
     lids = faces_of(lambda o: o.parent and CLASSES[family(o.parent.name)]['group'] == 'road/cover')
     stone = faces_of(lambda o: o.parent and o.parent.get('feature') == 'gravel' and o.name.endswith('_surface'))
     clear_stands(near, surface, ground)
-    at, turn, pick, size = place(data, surface, solid, slabs, near, lids, stone, (blades['edge_share'], blades['full_from']))
+    at, turn, pick, size = place(data, surface, solid, slabs, near, lids, stone, (blades['edge_share'], blades['full_from']), clippings(plan.get('clippings', {}), plan.get('bleached', [])))
     mesh = bpy.data.meshes.new('turf')
     mesh.from_pydata(at, [], [])
     mesh.uv_layers.new(name='UV')                               # empty: every mesh of the scene has one

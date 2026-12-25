@@ -41,10 +41,10 @@ palette = {
     'shingle':'75594c','sheathing':'b4baa8','membrane':'5c5f5d',
     # Measured in both drives. These replace the swatches of the same name in build.py.
     # Walks, gutters and slabs have a colour of their own, 'walk_concrete'. 'concrete' is left for barriers, footings and plinths.
-    'white':'ebe6e1','curb':'9e9586','walk_concrete':'9a9286','gravel':'958e82','yellow':'deab71','steel':'616c73','tactile':'ae7f84',
+    'white':'ebe6e1','curb':'9e9586','walk_concrete':'9a9286','gravel':'958e82','yellow':'deab71','steel':'616c73','tactile':'aa7781',
     # Shredded bark under the yard lilacs (three beds) and dry bare earth beside them, against the asphalt of the same July photo in the sun.
     'mulch':'61513d','bare_earth':'706148',
-    # The test pads are the same asphalt as the roads beside them, 1.9 % darker on average (scripts/measure/pavement_tone.py).
+    # The test pads are the same asphalt as the roads beside them, 2.1 % darker on average (scripts/measure/pavement_tone.py).
     'pad':'7a7069',
     # Cap and saddle under the street name blades: a little lighter than the post in the same light, g4043/1 and N24 408/1.
     'cast_grey':'888a8d',
@@ -55,6 +55,8 @@ palette = {
     'office_siding':'c8b9a8',
     # Dark lower siding of the yard garage, against the driveway in g1107, and the shaded foot of the office container.
     'garage_skirt':'524741','oxide_dark':'552420',
+    # Roof and brick of the long building beyond the north fence, against sunlit asphalt in the photo and in the render: g689, g2409, g5591, g5627.
+    'far_roof':'4c4947','far_brick':'7c6b60',
     # Office deck: brown rails and posts, bleached boards.
     'weathered_wood':'6b5546','deck_board':'9a8a7a',
     # Denim blue shop flat at (33.2,139-151), measured against its white window casing.
@@ -91,7 +93,7 @@ palette = {
     'print_ivory':'d6d7cf',
     'print_white':'dfdfdf',
     # Paint of the yellow lines: 'yellow' is the old, pale tone, also on the gate post and the crash cushion. Rows in layout/markings.json.
-    'yellow_bright':'f0c757','yellow_deep':'e29c42',
+    'yellow_bright':'f0c757','yellow_deep':'e29c42','yellow_pale':'eac297',
     'print_leaf':'80a888',
     # Bronze tint of the bus shelter panes. scripts/build/build.py lists how much of the light it stops.
     'glass_bronze':'59452c',
@@ -103,6 +105,10 @@ palette = {
     'case_white':'cad4d4',
     # Fresh paint of the guard posts at the south gate; window casings and cornice of facade_002.
     'post_yellow':'efb81c',
+    # The bleached chevron at (105.6,270.4): board and arrow against the sound one beside it, g2222/2.
+    'faded_yellow':'c38f0d','faded_arrow':'ca820a',
+    # Yield plates in three states of fading: red against the white of the same plate, g3547/2 to g3561/2, N24 7566/2, g2903/2 to g2909/2. Scuffs at g641/2.
+    'vermilion_worn':'d9685f','vermilion_bleached':'de6a4a','vermilion_pale':'cebfbb','sign_scuff':'b4b3bf',
     # A faded sign plaque.
     'pale_yellow':'e9cc79',
     # Post of the light bollards, against its concrete footing in 88 July views.
@@ -111,6 +117,8 @@ palette = {
     'boulder':'86807a',
     # Broken limestone of the ditch at the south drain. Its shader takes the colour from layout/riprap.json.
     'riprap':'7c736c',
+    # Dirty concrete of the pipe end between them, against the stones beside it in July g2806 and g171.
+    'pipe_concrete':'766d61',
     # Weathered diagonals between the galvanised gantry columns.
     'gantry_brace':'7e746b',
     # Cream rubber foot of the in-street pedestrian sign at (70.3,56.7).
@@ -141,14 +149,18 @@ palette = {
     # Border of a few white lines: .28 of the light of the asphalt beside it, July g5002.
     'black_paint':'433e40',
     # Roads as they are used: bitumen in sealed cracks, open cracks and joints, weathered cast iron, stains and grey tape.
+    # sealer: from its light against the asphalt beside it, photo against render, 260 places in 29 July photos.
     # cast_iron: set by render against photo in 38 July views, because the relief darkens it; a ratio read in photos alone gives a wrong value.
     # collar: the concrete round covers in the ground, from 12 of them against their iron, clean concrete and asphalt. shaft: the dark below grates.
-    'sealer':'3a3335','crack':'3d352e','joint':'5d5751','joint_light':'b4b8ad','cast_iron':'6d4f43','collar':'a2947b','shaft':'151413','stain':'7a6955','tape':'716c67',
+    'sealer':'352c30','crack':'3d352e','joint':'5d5751','joint_light':'bcb7ad','cast_iron':'6d4f43','collar':'a2947b','shaft':'151413','stain':'7a6955','tape':'716c67',
     # Painting on the water tower, measured against its white in July: sky, clouds with their brush strokes, hills at the foot.
     'tower_blue':'589dcb','tower_cloud':'e4e6e4','tower_shade':'a8bad7','tower_hill':'24603f','tower_field':'56b32f',
     # Nuts below the lid of the junction box, against its shaded side in July.
     'brass':'a9984e',
-    # Measured in July against white devices in the same picture: access points on the lamp columns, the cylinder antenna of
+    # Columns, base covers and arms of the street lamps, against the concrete of the footing of lamp 11 and the sunlit radio boxes of lamps 7, 9 and 30 in July:
+    # 'iron' has only 0.7 of their light.
+    'lamp_column':'313234',
+    # Measured in July against white devices in the same picture: the square bases of signal posts (the access points on the lamp columns are 'cast_grey'), the cylinder antenna of
     # bridge_se, the small boxes of the two west posts, the cabinets and the small cast boxes on signal posts,
     # and the network cable on the post east_sw.
     'radio_grey':'98999a','radome':'d3d5c8','box_grey':'bab1a1','cabinet_cream':'cfc6a4','case_grey':'a9acac','cable_blue':'1f5f96'

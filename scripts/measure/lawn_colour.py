@@ -1,6 +1,6 @@
 """Colour of the grass in the July photos, laid out on the map. Writes work/lawn_colour.npz.
 
-.venv/bin/python scripts/measure/lawn_colour.py --passes eval/stage1/evaluation_v21/passes/materials
+.venv/bin/python scripts/measure/lawn_colour.py --passes eval/stage1/evaluation_vNN/passes/materials
 
 rgb    10 cm cells, linear: the sunlit lawn, each photo scaled by its own sunlit asphalt, near photos counting more
 spots  5 cm cells: how much redder a spot is than the lawn within a few metres (worn and dry spots)

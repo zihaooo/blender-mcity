@@ -32,7 +32,8 @@ from mcity import BACKBONE, n24   # noqa: E402
 
 X0, Y0, X1, Y1, R = -52, -42, 198, 368, 100   # the map, metres; pixels per metre
 BLOCK, EDGE, CELL = 16, 1, .5                 # metres
-LAYERS, REACH, FINEST = 6, 11, 160            # photos per cell; metres; more pixels per metre than this do not count
+LAYERS, REACH, FINEST = 6, 17, 160            # photos per cell; metres; more pixels per metre than this do not count
+CLEAR, LEAST = 12, 8                          # pixels per metre: photos coarser than CLEAR count only where no finer one shows the place, below LEAST none does
 CHECK = {'fns': 3, 'n24': 5}                  # g % 10 of the instants that stay for checks
 PLAY, WINDOW = .07, 1.                        # largest move of a photo, half the window it is read in, metres
 NODE = 10                                     # map pixels between two exact places in a photo
@@ -212,7 +213,7 @@ def block(job):
         return job, 0, 0
     order = np.argsort(-fine, 0, kind='stable')[:LAYERS]
     best = np.take_along_axis(fine, order, 0)
-    good = best > np.maximum(.45*best[0], 12)
+    good = best > np.maximum(np.maximum(.45*best[0], np.minimum(.6*best[0], CLEAR)), LEAST)
     parts = []
     for i in np.unique(order[good]):
         cells = ((order == i) & good).any(0).reshape(k, k)

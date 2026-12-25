@@ -21,29 +21,50 @@ GRID = 128                                    # uv in steps of 1/128 m: short nu
 MATERIAL = {'sealed': 'sealer', 'open': 'crack'}
 ROUGH = {'sealed': .1, 'open': .45}           # unevenness of each edge as a share of the width
 TAPER, TIP, TOUCH = .15, .3, .03              # a free end gets thinner over this length, to this share of the width; free: nothing else is this near, metres
+EDGE, CROSSING = .10, .30                     # reach of an edge without sealer to both sides; a line that is shorter there only crosses the edge, metres
 COVER = .005                                  # distance to covers and inlets, metres
 
 
 def rows():
-    """All lines as (kind, points (n, 3): x, y, width) for other components. An open crack in a seam without sealer counts as sealed: it takes the place of the seam."""
+    """All lines as (kind, points (n, 3): x, y, width) for other components. An open crack that runs in a seam, straight for metres, counts as sealed: it takes the place of
+    the seam."""
     for line, row in lines():
-        yield 'sealed' if row.get('seam') else row['kind'], line
+        yield 'sealed' if row.get('seam') or row.get('straight') else row['kind'], line
+
+
+def bare_edges(sealed):
+    """The strip along those edges of the asphalt where the July photos show weeds, shade or nothing instead of sealer. sealed: the traced lines. One that only crosses the
+    strip is sealer up to the edge, and the strip has a gap there."""
+    strip = sh.union_all([sh.LineString(q).buffer(EDGE, cap_style='flat') for q in json.loads((ROOT/'layout/fitted/pavement_seams.json').read_text())['lines']])
+    net = sh.union_all([q for q in sealed if q.distance(strip) < EDGE])
+    rest = net.difference(strip).buffer(.01)
+    sh.prepare(rest)
+    inside = [q for q in sh.get_parts(net.intersection(strip).buffer(.01)) if np.hypot(q.bounds[2]-q.bounds[0], q.bounds[3]-q.bounds[1]) < CROSSING and rest.intersects(q)]
+    return strip.difference(sh.union_all(inside).buffer(.09))
+
+
+def dropped(sealer=False):
+    """Places where nothing that was fitted is drawn. sealer=True: only those that say so also lose the outlines of sealer."""
+    rows = json.loads((ROOT/'layout/pavement_cracks.json').read_text())['drop']
+    return sh.union_all([sh.Polygon(r['outline']) for r in rows if r.get('sealer') or not sealer])
 
 
 def lines():
-    """All lines as (points (n, 3): x, y, width; their entry in the file). What is dropped by hand is cut out of the fitted lines."""
+    """All lines as (points (n, 3): x, y, width; their entry in the file). What is dropped by hand is cut out of the fitted lines, and sealed ones out of the bare edges."""
     fitted, hand = (json.loads((ROOT/'layout'/name).read_text()) for name in ('fitted/pavement_cracks.json', 'pavement_cracks.json'))
-    drop = sh.union_all([sh.Polygon(r['outline']) for r in hand['drop']])
-    sh.prepare(drop)
+    drop = dropped()
+    bare = sh.union_all([drop, bare_edges([sh.LineString([p[:2] for p in row['line']]) for row in fitted['lines'] if row['kind'] == 'sealed'])])
+    sh.prepare([drop, bare])
     for row in fitted['lines']:
         line = np.array(row['line'])
         shape = sh.LineString(line[:, :2])
-        if not shape.intersects(drop):
+        cut, least = (bare, .15) if row['kind'] == 'sealed' else (drop, .05)
+        if not shape.intersects(cut):
             yield line, row
             continue
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1))]
-        for part in sh.get_parts(shape.difference(drop)):
-            if part.length > .05:
+        for part in sh.get_parts(shape.difference(cut)):
+            if part.length > least:
                 xy = np.asarray(part.coords)
                 yield np.c_[xy, np.interp(sh.line_locate_point(shape, sh.points(xy)), s, line[:, 2])], row
     for row in hand['add']:
@@ -82,6 +103,8 @@ def drawn():
     fitted = json.loads((ROOT/'layout/fitted/pavement_sealer.json').read_text())
     sealer = [sh.Polygon(q[0], q[1:]) for q in fitted['outlines']]
     sealer += [strip('sealed', np.array(q)) for q in fitted['strips']]
+    no = dropped(sealer=True)
+    sealer = [part for q in sealer for part in (sh.get_parts(q.difference(no)) if q.intersects(no) else [q]) if part.geom_type == 'Polygon']
     cracks = [line for line, row in lines() if row['kind'] == 'open' and not row.get('below_paint')]
     paths, areas = [sh.LineString(q[:, :2]) for q in cracks], sh.STRtree(sealer)
     tree = sh.STRtree(paths)

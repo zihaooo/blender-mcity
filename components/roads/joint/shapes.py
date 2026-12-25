@@ -152,6 +152,7 @@ def sheets():
     ways = {name: way.difference(covers) for name, way in areas().items()}
     strips, points = defaultdict(list), defaultdict(list)
     under = {group['name'] for group in hand['joints'] if group.get('along_under_paint')}
+    through = {group['name']: group['through_paint'] for group in hand['joints'] if 'through_paint' in group}
     for line, row in rows(ways, hand):
         look = looks[row['look']]
         width = row['width'] if 'width' in row else look['width']
@@ -159,6 +160,8 @@ def sheets():
         lift = UNDER if painted else LOW if 'between' in row else JOINT
         for name in [n for surface in row.get('between', [row['surface']]) for n in parts(surface)]:
             strips[look['material'], name, lift].append(line.buffer(width/2, cap_style='flat', join_style='mitre'))
+            if row['name'] in through:                             # paint has filled a part of the joint: a finer line on top of it
+                strips[look['material'], name, JOINT].append(line.buffer(through[row['name']]/2, cap_style='flat', join_style='mitre'))
     for row in hand['patches']:
         shape, mat = sh.Polygon(row['outline']).difference(covers), looks[row['look']]['material']
         for name in ways:
@@ -168,7 +171,8 @@ def sheets():
     for (mat, name, lift), shapes in sorted(strips.items(), key=lambda strip: order.index(strip[0][0])):
         strip = sh.union_all(shapes)
         p, _, _ = drape(flat(strip.intersection(free[name])), lift, kinds=(name,))
-        free[name] = free[name].difference(strip)
+        if lift != UNDER:                                          # a strip below paint and the finer one above it lie over each other
+            free[name] = free[name].difference(strip)
         points[mat] += list(p)
     for order, mat in enumerate(sorted(points)):
         p = np.round(points[mat], 5)

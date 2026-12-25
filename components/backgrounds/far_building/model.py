@@ -7,9 +7,9 @@ from mcity.blender.parts import Instance, Matrix, np, placements
 
 SLAB = .28          # thickness of the pitched roofs at their edges
 
-# Palette names by measured colour, against the asphalt in the July photos: brown roof and sheets, dark red-brown brick, the two pale
-# walls, and the louvres. 'brick' of the palette is a lighter brick.
-ROOF,BRICK,OFFICE,WHITE,LOUVRE = 'garage_skirt','shingle','store','aluminium','metal'
+# Palette names by measured colour, against the asphalt in the July photos: grey-brown roof, dark grey sheets of the upper
+# wall and the window panels, dull brown brick, the two pale walls, and the louvres.
+ROOF,SHEET,BRICK,OFFICE,WHITE,LOUVRE = 'far_roof','slate','far_brick','store','aluminium','metal'
 
 
 def prism(o, label, mat, section, a, b):
@@ -44,19 +44,19 @@ def pitched(o, plan, foot, top):
     out = 1 if y3 > y0 else -1                      # +1: the short slope faces the site
     s,l = (front+.25,rear) if out > 0 else (rear,front+.25)
     prism(o,'wall',BRICK,[(s,foot),(l,foot),(l,long(l)+.02),(y1,long(y1)+.02),(y1,z1-.1),(s,short(s)+.02)],left,right)
-    span(o,'upper_wall',ROOF,(a+1.1,b-1.1),(y1-.03*out,y1+.02*out),(z1-.05,long(y1)))
+    span(o,'upper_wall',SHEET,(a+1.1,b-1.1),(y1-.03*out,y1+.02*out),(z1-.05,long(y1)))
     # Front to the site: brick piers with recessed brown panels between them, each with an upper and a lower pane.
     high = (short if out > 0 else long)(front)+.02
     edges = [left,*(x+s*.38 for x in plan['windows'] for s in (-1,1)),right]
     for p,q in zip(edges[::2],edges[1::2]):
         span(o,'pier',BRICK,(p,q),(front,front+.27),(foot,high))
     for x in plan['windows']:
-        span(o,'panel',ROOF,(x-.38,x+.38),(front+.2,front+.27),(foot,high))
+        span(o,'panel',SHEET,(x-.38,x+.38),(front+.2,front+.27),(foot,high))
         for u,v in ((high-1.35,high-.1),(high-4.95,high-3.7)):
             span(o,'pane','zinc',(x-.26,x+.2),(front+.17,front+.21),(u,v))
     for x,side in ((left,-1),(right,1)):
         for y in plan['end_windows']:
-            span(o,'panel',ROOF,(x,x+.03*side),(y-.48,y+.48),(foot,top))
+            span(o,'panel',SHEET,(x,x+.03*side),(y-.48,y+.48),(foot,top))
             for u,v in ((top-1.35,top-.2),(top-4.6,top-3.45)):
                 span(o,'pane','zinc',(x+.02*side,x+.045*side),(y-.4,y-.05),(u,v))
 
@@ -67,7 +67,7 @@ def brick(plan):
     for block in plan['blocks']:
         pitched(o,block,foot,plan['panel_top'])
     a,b,y,top = plan['porch']
-    span(o,'porch',ROOF,(a,b),(y,1),(foot,top))
+    span(o,'porch',SHEET,(a,b),(y,1),(foot,top))
     # End of a roof that runs away from the site behind the rear block.
     x0,z0,x1,z1,near,far = plan['east_roof']
     v = [(x,y,z-foot) for y in (near,far) for x,z in ((x0,z0),(x0,z0+SLAB),(x1,z1),(x1,z1-SLAB))]
@@ -156,8 +156,51 @@ def laboratory(plan):
     o.finish()
 
 
+def steel_hall(plan):
+    """Long hall of ribbed sheet under a flat gable. Local X runs south along its east wall, local Y points east."""
+    foot = plan['foot']
+    o = Instance('far_building',(*plan['at'],foot),plan['yaw'])
+    n,w,r,edge = plan['length'],-plan['width'],-plan['ridge'],plan['fascia']
+    east,top,west = plan['eaves']
+    prism(o,'wall','siding',[(0,foot),(0,east-.05),(r,top-.05),(w,west-.05),(w,foot)],0,n)
+    # The roof stands out a little, with a pale edge all round.
+    prism(o,'roof','aluminium',[(.12,east-edge),(.12,east),(r,top),(w-.12,west),(w-.12,west-edge),(r,top-edge)],-.12,n+.12)
+    for x in (-.15,n+.12):
+        prism(o,'fascia','white',[(.15,east-edge),(.15,east+.02),(r,top+.02),(w-.15,west+.02),(w-.15,west-edge),(r,top-edge)],x,x+.03)
+    for y,z in ((.12,east),(w-.15,west)):
+        span(o,'fascia','white',(-.12,n+.12),(y,y+.03),(z-edge,z+.02))
+    for x in plan['joints']:
+        span(o,'downspout','slate',(x-.07,x+.07),(0,.08),(foot,east-edge))
+    for y in plan['end_joints']:
+        span(o,'downspout','slate',(-.08,0),(y-.07,y+.07),(foot,east))
+    for x,y in plan['vents']:
+        z = east+(top-east)*y/r-foot
+        o.post('vent','trim',x,y,z-.1,z+plan['vent'],.08,n=10)
+    o.finish()
+
+
+def blocks(plan):
+    """Plain buildings far away: boxes, rows of windows and one pitched roof."""
+    foot = plan['foot']
+    o = Instance('far_building',(*plan['at'],foot),plan['yaw'])
+    for mat,a,b,front,back,top in plan['parts']:
+        span(o,'wall',mat,(a,b),(front,back),(foot,top))
+    for a,b,y,low,high in plan.get('bands',()):
+        span(o,'window','window',(a,b),(y-.05,y+.04),(low,high))
+    for a,b,x,low,high in plan.get('side_bands',()):
+        span(o,'window','window',(x-.04,x+.05),(a,b),(low,high))
+    if 'gable' in plan:
+        a,b,back,front,eave,top = plan['gable']
+        v = [(x,y,z-foot) for y in (back,front) for x,z in ((a,eave),((a+b)/2,top),(b,eave))]
+        o.add('gable','white',v,[(2,1,0),(3,4,5),(4,3,0,1),(5,4,1,2),(3,5,2,0)])
+    o.finish()
+
+
 def far_buildings():
     plan = json.loads((placements/'far_buildings.json').read_text())
     brick(plan['brick'])
     office(plan['office'])
     laboratory(plan['laboratory'])
+    steel_hall(plan['steel_hall'])
+    for name in ('west_hall','grey_office','campus_entrance','brick_offices'):
+        blocks(plan[name])

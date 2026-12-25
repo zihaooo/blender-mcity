@@ -38,10 +38,11 @@ def lean(o,shift,foot,head):
         child.location += at(child.location.z)
 
 
-def pier(o,height,radius,depth=.18,path=None):
+def pier(o,height,radius,depth=.18,path=None,centre=(0,0)):
     bevel = .016
-    o.post('foot','concrete',0,0,-depth,height-bevel,radius,n=48,path=path)
-    o.post('chamfer','concrete',0,0,height-bevel,height,radius,radius-bevel,48,path)
+    o.smooth |= {'foot','chamfer'}
+    o.post('foot','concrete',*centre,-depth,height-bevel,radius,n=48,path=path)
+    o.post('chamfer','concrete',*centre,height-bevel,height,radius,radius-bevel,48,path)
 
 
 def anchor(o,x,y,seat,top,r,mat='zinc',plate=.034,end=None):

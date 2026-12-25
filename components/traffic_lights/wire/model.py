@@ -1,10 +1,13 @@
 """Traffic lights / wire: span wires, their signal cables and hangers. Dimensions in metres."""
+from components.misc.turned import turned
 from components.traffic_lights.head.model import twin
 from components.traffic_lights.pole.axis import offset as lean
 from mcity.blender.parts import Instance, Matrix, Vector, cos, direction, np, pi, sin
 
 
 UP = Vector((0,0,1))
+# Round hub between the arms of a pair or a group: height beside the arm axis and radius, from close views in both drives.
+HUB = [(-.05,.024),(-.044,.041),(-.025,.056),(0,.06),(.022,.056),(.042,.041),(.055,.034)]
 
 
 def curve(points, steps=8):
@@ -185,7 +188,7 @@ def hanger(o, line, s, inward, tops, arch, loop, r):
         # One hub carries the heads: a gold arm to each top and a thin tie between the bottoms.
         hub = Vector((*q.xy,sum(t.z for t in tops)/len(tops)+.048))
         end = entrance(o,q-UP*.075,hub+UP*.05,line.u,inward)
-        o.post('hub','gold',*hub.xy,hub.z-.052,hub.z+.055,.043,n=16)
+        turned(o,'hub','gold',[(hub.z+z,r) for z,r in HUB],n=20,at=hub.xy)
         foot = hub-UP*1.17
         for t in tops:
             arm = Vector((*t.xy,hub.z))
@@ -228,9 +231,8 @@ def bundle(line, first, last, arches, widths):
     return [x for x in [*runs,run] if len(x) > 1]
 
 
-def spans(supports, poles, heads, position, top, template, heights, used):
+def spans(supports, poles, position, top, template, heights, used):
     group = {i:(k,ids) for k,ids in supports['groups'] for i in ids}
-    row = {h['id']:h for h in heads}
     leaves = {}
     for k,l,ids in supports['spans']:
         a,b = poles[k],poles[l]
@@ -242,7 +244,11 @@ def spans(supports, poles, heads, position, top, template, heights, used):
         hung = {}
         for i in ids:
             hung.setdefault(group.get(i,(i,[i]))[0],[]).append(i)
-        nodes = sorted(((sum((position[i] for i in g),Vector())/len(g),key,g) for key,g in hung.items()),
+        # Pairs hang from the middle between their two tops, single heads and groups from their mean place.
+        second = {i:twin(template,xyz,direction(bearing)) for i in ids if str(i) in supports['pairs']
+                  for *xyz,bearing in [supports['pairs'][str(i)]]}
+        middle = lambda key,g: (top[key]+second[key])/2 if key in second else sum((position[i] for i in g),Vector())/len(g)
+        nodes = sorted(((middle(key,g),key,g) for key,g in hung.items()),
                        key=lambda n:(n[0]-a).dot(along))
         posts = [a+lean(k,z[0]),b+lean(l,z[-1])]
         moved = [(posts[0]-a).dot(along),(posts[1]-b).dot(along)]
@@ -280,12 +286,8 @@ def spans(supports, poles, heads, position, top, template, heights, used):
             s = line.at_node[j+1]
             arch,loop = supports['hangers'][str(key)]
             tops = [o.local(top[i]) for i in g]
-            if key in group and len(g) == 1:
-                # Back-to-back pair: the opposite head is the mirror of the listed one.
-                q = o.start+line.at(s)
-                x = row[key]['xyz']
-                other = Vector((2*q.x-x[0],2*q.y-x[1],x[2]))
-                tops.append(o.local(twin(template,other,direction(row[key]['facing_deg']+180))))
+            if key in second:
+                tops.append(o.local(second[key]))
             hanger(o,line,s,1 if loop[0] > 0 else -1,tops,arch,loop,max(widths)/2)
         for along,bearing in supports['messenger_cameras'].get(k+'--'+l,[]):
             camera_on_wire(o,line,along,direction(bearing))

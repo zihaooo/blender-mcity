@@ -2,8 +2,9 @@
 from mcity.blender.parts import Matrix, Vector, Instance, base, direction, pi, site
 from components.traffic_signs.info.model import shuttle
 from components.traffic_signs.stop.model import stop
-from components.traffic_signs.regulatory.model import buses_only, give_way, keep, speed, one_way_sign, parking, no_parking, weight, children
+from components.traffic_signs.regulatory.model import bike_lane, buses_only, give_way, keep, speed, one_way_sign, parking, no_parking, weight, children
 from components.traffic_signs.guide.model import HEIGHT, IN, blade, bracket, cap
+from components.traffic_signs.panel.model import INK, panel
 from components.traffic_signs.warning.model import warning, cross_ahead, share
 from .strut import frame, stand, upright
 from .support import bolted, footing, grade, joint, lean, mount, nested, plate_top, seat, slide, telescoped, width
@@ -13,6 +14,8 @@ def posted():
     feet = {(x,y):foot for x,y,*foot in site['leaning_posts']}
     backs = {(x,y):h for x,y,h in site['buses_only']}
     ends = {(x,y):h for x,y,h in site['post_ends']}
+    marks = {(x,y):q for x,y,q in site['sign_marks']}
+    reds = {(x,y):red for x,y,red in site['faded_yields']}
     aside = {(x,y):d for x,y,d in site['plates_aside']}
     # White inventory labels on the back: right and up from the plate centre, size.
     labels = {(x,y):q for x,y,*q in site['back_labels']}
@@ -25,6 +28,10 @@ def posted():
             (bolted if foot==['bolted'] else mount)(o,top,width(x,y))
         if (x,y) in feet:
             lean(o,top,o.local(base(feet[x,y])))
+        for x0,y0,h in site['post_antennas']:      # white stick on the open end of the post, with the cut cable at its cap
+            if [x0,y0]==[x,y]:
+                o.post('antenna','white',0,0,top-.02,top+h-.025,.017,n=20,path='roadside_unit/antenna')
+                o.post('antenna_cap','iron',0,0,top+h-.025,top+h,.013,n=16,path='roadside_unit/antenna')
         o.finish()
     # Light green U post with its anchor plate: foot xy, bearing of the plate, top in MAP metres. Measured at g4204/2, g4203/2, g3583/5.
     for x,y,az,top in site['green_posts']:
@@ -42,14 +49,15 @@ def posted():
     walkers = iter(site['walk_width_in'])
     parking_types = iter(site['parking_panels'])
     curves = {(x,y):make for x,y,make in site['curve_makes']}
-    warnings = {'chevron','both','walk_left','walk_right','roundabout','left','right','winding','stop_ahead','freeway'}
+    warnings = {'chevron','both','walk_left','walk_right','roundabout','left','right','winding','stop_ahead','freeway','advisory'}
+    faded = [tuple(q) for q in site['faded_chevrons']]
     for x,y,az,z,kind in site['posted_signs']:
         category = ('stop' if kind.startswith('stop') and kind!='stop_ahead'
                     else 'warning' if kind in warnings or kind in ('share','cross_ahead') else
                     'info' if kind=='shuttle' else 'regulatory')
         o = Instance(kind+'_sign',base((x,y)),direction(az))
         o.obj['source'] = 'components/traffic_signs/'+category+'/model.py'
-        size = next(chevrons) if kind=='chevron' else next(walkers) if kind.startswith('walk') else curves.get((x,y),'level')
+        size = (next(chevrons),(x,y) in faded) if kind=='chevron' else next(walkers) if kind.startswith('walk') else curves.get((x,y),'level')
         half = width(x,y)
         if kind=='stop' and [x,y]==site['portable_stop']:
             # Freestanding post on the highway shoulder between two bags.
@@ -66,15 +74,17 @@ def posted():
         elif kind=='cross_ahead':
             cross_ahead(o,z)
         elif 'yield' in kind:
-            give_way(o,z,kind=='one_way_yield')
+            give_way(o,z,kind=='one_way_yield',reds.get((x,y),'vermilion'))
             if kind=='yield_keep':
                 keep(o,z-.945,'tall')
         elif kind=='keep':
-            keep(o,z,'slim' if [x,y] in site['slim_keep_right'] else 'broad')
+            keep(o,z,'slim' if [x,y] in site['slim_keep_right'] else 'broad',[x,y] in site['folded_keep_right'])
         elif kind in warnings:
             warning(o,z,kind,size)
         elif kind.startswith('speed'):
             speed(o,z,kind[-2:])
+        elif kind=='bike_lane':
+            bike_lane(o,z)
         elif kind=='no_parking':
             no_parking(o,z)
         elif kind.startswith('parking'):
@@ -92,6 +102,10 @@ def posted():
         if (x,y) in labels:
             y0,h,w = labels[x,y]
             o.box('back_label','white',(.0249,y0,z+h),(.001,w,w))
+        # Stickers, labels, tape and paint: 1 = front, -1 = back; outline in mm from the plate centre, right and up as seen from that side.
+        for k,(side,mat,outline,*holes) in enumerate(marks.get((x,y),())):
+            at = IN+.00254+(5+.3*k)*INK if side>0 else -IN+.3*k*INK
+            panel(o,'mark',mat,at,z,[(.001*u,.001*v) for u,v in outline],side,holes=[[(.001*u,.001*v) for u,v in h] for h in (holes[0] if holes else ())])
         if (x,y) in aside:
             slide(o,aside[x,y])
         # The post ends at the upper edge of its highest plate, or as measured on the back of the sign.

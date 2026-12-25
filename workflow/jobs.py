@@ -38,8 +38,8 @@ FIELDS = 'ended', 'name', 'kind', 'code', 'waited_s', 'ran_s', 'ram', 'ram_used'
 # GB of memory, GB of graphics memory, threads, percent of the GPU
 # Measured on scene v23 on 2026-12-24, with a margin; look at "history" when a scene has grown.
 KINDS = {
-    'render': dict(ram=8, vram=7, cpu=3, gpu=15, note='camera views at 32 samples; seven at once kept the GPU 92 % busy. With 4 samples or fewer give --gpu 5'),
-    'render_fine': dict(ram=8, vram=7, cpu=3, gpu=45, note='many samples (256): two of them fill the GPU, a third gains nothing'),
+    'render': dict(ram=8, vram=7, cpu=2, gpu=15, note='camera views at 32 samples; seven at once kept the GPU 92 % busy. With 4 samples or fewer give --gpu 5'),
+    'render_fine': dict(ram=8, vram=7, cpu=2, gpu=45, note='many samples (256): two of them fill the GPU, a third gains nothing'),
     'pass': dict(ram=16, vram=8, cpu=4, gpu=5, note='material_pass.py, render.py --assembly-pass. v24: normal and assembly 13.4 GB, material 9.6, sun 6 (give --ram 8)'),
     'triangles': dict(ram=24, vram=0, cpu=10, gpu=0, note='scene_triangles.py'),
     'distance': dict(ram=36, vram=0, cpu=6, gpu=0, note='completeness_distance.py'),

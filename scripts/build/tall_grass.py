@@ -23,6 +23,7 @@ curbs, walks or terrain.
            "red" is a line in crushed stone along which most weeds have red stems.
   Fences   In stands marked "screened" the height follows layout/fitted/fence_plants.json, and nothing stands where
            the lawn is mown up to the fence. "unread" are places where that measurement saw something else.
+           "fence" names the fence in layout/placements/fences.json: clumps stand in front of its cloth, not in it.
 """
 import argparse
 import json
@@ -44,6 +45,7 @@ parser.add_argument('--plan', type=Path, default=ROOT/'layout/placements/tall_gr
 parser.add_argument('--colour', type=Path, default=WORK/'lawn_colour.npz')
 parser.add_argument('--weeds', type=Path, default=ROOT/'layout/fitted/gravel_plants.json', help='cover of the gravel from scripts/measure/gravel_plants.py')
 parser.add_argument('--fences', type=Path, default=ROOT/'layout/fitted/fence_plants.json', help='plant heights from scripts/measure/fence_plants.py')
+parser.add_argument('--fence_posts', type=Path, default=ROOT/'layout/placements/fences.json', help='posts of the fences')
 parser.add_argument('--paving', type=Path, default=ROOT/'layout/weeds_in_pavement.json', help='cracks and joints with plants, read in the July photos')
 parser.add_argument('--output', type=Path, default=CLUMPS)
 parser.add_argument('--group', type=float, default=2.4, help='metres from one group of a kind to the next, 0: every clump chooses alone')
@@ -95,6 +97,7 @@ tan = tone(np.log(photo[..., 0]/photo[..., 1]), 7)       # dry grass is as red a
 drift = ndimage.zoom(np.random.default_rng(8).normal(size=(62, 37)), (H/62/5, W/37/5), order=3)   # patches about 7 m wide where unseen
 drift /= drift.std()
 DRY = {'dry': 1.2, 'gold': .2, 'flowers': -.2, 'weeds': -.2, 'leafy': -.2}
+LARGEST = {'fleabane': (.32, .44)}        # height and width that a small kind may reach, m: stretched further, its flowers get too big
 FLOWERY = {'dry': -.4, 'flowers': 1., 'meadow': .15, 'gold': -.2, 'tall': -.9, 'weeds': -.7, 'leafy': -.7, 'clump': -.9}
 
 
@@ -244,7 +247,7 @@ def field(seed):
     return (f.ravel().argsort().argsort().reshape(f.shape)+.5)/f.size
 
 
-FIELDS = {k: field(300+i) for i, k in enumerate(('meadow', 'flowers', 'gold', 'tall', 'weeds', 'dry', 'clump', 'reed', 'cattail', 'stems', 'fringe', 'fringe_dry', 'carpet', 'leafy', 'bents'))} if args.group else {}
+FIELDS = {k: field(300+i) for i, k in enumerate(('meadow', 'flowers', 'gold', 'tall', 'weeds', 'dry', 'clump', 'reed', 'cattail', 'stems', 'fringe', 'fringe_dry', 'carpet', 'leafy', 'bents', 'fleabane'))} if args.group else {}
 
 
 OPEN = {'weeds': .35}           # share of these clumps that leave their place to the second choice: they are too open to stand alone
@@ -269,6 +272,20 @@ def fence_height(stand):
         near = row[np.hypot(*(row[:, :2]-(x, y)).T) < .65, 2]
         return float(np.nanpercentile(near, 70)) if np.isfinite(near).any() else None
     return at_fence
+
+
+def before_cloth(clump, name, share=.45, front=.1):
+    """The clump moved out of the cloth of a fence, which would cut it off straight. "share": how much of its width a clump needs, "front": how far
+    the cloth hangs before the posts, m. Clumps in the wire of a fence without cloth stay."""
+    fence = json.loads(args.fence_posts.read_text())[name]
+    posts, spot = sh.LineString([p[:2] for p in fence['posts']]), sh.Point(clump[2:4])
+    metre, off = posts.project(spot), posts.distance(spot)
+    need = front+share*clump[5]
+    if off >= need or off < .02 or any(a <= metre <= b for a, b in fence.get('bare', [])):
+        return clump
+    foot = np.array(posts.interpolate(metre).coords[0])
+    moved = foot+(np.array(clump[2:4])-foot)*(need+.1*off)/off
+    return [*clump[:2], *(round(float(v), 2) for v in moved), *clump[4:]]
 
 
 placed = {}
@@ -348,8 +365,9 @@ for number, stand in enumerate(plan['stands']):
                     height = min(height, spot['height'])
             if seen_height is not None and seen_height < .3 and rng.random() < .8:
                 kind = 'fringe'
-            clumps.append([kind, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(height), 2),
-                           round(float(size*rng.uniform(.9, 1.15)), 2), int(rng.integers(360))])
+            tallest, widest = LARGEST.get(kind, (9., 9.))
+            clumps.append([kind, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(min(height, tallest)), 2),
+                           round(float(min(size*rng.uniform(.9, 1.15), widest)), 2), int(rng.integers(360))])
     for kind, number in stand.get('between', {}).items():
         for x, y in scatter(area, (.6/number)**.5, rng):
             if rng.random() < .6 and at(sharp, x, y, F) > .3:         # 60 % of a grid with 1.7 times the plants looks less even
@@ -361,6 +379,8 @@ for number, stand in enumerate(plan['stands']):
             if across >= .4 or across == c[5]:
                 kept.append([*c[:5], across, *c[6:]])
         clumps = kept
+    if 'fence' in stand:
+        clumps = [before_cloth(c, stand['fence']) for c in clumps]
     clumps += stand.get('single', [])               # single plants read in the photos, as rows of the output
     placed[stand['name']] = clumps
     print(f"{stand['name']:24} {area.area:7.0f} m2 {len(clumps):5} clumps")

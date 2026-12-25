@@ -19,6 +19,7 @@ MATERIALS = {
     'leaf_meadow': ('7c9156', .42),
     'leaf_blade': ('6c805e', .42),
     'leaf_straw': ('a09771', .35),
+    'leaf_hay': ('b8ad89', .2),                # clippings of the mower, bleached by the sun
     'leaf_reed': ('748d6a', .4),
     'leaf_cattail': ('667a5e', .36),
     'leaf_weed': ('7c8f56', .42),
@@ -37,6 +38,7 @@ GREEN = dict(dry=.2, dry_colour='9a8c62', patch_dry=2, each=.2, each_hue=.07, al
 VARIATION = {
     'leaf_meadow': GREEN, 'leaf_blade': GREEN, 'leaf_reed': GREEN, 'leaf_cattail': GREEN, 'leaf_weed': GREEN, 'leaf_young': GREEN,
     'leaf_broad': {**GREEN, **dict(dry=.08, each=.25, patch_hue=.06, plant_hue=.04)},
+    'leaf_hay': dict(each=.25),
     'leaf_straw': dict(each=.2, patch=.2, patch_size=3, plant=.15), 'leaf_plume': dict(each=.2, patch=.2, patch_size=3, plant=.15),
 }
 # height and width: size of the model. blades: count, length range as a share of the height, width, lean, bend, colour.
@@ -122,10 +124,12 @@ KINDS = {
                 stems=[(45, (.4, 1), 8, .026, .011, 'leaf_young')],
                 heads=[]),
     # Broad-leaved weeds with little grass between them, at the foot of fences.
-    'leafy': dict(height=1, width=1.3,
+    'leafy': dict(height=1, width=1.3, lean=.4,
                   blades=[(140, (.06, .22), .009, .5, .5, 'leaf_meadow')],
-                  stems=[(34, (.25, 1), 24, .12, .036, 'leaf_broad')],
-                  heads=[(5, (.6, 1), .018, .024, 'leaf_daisy')]),
+                  stems=[(24, (.2, .6), 20, .1, .046, 'leaf_broad'),
+                         (22, (.5, 1.05), 38, .085, .036, 'leaf_broad')],
+                  heads=[(3, (.6, 1), .018, .024, 'leaf_daisy'),
+                         (4, (.6, 1.05), .024, .028, 'leaf_mauve')]),
     # Plants in cracks and joints of the paving: grass, small leaves, dry grass.
     'joint': dict(height=.08, width=.1, stalk=.0025,
                   blades=[(26, (.35, 1.05), .0036, .7, .6, 'leaf_meadow'),
@@ -211,8 +215,8 @@ def spindle(tip, length, width):
     return v.reshape(-1, 3), (tri[None]+6*np.arange(n)[:, None, None]).reshape(-1, 3), np.tile(uv, (n, 1))
 
 
-def stalks(foot, height, rng, thick=.006):
-    v, f, uv = ribbon(foot, height, thick, .1, .06, rng)
+def stalks(foot, height, rng, thick=.006, lean=.1):
+    v, f, uv = ribbon(foot, height, thick, lean, .06, rng)
     return (v, f, uv), v.reshape(-1, 7, 3)
 
 
@@ -227,7 +231,7 @@ def clump(kind, seed):
         put(mat, ribbon(feet(n, R, rng), H*rng.uniform(lo, hi, n), width, lean, bend, rng))
     for n, (lo, hi), count, length, width, mat in s['stems']:
         h = H*rng.uniform(lo, hi, n)
-        mesh, line = stalks(feet(n, R, rng), h, rng, s.get('stalk', .007 if H < 1.5 else .012))
+        mesh, line = stalks(feet(n, R, rng), h, rng, s.get('stalk', .007 if H < 1.5 else .012), s.get('lean', .1))
         put(s.get('stalk_colour', mat), mesh)
         t = np.sort(rng.uniform(.14, .98, (n, count)), 1).ravel()
         i = np.repeat(np.arange(n), count)

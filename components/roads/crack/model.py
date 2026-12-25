@@ -33,6 +33,7 @@ def dress(name, tone=None):
         light = net.math('MULTIPLY_ADD', spot, strength, light)
     height.inputs['Strength'].default_value = height.inputs['Distance'].default_value = 1.                       # the relief is in metres
     net.put(height.outputs[0], net.shader.inputs['Normal'])
+    net.shader.inputs['Diffuse Roughness'].default_value = look['matt']
     if tone:
         light = net.math('MULTIPLY', light, net.math('MULTIPLY', net.on_map(picture(tone), CORNER, SIZE), 2.55))
     net.put(net.scale(colour, net.math('MAXIMUM', light, .25)), base)

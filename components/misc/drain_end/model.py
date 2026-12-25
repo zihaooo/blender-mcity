@@ -9,6 +9,7 @@ SPAN, RISE, WALL = .584, .36, .07       # opening and wall of the pipe
 BACK, FRONT, TOE = .69, 1.10, .15       # length of the flare, its outer width and wall height at the front edge
 BARREL = .9                             # length of the pipe that is built; its rear end stands in the bank
 ROUND = .06
+WET = .25                               # half width of the dark, dirty run on the floor: it looks like the hole itself, July g2806 cam1
 STATIONS, STEPS = 8, 33
 
 
@@ -44,7 +45,7 @@ def drain_end(o, floor, rod=.285, bars=7, pitch=.1016, shift=.02):
     around = arc(pi-side,2*pi+side,121)
     inner = [spread(pipe_section(around),STEPS),spread(trough(FRONT/2-WALL,TOE,0),STEPS)]
     outer = [spread(pipe_section(around,WALL),STEPS),spread(trough(FRONT/2,TOE,-WALL),STEPS)]
-    points,faces = [],[]
+    points,faces,wet = [],[],[]
     n = 2*STEPS
     for i in range(STATIONS+1):
         t = i/STATIONS
@@ -58,6 +59,10 @@ def drain_end(o, floor, rod=.285, bars=7, pitch=.1016, shift=.02):
             if drop:
                 line = spread(line,STEPS)      # cut points would lie on one another
             points += [Vector((x,y,z+h)) for y,h in line]
+            if shape is inner:
+                floor_line = line[line[:,1]<RISE/2]
+                wet += [Vector((min(x,-.02),y,z+.006+np.interp(y,*floor_line.T))) for y in arc(-WET,WET,9)]
+    o.add('wet','shaft',wet,[(i*9+k,(i+1)*9+k,(i+1)*9+k+1,i*9+k+1) for i in range(STATIONS) for k in range(8)])
     for i in range(STATIONS):
         a,b = i*n,(i+1)*n
         for k in range(STEPS-1):
@@ -69,7 +74,7 @@ def drain_end(o, floor, rod=.285, bars=7, pitch=.1016, shift=.02):
     faces += [(end+k,end+STEPS+k,end+STEPS+k+1,end+k+1) for k in range(STEPS-1)]
     faces += [(k,k+1,STEPS+k+1,STEPS+k) for k in range(STEPS-1)]
     o.smooth |= {'flare','pipe','rod','bar'}
-    o.add('flare','concrete',points,faces)
+    o.add('flare','pipe_concrete',points,faces)
     # The pipe behind it: outer and inner face, joined by rings at both ends.
     m = 48
     circle = np.arange(m)*2*pi/m
@@ -77,7 +82,7 @@ def drain_end(o, floor, rod=.285, bars=7, pitch=.1016, shift=.02):
     front,rear = -BACK,-BACK-BARREL
     points = ring(front,WALL)+ring(rear,WALL)+ring(rear,0)+ring(front,0)
     faces = [(j*m+i,((j+1)%4)*m+i,((j+1)%4)*m+(i+1)%m,j*m+(i+1)%m) for j in range(4) for i in range(m)]
-    o.add('pipe','concrete',points,faces)
+    o.add('pipe','pipe_concrete',points,faces)
     o.add('dark','sign_ink',ring(rear+.02,.004),[tuple(range(m))])
     # Grate: two rods across, and bars that lean back over the lower rod to the upper one.
     low,high = z+rod,z+rod+.075

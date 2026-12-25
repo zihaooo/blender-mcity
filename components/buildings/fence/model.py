@@ -70,7 +70,7 @@ def fence(name,run,standing):
         t,v = ((xy[j+1]-xy[j])/(s[j+1]-s[j]) for j in (k-1,k))
         return max(0.,-out*side*(t[0]*v[1]-t[1]*v[0])/(1+t@v))
 
-    o.smooth |= {'post','cap','rail','rail_end','transom','band','gate_frame','gate_brace','gate_cap','hinge','bolt','drop_rod','chain'}
+    o.smooth |= {'loose_cloth','post','cap','rail','rail_end','transom','band','gate_frame','gate_brace','gate_cap','hinge','bolt','drop_rod','chain'}
     gates = run.get('gates',[])
     cloth,bare = run.get('cloth',[]),run.get('bare',[])
     closed = [(s[i],s[j]) for i,j,*_ in gates]
@@ -93,8 +93,8 @@ def fence(name,run,standing):
         # A thin truss rod from the foot of an end post to the middle rail at the next post.
         bay = Bay(at(s[i]),at(s[j]),side if j>i else -side)
         o.rod('brace','metal',bay(END,.07),bay(bay.w-LINE,MID-.07),.0055,n=8)
-    seams = [v for g in run.get('gaps',[]) for v in (g-.03,g+.03)]
-    breaks = sorted({*s.tolist(),*seams,*(v for g in [*cloth,*bare] for v in g if 0<v<s[-1])})
+    hem,crest = (np.array(run[k]).T if k in run else None for k in ('hem','crest'))
+    breaks = sorted({*s.tolist(),*(v for g in [*cloth,*bare] for v in g if 0<v<s[-1])})
     for a,b in zip(breaks,breaks[1:]):
         mid = (a+b)/2
         if b-a<.02 or inside(mid,bays):
@@ -109,24 +109,24 @@ def fence(name,run,standing):
         mesh(o,bay.part(u,v),-.05,FACE+.045,a+u)
         if inside(mid,bare):
             continue
-        if any(abs(mid-g)<.03 for g in run.get('gaps',[])):
-            # Two lengths of cloth part at the top only and meet at the middle rail.
-            sheet(o,bay.part(-.01,bay.w+.01),-.09,MID,CLOTH-.009)
-            wedge = [(-.01,MID),(bay.w+.01,MID),(-.01,FACE-.01)]
-            v = [bay(u,h,CLOTH-.009+d) for d in (-.004,.004) for u,h in wedge]
-            f = [(2,1,0),(3,4,5),*[(i,(i+1)%3,(i+1)%3+3,i+3) for i in range(3)]]
-            o.add('screen','cloth',v,f if bay.t.cross(UP).dot(bay.n)>0 else [q[::-1] for q in f])
-            continue
-        # Loose cloth hangs on the road side and hides the posts.
-        out = .062 if inside(mid,cloth) else CLOTH
-        first = lap(a,out)-u
-        panel = bay.part(-first,v+lap(b,out))
-        fallen = [g for g in run.get('sag',[]) if g[0]<b and a<g[1]]
-        if fallen:
-            u,v,deep = fallen[0]
-            hang(o,panel,-.09,lambda q: FACE-.01-deep*np.sin(np.pi*np.clip((a-first+q-u)/(v-u),0,1))**2,out)
-        else:
-            sheet(o,panel,-.09,FACE-.01,out)
+        # Loose cloth hangs on the road side and hides the posts. Its lower and upper edge wave, and two lengths part at a gap.
+        loose = inside(mid,cloth)
+        out = .062 if loose else CLOTH
+        cuts = [lambda h,q=u-lap(a,out): q,lambda h,q=v+lap(b,out): q]
+        for g in run.get('gaps',[]):
+            if min(g)<b and max(g)>a:
+                near,far = (lambda h,q=g[i::2]: np.clip(q[1]+(q[0]-q[1])*h/FACE-a,0,b-a) for i in (0,1))
+                cuts[1:1] = near,far
+        low = lambda q: wave(hem,a+q,-.09) if loose else -.09
+        high = lambda q: wave(crest,a+q,FACE-.01) if loose else FACE-.01
+        for g in run.get('sag',[]):
+            if g[0]<b and a<g[1]:
+                high = lambda q,g=g: FACE-.01-g[2]*np.sin(np.pi*np.clip((a+q-g[0])/(g[1]-g[0]),0,1))**2
+        for left,right in zip(cuts[::2],cuts[1::2]):
+            if right(MID)-left(MID)>.01:
+                hang(o,bay,low,high,out,max(1,round((right(0)-left(0))/.25)) if loose else 1,left,right)
+    for rows in run.get('torn_cloth',[]):
+        drape(o,at,**rows)
     for a,h,w,tall,*tone in run.get('banners',[]):
         cuts = [a,*[v for v in s if a+.05<v<a+w-.05],a+w]
         for u,v in zip(cuts,cuts[1:]):
@@ -202,20 +202,64 @@ def mesh(o,bay,low,high,start=0.,out=MESH):
         o.add('mesh','zinc',verts.tolist(),[tuple(8*k+i for i in f) for k in range(len(v)) for f in shape])
 
 
-def sheet(o,bay,low,high,out=CLOTH):
-    """Cloth with plumb ends, also where the rails slope, so that the lengths meet without a wedge between them."""
-    hang(o,bay,low,lambda u: high,out,1)
+def wave(knots,q,level):
+    """Height of a waving edge at station q: a smooth curve through the knots (station, height), `level` away from them."""
+    if knots is None or not knots[0][0]<=q<=knots[0][-1]:
+        return level
+    x,y = knots
+    k = int(np.clip(np.searchsorted(x,q),1,len(x)-1))
+    slope = np.gradient(y,x)
+    d = x[k]-x[k-1]
+    t = (q-x[k-1])/d
+    return (1+2*t)*(1-t)**2*y[k-1]+t*(1-t)**2*d*slope[k-1]+t*t*(3-2*t)*y[k]+t*t*(t-1)*d*slope[k]
 
 
-def hang(o,bay,low,high,out,steps=12):
-    """Cloth that has come off the top rail: high(u) is its upper edge."""
-    u = np.linspace(0,bay.w,steps+1)
-    verts = [bay(q,h,out+d) for q in u for h,d in ((low,-.004),(high(q),-.004),(high(q),.004),(low,.004))]
+def hang(o,bay,low,high,out,steps=12,left=None,right=None):
+    """Cloth between two ends. low(u), high(u): its lower and upper edge. left(h), right(h): its ends, plumb if not given."""
+    low,high = (e if callable(e) else (lambda u,h=e: h) for e in (low,high))
+    left,right = left or (lambda h: 0.),right or (lambda h: bay.w)
+    verts = []
+    for k in range(steps+1):
+        edge = []
+        for rim,h in ((low,0.),(high,FACE)):
+            u = left(h)+max(right(h)-left(h),.002)*k/steps     # a gap can end at a post: the edge keeps 2 mm
+            edge.append((u,rim(u)))
+        (a,h),(b,g) = edge
+        verts += [bay(a,h,out-.004),bay(b,g,out-.004),bay(b,g,out+.004),bay(a,h,out+.004)]
     faces = [(3,2,1,0),tuple(4*steps+i for i in range(4))]
     faces += [(4*k+i,4*k+(i+1)%4,4*k+4+(i+1)%4,4*k+4+i) for k in range(steps) for i in range(4)]
     if bay.t.cross(UP).dot(bay.n)<0:
         faces = [f[::-1] for f in faces]
     o.add('screen','cloth',verts,faces)
+
+
+def drape(o,at,rows,folds=(),n=(96,40)):
+    """Torn cloth. rows: station and height of the lower and the upper edge, and the distance of both from the posts, one row after
+    the other along the piece. folds: depth, half width and the course (station, height) of creases that stand out towards the road."""
+    rows = np.array(rows,float)
+    x = np.r_[0,np.cumsum(np.maximum(np.linalg.norm(np.diff(rows[:,:4],axis=0),axis=1)/2**.5,.02))]
+    edge = np.array([[wave((x,c),q,c[-1]) for c in rows.T] for q in np.linspace(0,x[-1],n[0]+1)])
+    v = np.linspace(0,1,n[1]+1)[None,:,None]
+    grid = edge[:,None,[0,1,4]]*(1-v)+edge[:,None,[2,3,5]]*v
+    p = grid[...,:2]
+    for depth,width,course in folds:
+        course = np.array(course,float)
+        near = np.full(p.shape[:2],9.)
+        for a,b in zip(course,course[1:]):
+            t = np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1)
+            near = np.minimum(near,np.linalg.norm(p-a-t[...,None]*(b-a),axis=-1))
+        grid[...,2] += depth*np.exp(-(near/width)**2)
+    front = [at(q,h,d) for q,h,d in grid.reshape(-1,3)]
+    back = [at(q,h,d-.008) for q,h,d in grid.reshape(-1,3)]
+    w,m = n[1]+1,len(front)
+    faces = [(i*w+j,(i+1)*w+j,(i+1)*w+j+1,i*w+j+1) for i in range(n[0]) for j in range(n[1])]
+    rim = [*range(0,m,w),*range(m-w+1,m),*range(m-w-1,0,-w),*range(w-2,0,-1)]
+    faces += [tuple(m+i for i in f[::-1]) for f in faces]+[(a,a+m,b+m,b) for a,b in zip(rim,[*rim[1:],rim[0]])]
+    # The first row and the lower edge give the side that looks at the road.
+    (a,b,c),d = (front[i] for i in (0,w,1)),at(rows[0][0],rows[0][1],1)-at(rows[0][0],rows[0][1],0)
+    if (b-a).cross(c-a).dot(d)<0:
+        faces = [f[::-1] for f in faces]
+    o.add('loose_cloth','cloth',front+back,faces)
 
 
 def leaf(o,support,side,bare=False,braces=True,front=False):
@@ -375,7 +419,7 @@ def slide(o,at,a,b,side,bare,leaves,tail,near,far,latch_z,far_z):
         o.rod('gate_brace','metal',whole(u,high if i<5 else low),whole(v,low if i<5 else high),.018)
     o.rod('gate_rail','metal',whole(q[1]-.15,1.64,.05),whole(w+2.48,1.64,.05),RAIL)
     mesh(o,whole.part(0,w),low,high,out=-.03)
-    sheet(o,whole.part(0,w),low,high,-.041)
+    hang(o,whole.part(0,w),low,high,-.041,1)
     for u in (w,whole.w-.33):
         # Rubber covers over the rollers, on the gate post beside them.
         o.rod('roller','iron',whole(u,low-.08),whole(u,low+.04),.1,n=16)
