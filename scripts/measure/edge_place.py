@@ -29,7 +29,7 @@ import shapely as sh
 import edge_ortho
 from mcity import WORK
 from mcity.layout import surfaces
-from components.roads.sidewalk.profile import height
+from components.road.sidewalk.profile import height
 
 STEP = .5                               # metres between samples along an edge
 ACROSS = np.arange(-1.3, 1.3, .01)      # the cross profile

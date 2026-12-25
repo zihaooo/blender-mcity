@@ -66,7 +66,7 @@ cv2.setNumThreads(1)
 
 def ground():
     """Asphalt and concrete that is driven on, without the rumble strip; the concrete alone; all paint."""
-    from components.roads.surface.rumble import constraints
+    from components.road.surface.rumble import constraints
     from mcity.layout import paint, surfaces
     base = surfaces()
     skip = ('curb', 'sidewalk', 'island', 'gravel', 'bridge', 'crossing', 'roundabout_blue')

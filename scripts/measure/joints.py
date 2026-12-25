@@ -27,9 +27,9 @@ from shapely.ops import substring
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT)]
 from mcity import BACKBONE
-from components.roads.surface.edges import DATA, knots, stations
-from components.roads.surface.layout import outlines
-from components.roads.joint.shapes import STEP, border, runs
+from components.road.surface.edges import DATA, knots, stations
+from components.road.surface.layout import outlines
+from components.road.detail.joint.shapes import STEP, border, runs
 
 HAND, FITTED = ROOT/'layout/pavement_joints.json', ROOT/'layout/fitted/pavement_joints.json'
 X0, Y0 = -52, -42            # south-west corner of the maps

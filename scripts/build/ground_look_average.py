@@ -1,4 +1,4 @@
-"""How far the patterns of mulch and dry earth (components/terrains/ground/look.py) move the light of their colour. Prints GAPS for that file.
+"""How far the patterns of mulch and dry earth (components/terrain/ground/look.py) move the light of their colour. Prints GAPS for that file.
 
 blender -b --python scripts/build/ground_look_average.py -- [--check] [--picture FILE.png]
 
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/build')]
 from mcity.blender import parts
 from mcity.blender.common import cycles
-from components.terrains.ground import look
+from components.terrain.ground import look
 
 SIZE, PIXELS = 8., 2000
 

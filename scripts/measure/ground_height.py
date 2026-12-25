@@ -29,8 +29,8 @@ import shapely as sh
 from scipy.spatial import cKDTree
 
 import edge_ortho
-from components.roads.sidewalk.profile import height
-from components.roads.surface.layout import surfaces
+from components.road.sidewalk.profile import height
+from components.road.surface.layout import surfaces
 from mcity import BACKBONE, WORK
 from mcity.ground import corrections
 

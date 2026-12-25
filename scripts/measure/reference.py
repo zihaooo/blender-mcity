@@ -10,7 +10,7 @@ import shapely as sh
 from mcity import ROOT, WORK
 from mcity.ground import surface
 from mcity.layout import surfaces, paint, outlines
-from components.roads.guardrail.layout import stations
+from components.road_protection.guardrail.layout import stations
 
 folder = ROOT / 'references/E3_wd6copcol'
 parser = argparse.ArgumentParser(description=__doc__)

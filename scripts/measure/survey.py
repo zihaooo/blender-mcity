@@ -1,5 +1,4 @@
 """Make a plan of above-ground evidence and index nearby camera views for survey."""
-import csv
 import json
 import cv2
 import numpy as np
@@ -36,8 +35,7 @@ def collect():
     (WORK/'survey_views.json').write_text(json.dumps(views))
 
 def heads():
-    with (ROOT/'components/traffic_lights/heads_map_xyz.csv').open() as f:
-        return list(csv.DictReader(f))
+    return json.loads((ROOT/'layout/placements/traffic_light_heads.json').read_text())
 
 def plan(bounds, step, scale, name):
     left,bottom,right,top=bounds
@@ -65,9 +63,9 @@ def plan(bounds, step, scale, name):
         if key=='ref': col=.4*col+135
         im[v,u]=col
     for row in heads():
-        x,y=pix(np.array([float(row['map_x']),float(row['map_y'])]))
+        x,y=pix(np.array(row['xyz'][:2]))
         cv2.circle(im,(x,y),3,(0,130,240),1)
-        if scale>9: cv2.putText(im,row['page_head'],(x+1,y+3),0,.35,(0,65,185),1,cv2.LINE_AA)
+        if scale>9: cv2.putText(im,str(row['id']),(x+1,y+3),0,.35,(0,65,185),1,cv2.LINE_AA)
     for i in range(left,right,step):
         x=(i-left)*scale
         im[:,x]=im[:,x]*.85

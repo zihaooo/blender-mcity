@@ -2,14 +2,14 @@
 
 
 def steps():
-    from components.roads.cover.model import covers
-    from components.roads.crack.model import cracks
-    from components.roads.dirt.model import dirt
-    from components.roads.joint.model import joints
-    from components.roads.marking.wear import wear
-    from components.roads.surface.gravel import stone
-    from components.roads.surface.look import dress
-    from components.terrains.ground.look import loose_ground
+    from components.road.cover.model import covers
+    from components.road.detail.crack.model import cracks
+    from components.road.detail.dirt.model import dirt
+    from components.road.detail.joint.model import joints
+    from components.road.marking.wear import wear
+    from components.road.surface.gravel import stone
+    from components.road.surface.look import dress
+    from components.terrain.ground.look import loose_ground
     return {'look': dress, 'gravel': stone, 'loose_ground': loose_ground, 'wear': wear, 'covers': covers, 'joints': joints, 'cracks': cracks,
             'dirt': dirt}
 

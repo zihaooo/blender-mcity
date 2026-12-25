@@ -25,7 +25,6 @@
 !/components/**/
 !/components/**/*.py
 !/components/**/README.md
-!/components/traffic_lights/heads_map_xyz.csv
 
 # Scripts, the workflow, and hand-authored viewer templates and map configs
 !/scripts/

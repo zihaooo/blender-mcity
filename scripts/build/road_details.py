@@ -11,10 +11,10 @@ sys.path[:0] = [str(ROOT/'src'), str(ROOT)]
 
 
 def main():
-    from components.roads.cover import shapes as cover
-    from components.roads.crack import shapes as crack
-    from components.roads.dirt import shapes as stain
-    from components.roads.joint import shapes as joint
+    from components.road.cover import shapes as cover
+    from components.road.detail.crack import shapes as crack
+    from components.road.detail.dirt import shapes as stain
+    from components.road.detail.joint import shapes as joint
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT/'work/road_details.npz')
     parser.add_argument('--only', nargs='*', help='cover, crack, joint, stain; the others are kept as they are in the file')

@@ -36,12 +36,11 @@ Keep both drives read-only. Check permanent features across dates and keep the J
    scene.cycles.device = 'GPU'
    ```
 2. **Mesh hierarchy by function.** Split every object into parts by what they do, and nest the parts in Blender
-   collections ("subfolders"). Example: `traffic_light/` → `pole/`, `head/`, `wire/`. The categories are in section 4.
+   collections ("subfolders"). Example: `traffic_control/signal/` → `support/`, `head/`, `wire/`. The categories are in section 4.
    More can be added when needed; record each addition in section 4.
 3. **Traffic-light heads (partially done):**
-   - Positions: `components/traffic_lights/heads_map_xyz.csv` (MAP frame) and the artifact "Mcity Traffic Lights",
-     https://claude.ai/artifact/R7VrC8urk5up94DWLErqGS. Both are approximate, so **refine every head against the
-     photos** (section 3.4).
+   - Positions: `layout/placements/traffic_light_heads.json`, every head refined against the photos (section 3.4). The artifact
+     "Mcity Traffic Lights", https://claude.ai/artifact/R7VrC8urk5up94DWLErqGS, shows the approximate ones it started from.
    - **All lamps are off for now.**
 4. **Three stages, in order:**
    - **Stage 1:** mesh and basic material (geometry, layout, flat or simple materials).
@@ -204,16 +203,10 @@ Keep both drives read-only. Check permanent features across dates and keep the J
 
 ### 3.4 Traffic lights
 
-- **`components/traffic_lights/heads_map_xyz.csv`:** the 73 heads in the MAP frame.
-  - Columns: `page_head` (id 0–72, as in the artifact), `search_head`, `map_x`, `map_y`, `map_z`,
-    `height_above_road_m`, `facing_deg` (compass bearing, 0 = north, 90 = east; empty when unknown), `seen_lit`,
-    `position_from`.
-  - **Approximate.** For example, head 50 is listed at (89.175, 160.088, 10.223) facing 284°, while its photo fit
-    (`references/head050_blender`) is (89.27, 160.08, 10.21) facing 272.5°. Refine every head's position and yaw
-    against its photos.
-- **Refined poses:** `layout/placements/traffic_light_heads.json` is the source of truth. The initial estimates from
-  `scripts/measure/s0_refine_heads.py` are superseded for five heads by matched views. Preserve rows with `matched_views`
-  when re-estimating poses. `eval/stage0/heads_fit.md` records the initial fits.
+- **Poses:** `layout/placements/traffic_light_heads.json` holds the 73 heads in the MAP frame and is the only source: `id` (0–72, as
+  in the artifact), `kind`, `xyz`, `facing_deg` (compass bearing, 0 = north, 90 = east). Preserve rows with `matched_views` when
+  re-estimating poses. `eval/stage0/heads_fit.md` records the initial fits. The approximate list they started from,
+  `heads_map_xyz.csv`, was taken out with v27 and is in git up to commit b9f091b.
 - **Head types found in the photos** (stage 0):
   - **cluster heads:** 37, 47, 52 and 54, on the y ≈ 195 span wire, are 3-lens cluster heads, not the vertical
     3-section head. They need their own component.
@@ -222,14 +215,14 @@ Keep both drives read-only. Check permanent features across dates and keep the J
 - **Artifact** https://claude.ai/artifact/R7VrC8urk5up94DWLErqGS (`data.json`): the same 73 heads, with per-head notes
   and photo lists. Its facing sources (`fs`: lit, lens, pole, several, unknown) are cached in
   `work/artifact_heads_meta.json`.
-  - Its `x`/`y` are pixels on a satellite image, not map coordinates; use the CSV for positions.
+  - Its `x`/`y` are pixels on a satellite image, not map coordinates.
   - Notes worth knowing:
     - heads 2, 3, 57, 60 and 61 are pedestrian signals;
     - 58/70/71 and 65/72/62 are each one pole with 3 heads facing N/E/S;
     - 59/63 are one pole with 4 heads.
-- **Head mesh** `components/traffic_lights/head/`: the Econolite 3-section 12 in polycarbonate head (built by
-  `econolite_head.py`).
-  - Files: `.blend`, `.glb` and `.npz`; a `_backplate` variant for heads 22 and 25; the old flat-lens version.
+- **Head mesh** `components/traffic_control/signal/head/model.py`: the 12 in polycarbonate head, built by code alone since v27.
+  - Our own model (user, 2026-12-25: no copyright issue): housing measured on our photos, visors and lenses from the makers' data sheets.
+    The earlier files are kept in `work/archive/signal_head/`, outside git.
   - Head frame: origin at the middle lens centre on the door face, x = facing, y = right as seen from the front, z = up.
     So the Blender yaw is `90° − facing_deg`.
   - The lamps are materials `lit_red`, `lit_amber` and `lit_green`, with node `lamp_strength`: 1.5 = on, 0 = off.
@@ -271,26 +264,34 @@ checks and the scores all read it; none has a list of its own. A new type is add
 Each physical instance is a parent Empty, `<type>_<id>`, at its real pose, with its parts as children, so that it can be
 moved and exported as a unit. It carries its type as the property `class`. Collections and types use singular lower_snake names.
 **Ids are fixed** in `layout/objects.csv` (name and place) and are never used again after an object was removed. Traffic-light
-heads keep the CSV's ids (`head_050`). The pieces of the ground and the woodland trees are numbered in order. Reusable
-assets live in `components/<category>/<type>/`; these folders sort code and do not follow the groups.
+heads keep the ids of the artifact (`head_050`). The pieces of the ground and the woodland trees are numbered in order.
 
-- `road/`: `intersection/`, `roundabout/`, `segment/`, `highway/`, `pad/` (the large paved test areas), `bridge/` (steel-grate
-  deck at x ≈ 89–97), `rail_track/` (near −19, 133 m), `curb/`, `sidewalk/`, `marking/`, `cover/` (manholes, hand holes, valve covers,
-  grates, inlets), `crack/`, `joint/`, `dirt/` (stains, tape). Cracks, joints and dirt are thin sheets on the paving; see `components/roads/lifts.py`
-  for their heights
-- `traffic_control/`: `signal_head/`, `signal_support/` (poles, mast arms, brackets), `signal_wire/`, `crossing_signal/`,
-  `sign/` (`stop/`, `warning/`, `regulatory/`, `guide/`, `overhead/`, `info/`, `construction/`, `post/`, `other/`),
-  `channelizer/` (drums, cones, dividers, delineators)
-- `road_protection/`: `guardrail/`, `barrier/`, `crash_cushion/` (with the sand barrels), `bollard/` (with post stubs)
-- `lighting/`: `pole/`, `arm/`, `luminaire/`, `banner/`
-- `roadside_unit/` (user, 2026-12-23): everything for V2X and sensing: `cabinet/`, `mount/`, `edge_device/` (the small boxes on
-  poles), `camera_fisheye/`, `camera_dome/`, `camera_bullet/`, `camera_detection/`, `lidar/`, `radar/`, `antenna/`. Nobody has
+**Code and collections have the same folders** (user, 2026-12-25): an object in the collection `<group>/<family>/` is built by
+`components/<group>/<family>/` or `components/<group>/<family>.py`. `scripts/check/verify.py` tests it. Where one builder makes several
+types, the field `code` in `classes.json` names its folder. Code that several groups use lies in `components/shared/`. What stands where
+is read from `layout/`; `scripts/build/` places it, furniture and equipment in `equipment.py`. The tree has twelve groups:
+
+- `road/`: `surface/` (`intersection/`, `roundabout/`, `segment/`, `highway/`, `pad/`: the large paved test areas, `bridge/`: steel-grate
+  deck at x ≈ 89–97, `rail_track/`: near −19, 133 m), `curb/`, `sidewalk/`, `marking/`, `cover/` (manholes, hand holes, valve covers,
+  grates, inlets), `detail/` (`crack/`, `joint/`, `dirt/`: stains, tape). The details are thin sheets on the paving; see
+  `components/road/lifts.py` for their heights
+- `traffic_control/`: `signal/` (`head/`, `support/`: poles, mast arms, brackets, `wire/`, `crossing/`: at the railway),
+  `sign/` (`regulatory/` with stop signs, `warning/`, `guide/` with overhead signs, `info/`, `construction/`, `post/`, `other/`),
+  `channelizer/` (drums, cones, dividers, delineators, sandbags)
+- `road_protection/`: `guardrail/`, `barrier/`, `crash_cushion/` (with the sand barrels), `bollard/` (with light bollards, guard posts, post stubs)
+- `roadside_unit/` (user, 2026-12-23): everything for V2X and sensing: `sensor/` (`camera_fisheye/`, `camera_dome/`, `camera_bullet/`,
+  `camera_detection/`, `lidar/`, `radar/`), `antenna/`, `edge_device/` (the small boxes on poles), `cabinet/`, `mount/`. Nobody has
   confirmed `lidar` and `radar`: they are read from the shape, and their parts carry `type_confirmed = False`.
-- `street_furniture/`: benches, chairs, tables, bins, racks, planters, mailbox, hydrants, parking meters
-- `equipment/`: utility poles, electric meter rack, pumps, snow maker, yard equipment
-- `structure/`: facades, tunnel, gantries, service yard, bus shelter, pavilion, water tower
-- `enclosure/`: fences and gates
-- `terrain/`: `ground/` (grass, gravel, beds, mulch, bare earth), `boulder/` (with the broken stone `riprap`)
+- `lighting/`: `pole/`, `arm/`, `luminaire/`, `banner/`
+- `utility/`: `power/` (transformers, switch racks, meters, power cabinets, risers), `water/` (hydrants, hose block, drain end), `pole/`
+  (utility poles, radio mast, poles beyond the fence)
+- `street_furniture/`: `seating/` (chairs, tables, benches), `planter/`, `amenity/` (bins, racks, mailbox, parking meters, call posts)
+- `structure/`: `town_front/` (the fronts of the town streets), `building/`, `tunnel/`, `frame/` (gantries, cantilever, test frames),
+  `foundation/` (footings and slabs that stand alone)
+- `enclosure/`: `fence/`, `gate/` (with key pads and light barrier)
+- `terrain/`: `ground/` (grass, gravel, beds, mulch, bare earth), `rock/` (boulders and the broken stone `riprap`), `edging/` (timber)
+- `misc/` (user, 2026-12-25): loose things that belong nowhere else: snow maker, pump trailer, covered unit, hoses, pipes, pail, steel
+  plates, loose block and board
 - `vegetation/`: `tree/`, `shrub/`, `woodland/` (beyond the fence), each with `wood/`, `leaves/` and `needles/`; `tall_grass/`, `lawn/`.
   `shrub/` also holds the type `vine` (vines on the perimeter fence). Hide every `leaves` collection for the bare trees of winter (section 7).
   - Leaves vary in colour within a plant. The strengths stand in `VARIATION` (`components/vegetation/tree/kinds/__init__.py`), chosen by the
@@ -312,7 +313,7 @@ edit it, and never let a script write into a hand-measured file. `src/mcity/plan
 | `classes.json`, `objects.csv` | the object types and their groups; the fixed ids and places of the objects |
 | `known_findings.json` | findings of `scripts/check/verify.py` that are accepted, with the reason |
 | `edges.json` | design outlines ("rings") of the road perimeter and the city blocks |
-| `road_edges.json` | the measured pavement edge as a smooth offset from each ring, curb-and-gutter widths (one value, or `[station, width]` knots where the gutter pan tapers), curb-top widths (also one value or knots), the curb height where it is not 11.5 cm (`height`), shoulder widths; `ends`: where a curb runs down to the road, with length and last height; `section`: the measured cross-sections; an upright curb has a rounded foot, or a sharp one (`square`) where its ring names it; `rolled`: the stretches with the wide rolled one; `returns`: curbs that turn into a walk or a bed and run down, with foot line, back and length of the run-out; `sunk`: hollows of the gutter at inlets, as the depth of the foot of the curb along the ring; read by `components/roads/surface/edges.py` |
+| `road_edges.json` | the measured pavement edge as a smooth offset from each ring, curb-and-gutter widths (one value, or `[station, width]` knots where the gutter pan tapers), curb-top widths (also one value or knots), the curb height where it is not 11.5 cm (`height`), shoulder widths; `ends`: where a curb runs down to the road, with length and last height; `section`: the measured cross-sections; an upright curb has a rounded foot, or a sharp one (`square`) where its ring names it; `rolled`: the stretches with the wide rolled one; `returns`: curbs that turn into a walk or a bed and run down, with foot line, back and length of the run-out; `sunk`: hollows of the gutter at inlets, as the depth of the foot of the curb along the ring; read by `components/road/surface/edges.py` |
 | `roads.json` | paved stubs, concrete areas, gravel track, beds and patches, walks, roundabouts, medians, intersections; `refuge_tactile`: the red plates in the paths through the medians; `ground_steps`: lines where the ground breaks (timber edge, sunken pad). The height fit and the mesh do not smooth across them |
 | `pedestrian.json` | curb ramps, red pads (given as an axis and size or as an outline, with the flush curb strip in front), median openings. `lift` holds the measured height of the front and back edge of each plate above street level, in metres; plates lie flush with the concrete around them. `flare`: for each side of a ramp the foot line and the top line between which concrete, curb and lawn rise to their full height, 0.2 to 0.4 m apart beside a lawn and 2 to 3 m on the paved corners of the town |
 | `ground_beds.json` | mulch and bare earth under trees and in lawns: outline, height, photos, how sure |
@@ -349,14 +350,14 @@ edit it, and never let a script write into a hand-measured file. `src/mcity/plan
 | `fitted/lawn_average.json` | the measured average colour of the lawn texture. Written by `scripts/build/lawn_average.py` |
 | `placements/facades.json` | openings, panels and trim of the building fronts |
 | `placements/fences.json` | fence posts and rails, gates, banners |
-| `placements/signal_supports.json`, `placements/traffic_light_heads.json` | signal posts, arms, span wires; `pedestals`: base and slab of each pedestal post; `traced`: cable coils as measured curves; the 73 heads |
+| `placements/signal_supports.json`, `placements/traffic_light_heads.json` | signal posts, arms, span wires; `pedestals`: base and slab of each pedestal post; `traced`: cable coils as measured curves; the 73 heads (section 3.4) |
 | `placements/devices.json`, `placements/equipment.json` | radios, cameras and sensors on poles; yard equipment |
 | `placements/water_tower.json` | the water tower north of the site: profile, painted outlines, letters, antennas; guessed parts are named in the file |
 | `placements/covered_unit.json` | shape and painted marks of the blue foam block, from its silhouettes in the photos of both drives |
 | `placements/far_buildings.json` | three buildings outside the fence that show above the trees; guessed sides are named in the file |
 
 Devices on street lamps: rows in `devices.json` keep the place of an upright column. `plumb()` and `follow()` in
-`components/street_lamps/pole/model.py` move them onto the measured, leaning one.
+`components/lighting/pole/model.py` move them onto the measured, leaning one.
 
 Measure ground edges on the orthophotos of `scripts/measure/edge_ortho.py`. Use road level for asphalt, gravel and paint, and
 the version 11.5 cm higher for curb tops and walks. The ground height must be right first: an edge read at a wrong height
@@ -371,7 +372,7 @@ A straight edge line beside a shaded pavement edge shows whether the traced edge
 Guardrails, barriers and manholes hide or imitate the edge of a shoulder. Read shoulders on strips that reach 4 to
 6 m from the asphalt, in both drives, before trusting a fit.
 `work/site.npz` and `work/foundations.npy` hold the bare ground. The height of curbs, walks, ramps and the lawn beside curbs comes on top of it, from
-`components/roads/sidewalk/profile.py`. The lawn lies level with the curb top at the curb and falls back to the ground within 1 m.
+`components/road/sidewalk/profile.py`. The lawn lies level with the curb top at the curb and falls back to the ground within 1 m.
 The height grid `work/foundations.npy` starts at (−75, −48) with 25 cm cells. Snakemake rebuilds it, and places the grass again, when a
 file changes that it depends on.
 Do not refit `road_grade.json` or `terrain_grade.json` under the present `ground_corrections.json`: empty it first, then measure and

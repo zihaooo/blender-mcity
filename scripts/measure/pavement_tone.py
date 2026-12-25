@@ -11,7 +11,7 @@ Steps, in this order; everything in between stands in work/tone:
     picture                              joins the drives, takes out shade, cracks, paint and covers, and writes the picture. The parts in
                                          layout/pavement_light_areas.json have a tone of their own; how much lighter each is than the rest of
                                          its material stands only in the .json ('level'), because a step would be blurred in the picture:
-                                         components/roads/surface/look.py puts it back inside the exact outline
+                                         components/road/surface/look.py puts it back inside the exact outline
     check   --material asphalt           compares it with the held-out July photos (drive "held"), which no other step reads
 
 fns is July, n24 November; use --gap 1 for July and 1.2 for November; held takes every held-out instant.
@@ -52,7 +52,7 @@ S = {}
 
 
 def material(label):
-    """Material of a kind of ground, as components/roads/surface/model.py gives it."""
+    """Material of a kind of ground, as components/road/surface/model.py gives it."""
     if label in TERRAIN or label == 'bridge':                            # the deck of the bridge is an open grate
         return ''
     if label in ('segment_concrete', 'highway_concrete'):
@@ -627,7 +627,7 @@ def fronts(before=.3, behind=3.):
     """The ground at and behind the building fronts, in metres from each: no camera sees it, and the foot of a light wall would pass for it."""
     import json
     for a, b, _, style in json.loads((ROOT/'layout/placements/site.json').read_text())['facades']:
-        a, b = np.array((b, a) if style == 'historic' else (a, b))       # as components/buildings/facade/model.py: the front is on the right
+        a, b = np.array((b, a) if style == 'historic' else (a, b))       # as components/structure/town_front/model.py: the front is on the right
         along = (b-a)/np.linalg.norm(b-a)
         side = np.array([along[1], -along[0]])
         yield np.array([a+before*side, b+before*side, b-behind*side, a-behind*side])

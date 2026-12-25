@@ -26,8 +26,8 @@ from scipy.ndimage import binary_dilation, median_filter
 from scipy.spatial import cKDTree
 
 import edge_ortho
-from components.roads.sidewalk.layout import ramp_scale
-from components.roads.surface.layout import openings, surfaces
+from components.road.sidewalk.layout import ramp_scale
+from components.road.surface.layout import openings, surfaces
 from mcity import BACKBONE, ROOT, n24
 from mcity.ground import surface
 

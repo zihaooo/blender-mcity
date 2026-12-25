@@ -1,43 +1,45 @@
 """Site-wide assembly order. Each type owns its own model."""
-from components.street_lamps.pole.model import lamps
-from components.street_lamps.globe.model import globes
-from components.roads.crossing.model import crossing
-from components.traffic_signs.channelizer.model import channelizers
-from components.traffic_signs.channelizer.divider import delineators, divider
-from components.traffic_signs.regulatory.model import markers
-from components.misc.boulder.model import stones
-from components.misc.riprap.model import riprap
-from components.misc.cabinet.model import cabinets
-from components.misc.hydrant.model import hydrants
-from components.misc.planter.model import planters
-from components.misc.pail.model import pails
-from components.misc.parking_meter.model import parking_meters
-from components.misc.post_stub.model import post_stubs
-from components.misc.street_furniture.model import furniture
-from components.misc.bollard.model import bollards
-from components.misc.pole_hardware.model import pedestrian_post, risers
-from components.misc.steel_plate.model import steel_plates
+from components.lighting.pole.model import lamps
+from components.lighting.pole.globe import globes
+from components.traffic_control.signal.crossing.model import crossing
+from components.road.surface.rail_track import track
+from components.traffic_control.channelizer.model import channelizers
+from components.traffic_control.channelizer.divider import delineators, divider
+from components.traffic_control.sign.regulatory.model import markers
+from components.terrain.rock.boulder import stones
+from components.terrain.rock.riprap.model import riprap
+from components.roadside_unit.cabinet.model import cabinets
+from components.utility.water.hydrant import hydrants
+from components.street_furniture.planter.model import planters
+from components.misc.pail import pails
+from components.street_furniture.amenity.parking_meter import parking_meters
+from components.road_protection.bollard.post_stub import post_stubs
+from components.road_protection.bollard.model import bollards
+from components.utility.power.pole_risers import risers
+from components.traffic_control.signal.support.pedestrian_post import pedestrian_post
+from components.misc.steel_plate import steel_plates
 from components.vegetation.tree.model import foliage
-from components.misc.utility_pole.model import poles
-from components.misc.blue_cabinet.model import blue_cabinets
-from components.buildings.swing_gate.model import gates
-from components.misc.snow_maker.model import snow_maker
-from components.misc.covered_unit.model import covered_unit
-from components.misc.radio.model import radios
-from components.misc.yard_equipment.model import yard_equipment
-from components.traffic_signs.warning.model import solar_crossings
-from components.traffic_signs.guide.model import street_names
-from components.traffic_signs.construction.model import work_zone
-from components.traffic_signs.post.model import posted
-from components.roads.guardrail.model import guardrails
-from components.roads.barrier.model import barriers
-from components.buildings.fence.model import fences
+from components.utility.pole.utility_pole import poles
+from components.roadside_unit.cabinet.blue_cabinet import blue_cabinets
+from components.enclosure.gate.swing_gate import gates
+from components.misc.snow_maker import snow_maker
+from components.misc.covered_unit import covered_unit
+from components.roadside_unit.mount.model import radios
+from equipment import furniture, yard_equipment
+from components.traffic_control.sign.warning.model import solar_crossings
+from components.traffic_control.sign.guide.model import street_names
+from components.traffic_control.sign.construction.model import work_zone
+from components.traffic_control.sign.post.model import posted
+from components.road_protection.guardrail.model import guardrails
+from components.road_protection.barrier.model import barriers
+from components.enclosure.fence.model import fences
 
 
 def build():
     lamps()
     globes()
     crossing()
+    track()
     channelizers()
     divider()
     delineators()

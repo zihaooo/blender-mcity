@@ -108,7 +108,7 @@ def meshes(s):
 
 @check
 def objects(s):
-    """Every object has a known type, lies in the collection of its type, and names the code that made it."""
+    """Every object has a known type, lies in the collection of its type, and names the code that made it, which lies in the folder of the same name."""
     for o in s.roots:
         kind = o['class']
         if kind not in CLASSES:
@@ -119,6 +119,11 @@ def objects(s):
             yield o.name, 'has no parts'
         if not (ROOT/str(o.get('source'))).is_file():
             yield o.name, f"names a source that does not exist: {o.get('source')}"
+        elif kind in CLASSES:
+            deep = 1 if group(kind, o.name) == 'misc' else 2                # components/<group>/<family>/... or components/<group>/<family>.py
+            made = '/'.join(Path(o['source']).with_suffix('').parts[1:1+deep])
+            if made not in ('/'.join(group(kind, o.name).split('/')[:deep]), CLASSES[kind].get('code')):
+                yield o.name, f"is made by {o['source']}, outside the folder of its collection {group(kind, o.name)}"
     for o in s.meshes:
         if set(s.groups[o]) & UNCONFIRMED and o.get('type_confirmed') is not False:
             yield o.name, 'is of a type nobody confirmed, but is not marked so'

@@ -14,7 +14,7 @@ from crossing_review import SITE, SIZE, SCALE, measure
 from object_views import Drive, photo
 from mcity import ROOT
 
-from components.traffic_signs.warning.graphics import ARROW
+from components.traffic_control.sign.warning.graphics import ARROW
 
 
 def main():

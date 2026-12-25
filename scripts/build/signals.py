@@ -1,9 +1,9 @@
 """Build surveyed heads and connect every head to a support."""
 import json
 from mcity.blender.parts import base, placements
-from components.traffic_lights.head.model import heads_model
-from components.traffic_lights.wire.model import spans
-from components.traffic_lights.pole.model import hardware
+from components.traffic_control.signal.head.model import heads_model
+from components.traffic_control.signal.wire.model import spans
+from components.traffic_control.signal.support.model import hardware
 
 
 def build():

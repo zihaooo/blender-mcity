@@ -10,8 +10,8 @@ import numpy as np
 import shapely as sh
 
 from mcity import ROOT, WORK
-from components.roads.marking.model import MARKINGS
-from components.roads.marking.stencils import place
+from components.road.marking.model import MARKINGS
+from components.road.marking.stencils import place
 
 PPM = 25
 BOX_SCALE = .16161  # MAP metres per pixel of the submitted overview

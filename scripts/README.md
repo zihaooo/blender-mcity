@@ -19,7 +19,8 @@ The steps and their limits are in `workflow/`. Snakemake is installed on its own
 | `score/` | render a scene and compare it with the photographs | `scene/`, `data/`, `layout/rulers/` | `eval/` |
 | `archive/` | tools of versions 1 to 16, no longer used | | |
 
-Code that several scripts share lies in `src/mcity/`, code for Blender in `src/mcity/blender/`, one model per object type in `components/`.
+Code that several scripts share lies in `src/mcity/`, code for Blender in `src/mcity/blender/`, one model per object type in `components/`, in
+the folders of the collections. `build/equipment.py` places furniture and equipment, `build/roadside.py` calls everything beside the road in order.
 
 ## Files in `work/` that a build needs
 

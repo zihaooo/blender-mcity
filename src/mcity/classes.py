@@ -6,9 +6,9 @@ from mcity import ROOT
 DATA = json.loads((ROOT/'layout/classes.json').read_text())
 CLASSES, DEVICES = DATA['classes'], DATA['roadside_unit']
 GROUPS = list(dict.fromkeys([*(c['group'] for c in CLASSES.values()), *DATA['part_groups'],
-                             *(f'roadside_unit/{k}' for k, d in DEVICES.items() if d['devices'])]))
-UNCONFIRMED = {f'roadside_unit/{k}' for k, d in DEVICES.items() if d.get('confirmed') is False}
-_device = {name: f'roadside_unit/{k}' for k, d in DEVICES.items() for name in d['devices']}
+                             *(d['group'] for d in DEVICES.values() if d['devices'])]))
+UNCONFIRMED = {d['group'] for d in DEVICES.values() if d.get('confirmed') is False}
+_device = {name: d['group'] for d in DEVICES.values() for name in d['devices']}
 
 
 def family(name):
@@ -28,8 +28,7 @@ def group(kind, name=None):
 def device_group(kind, own=None):
     """Collection of a device on a pole. own: its type where that differs from its shape."""
     if own:
-        assert own in DEVICES, own
-        return f'roadside_unit/{own}'
+        return DEVICES[own]['group']
     if kind in DATA['pole_fittings']:
         return DATA['pole_fittings'][kind]
     if kind not in _device:

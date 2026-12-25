@@ -174,7 +174,7 @@ def vine(place):
 
 
 def foliage():
-    from components.backgrounds.tree_line.model import woodland
+    from components.vegetation.woodland.model import woodland
     plan = vegetation()
     for row in plan['inside']:
         plant('tree', row, plan['leaning'])

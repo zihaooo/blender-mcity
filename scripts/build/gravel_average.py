@@ -1,5 +1,5 @@
 """How bright each mix of stones, dust and earth in the gravel is by itself. Writes layout/fitted/gravel_average.json: `mix`, the fit of this
-brightness (terms() in components/roads/surface/gravel.py), `colour`, which brings the stone to `reference` of layout/gravel.json where
+brightness (terms() in components/road/surface/gravel.py), `colour`, which brings the stone to `reference` of layout/gravel.json where
 the brightness is 1, and `average`, the colour over the whole site.
 
 blender -b --python scripts/build/gravel_average.py -- [--check]
@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/build')]
 from mcity.blender import parts
 from mcity.blender.common import cycles
-from components.roads.dirt.model import linear
-from components.roads.surface import gravel
+from components.road.detail.dirt.model import linear
+from components.road.surface import gravel
 
 HIGH, WIDE = (420., 3500), (245., 2042)                # metres and pixels
 LUMA = np.array([.2126, .7152, .0722])
@@ -30,7 +30,7 @@ LUMA = np.array([.2126, .7152, .0722])
 
 def ground():
     import build
-    from components.roads.surface.model import build_surfaces
+    from components.road.surface.model import build_surfaces
     bpy.ops.wm.read_factory_settings(use_empty=True)
     parts.make_collections(bpy.context.scene)
     build.PALETTE.update(parts.palette)

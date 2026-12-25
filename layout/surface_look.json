@@ -1,5 +1,5 @@
 {
-  "note": "Look of the pavement materials, read by components/roads/surface/look.py. The average colours stay those of the palette. After a change run scripts/build/surface_average.py.",
+  "note": "Look of the pavement materials, read by components/road/surface/look.py. The average colours stay those of the palette. After a change run scripts/build/surface_average.py.",
   "values": {
     "stone_size": "distance between stones, metres", "stone": "contrast of the stones, share of the average", "stone_hue": "tint of single stones, reddish to greyish",
     "sand": "contrast of fine grains, sand_per_metre of them", "spots": "of the mottle: largest spots per metre, number of sizes (each half the one before), strength of a size against the one before",

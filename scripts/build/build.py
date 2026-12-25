@@ -100,7 +100,7 @@ def main():
     parts.make_collections(scene)
     scene['library'] = opts.label
     import details, signals, structures, roadside
-    from components.roads.surface.model import build_surfaces
+    from components.road.surface.model import build_surfaces
     PALETTE.update(parts.palette)
     parts.materials.update({name: material(name) for name in PALETTE})
     environment(scene, build_surfaces())

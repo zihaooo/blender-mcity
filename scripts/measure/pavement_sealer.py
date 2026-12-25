@@ -2,7 +2,7 @@
 
 July gives the shape. A dark area counts as sealer where November shows it darker than the pavement beside it too, or where it lies on a sealed line of
 layout/fitted/pavement_cracks.json or layout/pavement_cracks.json. So forks, strands and ends are drawn as they are in the photos. Sealed lines without an
-outline because the July photos show the place too coarsely are marked: components/roads/crack/shapes.py draws them as strips of their width.
+outline because the July photos show the place too coarsely are marked: components/road/detail/crack/shapes.py draws them as strips of their width.
 
     pavement_sealer.py --maps DIR [--jobs 3]           writes layout/fitted/pavement_sealer.json and pavement_sealer_tone.png
     pavement_sealer.py --maps DIR --at x y ...         only the tiles that hold these points; the other tiles and the tone stay as they are
@@ -29,7 +29,7 @@ sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/measure')]
 import pavement_cracks as traced   # noqa: E402
 from pavement_cracks import MAP as R, X0, X1, Y0, Y1, fill   # noqa: E402
 
-TILE, EDGE = 32, 2                            # metres; the tiles of components/roads/crack/shapes.py, so an outline ends on their borders and goes on beyond
+TILE, EDGE = 32, 2                            # metres; the tiles of components/road/detail/crack/shapes.py, so an outline ends on their borders and goes on beyond
 AROUND = .25                                  # the pavement within this distance is the measure for dark, metres
 DARK, WORN = .65, .78                         # light at the edge of the sealer as a share of the pavement: fresh sealer, most worn sealer
 SIDE = .05                                    # the pavement right beside the sealer: spread of the mean, metres
@@ -313,7 +313,7 @@ def tile(job):
 
 def prepare(opts):
     """The known sealed lines with the zone around each, what is dropped by hand, and the pavement."""
-    from components.roads.crack.shapes import bare_edges, lines
+    from components.road.detail.crack.shapes import bare_edges, lines
     road, concrete, _ = traced.ground()
     hand = json.loads((ROOT/'layout/pavement_cracks.json').read_text())
     rows = [(line, row) for line, row in lines() if row['kind'] == 'sealed']

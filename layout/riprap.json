@@ -1,5 +1,5 @@
 {
- "about": "Broken stone along the ditch at the south drain, read by components/misc/riprap/model.py and scripts/measure/riprap_top.py. Outlines are [s, d] in metres: s runs from the front of the concrete pipe end towards the road, d across the ditch towards the fence. origin: MAP x, y of s = d = 0; along: direction of s.",
+ "about": "Broken stone along the ditch at the south drain, read by components/terrain/rock/riprap/model.py and scripts/measure/riprap_top.py. Outlines are [s, d] in metres: s runs from the front of the concrete pipe end towards the road, d across the ditch towards the fence. origin: MAP x, y of s = d = 0; along: direction of s.",
  "origin": [-13.27, -44.7],
  "along": [0.591, 0.807],
  "middle": [-11.5, -42.3, -2.4],

@@ -25,7 +25,7 @@ from scipy import sparse
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
-from components.roads.surface.layout import LAYOUT, surfaces
+from components.road.surface.layout import LAYOUT, surfaces
 from ground_height import drawn, error
 from mcity import BACKBONE, ROOT, n24
 from mcity.ground import corrections, surface

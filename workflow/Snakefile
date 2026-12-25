@@ -88,7 +88,7 @@ rule lawn_average:
 rule gravel_average:
     """How far the pattern of the crushed stone moves its average colour."""
     input:
-        'scripts/build/gravel_average.py', 'components/roads/surface/gravel.py', 'components/roads/surface/model.py', 'layout/gravel.json', 'src/mcity/blender/nodes.py',
+        'scripts/build/gravel_average.py', 'components/road/surface/gravel.py', 'components/road/surface/model.py', 'layout/gravel.json', 'src/mcity/blender/nodes.py',
         rules.ground.output
     output: 'layout/fitted/gravel_average.json'
     resources: mem_mb=8000, gpu=1
@@ -100,7 +100,7 @@ PICTURES = [f'layout/fitted/{name}' for name in ('pavement_tone.jpg', 'scrapes_s
 rule surface_average:
     """How far the patterns of asphalt and concrete move their average colours."""
     input:
-        'scripts/build/surface_average.py', 'components/roads/surface/look.py', 'components/roads/surface/model.py', 'src/mcity/blender/nodes.py', 'layout/surface_look.json',
+        'scripts/build/surface_average.py', 'components/road/surface/look.py', 'components/road/surface/model.py', 'src/mcity/blender/nodes.py', 'layout/surface_look.json',
         'layout/pavement_joints.json', 'layout/pavement_light_areas.json', 'layout/fitted/pavement_tone.jpg', 'layout/fitted/pavement_tone.json',
         'layout/fitted/scrapes.json', 'layout/fitted/scrapes_street.jpg', 'layout/fitted/scrapes_apron.jpg',
         rules.ground.output
@@ -115,8 +115,7 @@ rule build:
         PICTURES, 'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
         rules.ground.output, rules.road_details.output, rules.lawn.output, rules.lawn_average.output, rules.gravel_average.output,
         rules.surface_average.output, rules.tall_grass.output,
-        'work/s_iter.json', 'sky/mcity_sky.blend', 'components/traffic_lights/head/econolite_3x12.npz',
-        'components/traffic_lights/head/econolite_3x12_backplate.npz'
+        'work/s_iter.json', 'sky/mcity_sky.blend'
     output: SCENE+'.blend'
     log: SCENE+'.log'
     resources: mem_mb=16000

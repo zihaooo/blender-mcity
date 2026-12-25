@@ -60,7 +60,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', default=ROOT/'layout/fitted/terrain_grade.json')
     opts = parser.parse_args()
-    from components.roads.surface.layout import surfaces
+    from components.road.surface.layout import surfaces
     layers = surfaces()
     wide = layers['gravel'].buffer(-1.3).buffer(1.35)
     paved = sh.union_all([*(v for k, v in layers.items() if k not in ('grass', 'gravel', 'mulch', 'bare_earth')), wide])

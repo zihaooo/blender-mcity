@@ -1,10 +1,10 @@
 """How much paint is left on every marking, read from single July photos and packed into one picture of masks.
 
-  photos   unrolls every stroke of components/roads/marking/model.py along its centreline from the closest July photos, relative to the
+  photos   unrolls every stroke of components/road/marking/model.py along its centreline from the closest July photos, relative to the
            pavement beside it. Strokes that July does not show in full are read in November too. The result stays in the folder
            work/paint_wear.
   pack     turns it into coverage (0 bare, 1 full paint) and writes layout/fitted/paint_wear.png and .json, read by
-           components/roads/marking/wear.py. The film is measured against the pavement of its place in the scene: pack again when
+           components/road/marking/wear.py. The film is measured against the pavement of its place in the scene: pack again when
            layout/fitted/pavement_tone.jpg or .json or layout/pavement_light_areas.json has changed.
 
 Shade and exposure cancel, because each pixel is divided by the pavement within about 15 cm in the same photo.
@@ -38,7 +38,7 @@ REACH, PHOTOS, TRIES = 11., 6, 14 # metres; photos for one piece; more than so m
 COLOURS = dict(white='ebe6e1', yellow='deab71', yellow_bright='f0c757', yellow_deep='e29c42', yellow_pale='eac297',
                blue_paint='8fd1e8', black_paint='433e40',
                asphalt='7b716a', concrete='9a9286', gutter='9a9286', blue='252938')       # as in the scene; wear.py compares the paints
-LANE = 'a29787', ('highway_concrete', 'segment_concrete')       # the concrete of streets and highway has a colour of its own (components/roads/surface/model.py)
+LANE = 'a29787', ('highway_concrete', 'segment_concrete')       # the concrete of streets and highway has a colour of its own (components/road/surface/model.py)
 GLARE = .01                     # colourless light that paint and pavement reflect besides their colour, from sound lines in 23 renders of the scene
 EDGE_BLUR = 1.6                 # a photo blurs the edge of a stroke by about this many pixels of a strip
 SHARPER = 1.                    # how much of that is taken back where paint is nearly gone
@@ -425,7 +425,7 @@ def current(path, shape):
 
 
 def photos(opts):
-    from components.roads.marking.model import strokes
+    from components.road.marking.model import strokes
     from mcity.ground import surface
     cv2.setNumThreads(1)
     opts.work.mkdir(parents=True, exist_ok=True)
@@ -831,7 +831,7 @@ def pieces(name, axis, width, r):
 
 def pack(opts):
     """All masks in one picture, red the shape and green the film, and the place of every stroke in it."""
-    from components.roads.marking.model import strokes, tones
+    from components.road.marking.model import strokes, tones
     every, toned = [r for r in strokes() if r[1] in SIGN], tones()
     tone = pavement_tone()
     rows = [(r, load(opts.work, r, tone)) for r in every]

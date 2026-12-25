@@ -1,7 +1,7 @@
 """Pale scrapes on the concrete of the town street and on the apron of the southern roundabout, read from close July photos.
 
 Writes one picture for each place, layout/fitted/scrapes_street.jpg and scrapes_apron.jpg, with their places in scrapes.json; read by
-components/roads/surface/look.py. 2 cm a pixel, row 0 = north. 128 = as light as the 10 cm around it, else the factor is value/128: the
+components/road/surface/look.py. 2 cm a pixel, row 0 = north. 128 = as light as the 10 cm around it, else the factor is value/128: the
 average brightness of the place stays in pavement_tone.jpg. No light, shade or exposure is in it, because every photo is divided by its
 own surroundings. Joints, paint, covers and shade are left even.
 """

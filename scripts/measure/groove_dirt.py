@@ -4,7 +4,7 @@ The rows of single slabs lie up to 7 cm beside the rule of rumble_strip, so each
 Every place is compared with the lane beside it, so the light of the day, the darkening of the lens and the seams between photos cancel out.
 What the cleaner ridges nearby show counts as clean concrete. Places in the shadow of a gantry, at the seam of two photos or below an object take the
 median of their neighbours.
-Writes layout/fitted/groove_dirt.json, laid by components/roads/dirt/shapes.py. Run it again after a change of rumble_strip in layout/roads.json.
+Writes layout/fitted/groove_dirt.json, laid by components/road/detail/dirt/shapes.py. Run it again after a change of rumble_strip in layout/roads.json.
 """
 import argparse
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from components.roads.surface.rumble import PLAN, centre, grooves
+from components.road.surface.rumble import PLAN, centre, grooves
 from mcity import ROOT
 
 CORNER, RES = (-52, -42), 80

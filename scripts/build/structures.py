@@ -1,19 +1,19 @@
 """Assemble the surveyed structures and distant landmarks."""
 from mcity.blender.parts import site
-from components.buildings.facade.model import facade
-from components.buildings.facade.link import end_wall
-from components.buildings.tunnel.model import tunnel
-from components.buildings.gate_shed.model import gate_shed
-from components.buildings.service_yard.model import service_yard
-from components.buildings.bus_stop.model import shelter
-from components.buildings.pavilion.model import pavilion
-from components.buildings.container_shed.model import container_shed
-from components.buildings.gantry.model import gantry
-from components.buildings.cantilever.model import cantilever
-from components.buildings.test_frame.model import frames
-from components.backgrounds.water_tower.model import water_tower
-from components.backgrounds.far_building.model import far_buildings
-from components.backgrounds.far_post.model import far_posts
+from components.structure.town_front.model import facade
+from components.structure.town_front.link import end_wall
+from components.structure.tunnel.model import tunnel
+from components.structure.building.gate_shed import gate_shed
+from components.structure.building.service_yard import service_yard
+from components.structure.building.bus_stop import shelter
+from components.structure.building.pavilion import pavilion
+from components.structure.building.container_shed import container_shed
+from components.structure.frame.gantry import gantry
+from components.structure.frame.cantilever import cantilever
+from components.structure.frame.test_frame import frames
+from components.structure.building.water_tower import water_tower
+from components.structure.building.far_building import far_buildings
+from components.utility.pole.far_post import far_posts
 
 
 def build():

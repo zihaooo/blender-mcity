@@ -1,4 +1,4 @@
-"""How far the patterns of components/roads/surface/look.py move the average colour of each pavement material. Writes
+"""How far the patterns of components/road/surface/look.py move the average colour of each pavement material. Writes
 layout/fitted/surface_average.json: factors that bring the average back to the palette.
 
 blender -b --python scripts/build/surface_average.py -- [--check]
@@ -21,8 +21,8 @@ sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/build')]
 from mcity.blender import parts
 from mcity.blender.common import cycles
 import build
-from components.roads.surface import look
-from components.roads.surface.model import build_surfaces
+from components.road.surface import look
+from components.road.surface.model import build_surfaces
 
 HIGH, WIDE = (420., 3500), (245., 2042)                # metres and pixels
 

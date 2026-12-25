@@ -3,9 +3,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from components.roads.surface.layout import LAYOUT, EDGES, SITE, curve, rounded, disk, perimeter, surfaces
-from components.roads.marking.model import paint
-from components.roads.sidewalk.profile import height
+from components.road.surface.layout import LAYOUT, EDGES, SITE, curve, rounded, disk, perimeter, surfaces
+from components.road.marking.model import paint
+from components.road.sidewalk.profile import height
 
 
 def outlines(layers):

@@ -12,11 +12,11 @@ from scipy.sparse.csgraph import connected_components
 from mcity import BACKBONE, WORK
 from mcity.ground import corrections, cover_spots, reach, share, surface
 from mcity.layout import LAYOUT, SITE, surfaces, paint, perimeter
-from components.roads.sidewalk.layout import path_scale, ramp_folds, ramp_scale, verify_crossings
-from components.roads.sidewalk.profile import height as surface_height
-from components.roads.surface import rumble
-from components.roads.surface.layout import CURB, curb_lines, curb_scale, curb_share, openings, return_scale, rolled_rings, slab_folds, sunk
-from components.terrains.ground import beds
+from components.road.sidewalk.layout import path_scale, ramp_folds, ramp_scale, verify_crossings
+from components.road.sidewalk.profile import height as surface_height
+from components.road.surface import rumble
+from components.road.surface.layout import CURB, curb_lines, curb_scale, curb_share, openings, return_scale, rolled_rings, slab_folds, sunk
+from components.terrain.ground import beds
 
 
 LAWN = 1.
