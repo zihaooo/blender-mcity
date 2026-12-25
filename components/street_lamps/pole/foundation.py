@@ -2,7 +2,7 @@
 from math import cos, pi, sin
 from functools import lru_cache
 from mathutils.bvhtree import BVHTree
-from mcity.blender.parts import Matrix, ROOT, np
+from mcity.blender.parts import Matrix, ROOT, Vector, np
 from components.roads.sidewalk.profile import height
 
 
@@ -28,18 +28,28 @@ def grade(o):
     return rise
 
 
+def lean(o,shift,foot,head):
+    """Move all parts sideways in proportion to their height above `foot`: by nothing there, by `shift` (MAP x and y) at `head`."""
+    shift = o.inv @ Vector((*shift,0))
+    at = lambda z: shift*max(z-foot,0)/(head-foot)
+    for verts,_ in o.parts.values():
+        verts[:] = [Vector(p)+at(p[2]) for p in verts]
+    for child in o.obj.children:
+        child.location += at(child.location.z)
+
+
 def pier(o,height,radius,depth=.18,path=None):
     bevel = .016
     o.post('foot','concrete',0,0,-depth,height-bevel,radius,n=48,path=path)
     o.post('chamfer','concrete',0,0,height-bevel,height,radius,radius-bevel,48,path)
 
 
-def anchor(o,x,y,seat,top,r,mat='zinc'):
-    """Bolt through a raised plate. Lower nut supports the plate across the air gap."""
-    o.post('stud',mat,x,y,seat-.014,top+2.7*r,r,n=12)
-    for z in (top+.32*r,top-.034-1.83*r):
+def anchor(o,x,y,seat,top,r,mat='zinc',plate=.034,end=None):
+    """Bolt through a raised plate. Lower nut supports the plate across the air gap. end: height of its tip above the plate."""
+    o.post('stud',mat,x,y,seat-.014,top+(2.7*r if end is None else end),r,n=12)
+    for z in (top+.32*r,top-plate-1.83*r):
         o.post('anchor_nut','metal',x,y,z,z+1.51*r,1.74*r,n=6)
-    for z in (top,top-.034-.32*r):
+    for z in (top,top-plate-.32*r):
         o.post('washer',mat,x,y,z,z+.32*r,1.96*r,n=20)
 
 
@@ -71,21 +81,3 @@ def cast_base(o,label,material,profile,n=32,path=None):
             a,b = k+i,k+(i+1)%n
             faces.append((a,b,b+n,a+n))
     o.add(label,material,vertices,faces,path)
-
-
-# Shared by the pedestrian signals and solar warning assemblies.
-def pedestal(o,base,mat,path=None):
-    profile = [(0,.228),(.037,.228),(.046,.217),(.051,.192),(.060,.190),
-               (.073,.206),(.091,.205),(.105,.182),(.120,.148),(.145,.118),
-               (.172,.099),(.308,.086),(.321,.092),(.349,.091),(.361,.073),(.393,.065)]
-    cast_base(o,'pedestal',mat,[(base+h,r) for h,r in profile],16,path)
-    for j in range(4):
-        a = pi/4+j*pi/2
-        x,y = .202*cos(a),.202*sin(a)
-        o.post('washer','zinc',x,y,base+.038,base+.043,.019,n=16,path=path)
-        o.post('stud','metal',x,y,base+.043,base+.061,.013,n=6,path=path)
-    for j in range(8):
-        a = pi*j/4
-        o.rod('rib',mat,(.143*cos(a),.143*sin(a),base+.12),
-              (.086*cos(a),.086*sin(a),base+.31),.012,.006,n=8,path=path)
-    o.post('collar',mat,0,0,base+.358,base+.373,.079,n=32,path=path)

@@ -3,7 +3,9 @@
 Heights are absolute, and every foot runs below the ground, because the lawn is raised beside the curb.
 Dimensions in metres.
 """
-from components.street_lamps.pole.foundation import cast_base
+from components.traffic_lights.head.pedestrian import TALL, pedestrian
+from components.traffic_lights.pole import cast_base
+from components.traffic_lights.pole.framing import GAP, frame
 from components.traffic_signs.panel.model import panel, rectangle
 from mcity.blender.parts import Instance, Matrix, Vector, cos, direction, np, pi, sin, site
 
@@ -75,8 +77,11 @@ def guy(o, row):
     o.rod('strain_insulator','aluminium',strain-axis*.09,strain+axis*.09,.048,n=12)
     line = (anchor-b).normalized()
     t = (row['guard']-row['strut'][1][2])/line.z
-    o.rod('guard','post_yellow',b+line*t,anchor-line*.12,.024,n=12)
-    o.rod('anchor','metal',anchor-line*.14,anchor+line*.35,.015,n=10)
+    o.rod('guard','divider_yellow',b+line*t,anchor-line*row['guard_start'],.0165,n=14)
+    socket = anchor-line*row['guard_start']
+    o.rod('anchor_socket','metal',socket+line*.125,socket+line*.03,.011,.017,n=10)
+    o.rod('anchor_socket','metal',socket+line*.03,socket,.017,.012,n=10)
+    o.rod('anchor','metal',socket,anchor+line*.35,.009,n=10)
 
 
 def weatherhead(o, head, out, r, pipe):
@@ -114,40 +119,24 @@ def weatherhead(o, head, out, r, pipe):
 def pedestrian_post():
     """Aluminium post on an octagonal cast base, with one 16 in pedestrian head and a push button."""
     row = site['pedestrian_post']
-    (x,y,seat),top,bearing = row['foot'],row['top'],row['bearing']
+    (x,y,seat),bearing = row['foot'],row['bearing']
     pole,face = 'traffic_control/signal_support','traffic_control/signal_head'
     o = Instance('pedestrian_post',(x,y,seat),direction(bearing))
-    top -= seat
-    o.post('foot','concrete',0,0,-.45,-.014,.31,n=48)
-    o.post('chamfer','concrete',0,0,-.014,0,.31,.295,48)
-    profile = [(0,.236),(.04,.236),(.046,.226),(.078,.222),(.084,.2),(.1,.168),(.128,.13),(.17,.108),(.312,.097),
-               (.318,.103),(.328,.103),(.33,.087),(.355,.087),(.358,.062)]
-    cast_base(o,'pedestal','cast_alloy',profile,8)
-    o.post('shaft','aluminium',0,0,.35,top,.054,n=28)
-    # Clamshell bracket: a collar on the post top, a band lower down and two arms to the case.
+    x,y,wide = row['slab']
+    centre = o.local((x,y,seat))
+    cast_base.slab(o,0,centre.x,centre.y,wide,.45)
+    z = cast_base.octagon(o,0,row['turn']*pi/180-direction(bearing))
     head = o.local(row['head'])
-    mid = head.z
-    o.post('collar','iron',0,0,top-.02,top+.15,.071,n=24)
-    o.post('collar_cap','iron',0,0,top+.15,top+.175,.071,.05,n=24)
-    for z in (7.965,8.075):
-        o.post('strap','aluminium',0,0,z-seat-.011,z-seat+.011,.0565,n=28)
+    o.post('shaft','aluminium',0,0,z,head.z+TALL/2+GAP-.09,.057,n=32)
     # The post leans a little; the head and the button are measured where they are.
     lean = o.inv@Vector((*row['lean'],0))
     for verts,_ in o.parts.values():
         verts[:] = [Vector(v)+lean*max(0,v[2]) for v in verts]
-    hx,hy = head.x-.01,head.y
-    for z in (8.535,7.965):
-        z -= seat
-        o.rod('arm','iron',lean*z+Vector((0,.04,z)),(hx,hy+.03,z),.024,n=14)
-        o.post('elbow','iron',hx,hy,min(z,mid),max(z,mid),.03,n=14)
-        o.post('hub','iron',hx,hy,z-.035,z+.035,.04,n=16)
-    w,h = .455,.405
-    panel(o,'case','gold',-.165,0,rectangle(w-.006,h-.006,.05),depth=.163,rotation=Matrix.Identity(3),origin=head,path=face)
-    panel(o,'lens','iron',-.002,0,rectangle(w-.03,h-.03,.035),depth=.015,rotation=Matrix.Identity(3),origin=head,path=face)
-    panel(o,'shade','iron',-.006,0,rectangle(w,h,.048),depth=.05,rotation=Matrix.Identity(3),origin=head,path=face,
-          holes=[rectangle(w-.036,h-.036,.032)])
-    for z in np.linspace(-h/2+.035,h/2-.035,15):
-        o.box('louvre','slate',head+Vector((.022,0,z)),(.036,w-.04,.002),path=face)
+    # The same head, cap and arms as at the signal posts.
+    pedestrian(o,head,face)
+    hold = head-Vector((.083,0,0))
+    rise = Vector((0,0,TALL/2-.006))
+    frame(o,lambda z: lean*z+Vector((0,0,z)),lambda z: .057,[(hold+rise,hold-rise)],'iron',capped=True)
     # Button and its instruction sign, turned to the crosswalk on the north side.
     yaw = direction(8)-direction(bearing)
     turn = Matrix.Rotation(yaw,3,'Z')

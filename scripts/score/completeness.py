@@ -58,7 +58,7 @@ def evidence(opts):
         near = np.argsort(reach)[:6]
         O.append([ids[k] for k in near]+[-1]*(6-len(near)))
     X, C = np.array(X), np.array(C)
-    paved = sh.union_all([g for k, g in surfaces().items() if k not in ('grass', 'gravel', 'island', 'terrain')])
+    paved = sh.union_all([g for k, g in surfaces().items() if k not in ('grass', 'gravel', 'island', 'terrain', 'mulch', 'bare_earth')])
     sh.prepare(paved)
     tone = C.astype(float)
     green = (2*tone[:, 1]-tone[:, 0]-tone[:, 2])/np.maximum(tone.sum(1), 1) > .06

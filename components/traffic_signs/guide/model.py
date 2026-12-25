@@ -55,20 +55,31 @@ def inscription(o,x,z,label,side,rot,seat=(0,0,0)):
         panel(o,'arrow','white',x,z,[place(centre+hand*((u-v)*k-.0103),(u+v)*k-.0053) for u,v in shape],side,rotation=rot)
 
 
-def bracket(o,z,rot,up=False):
-    """Cast saddle that grips the edge of a blade, held by four screws."""
+def bracket(o,edge,rot,up=False):
+    """Cast saddle on the edge of a blade: two cheeks 14 cm long that reach 23 mm over the edge, with a recessed screw near
+    each end and two rivets between. Measured at g4041/1, g4043/1 and N24 408/1, 2337/4, 4481/1, 6554/1."""
     s = -1 if up else 1   # The jaws point to the blade.
-    o.box('saddle','cast_alloy',rot @ Vector((0,0,z)),(.032,.14,.026),rot,'traffic_control/sign/post')
-    for y in (-.055,-.022,.022,.055):
-        for side in (-1,1):
-            a = rot @ Vector((side*.016,y,z+s*.003))
-            o.rod('screw','zinc',a,a+rot @ Vector((side*.004,0,0)),.0055,n=8,path='traffic_control/sign/post')
+    path = 'traffic_control/sign/post'
+    x = .0105
+    o.box('saddle','cast_grey',rot @ Vector((0,0,edge+s*.0085)),(2*x,.14,.029),rot,path)
+    for side in (-1,1):
+        for y in (-.044,.044):
+            a = rot @ Vector((side*x,y,edge+s*.0105))
+            o.rod('recess','iron',a,a+rot @ Vector((side*.0004,0,0)),.0055,n=12,path=path)
+        for y in (-.016,.016):
+            a = rot @ Vector((side*x,y,edge+s*.007))
+            o.rod('rivet','zinc',a,a+rot @ Vector((side*.0012,0,0)),.004,.003,n=10,path=path)
 
 
 def cap(o,z):
-    """Cast cap between the square post and the saddle of a blade whose lower edge is at z."""
-    turn = Matrix.Identity(3)
-    o.box('cap','cast_alloy',(0,0,z-.036),(.051,.053,.056),turn,'traffic_control/sign/post')
+    """Cast cap between the square post and the saddle of a blade whose lower edge is at z. A set screw in each side."""
+    path = 'traffic_control/sign/post'
+    half = .031
+    o.box('cap','cast_grey',(0,0,z-.0305),(2*half,2*half,.049),path=path)
+    for i in range(4):
+        rot = Matrix.Rotation(i*pi/2,3,'Z')
+        a = rot @ Vector((half,.008,z-.035))
+        o.rod('recess','iron',a,a+rot @ Vector((.0004,0,0)),.0035,n=12,path=path)
 
 
 def blade(o,z,label,turn=0,back=None,plain=False,seats=((0,0,0),(0,0,0))):
@@ -130,7 +141,7 @@ def street_names():
             (bolted if [x,y] in site['bolted_posts'] else mount)(o,low-.02)
             cap(o,low)
             before = count(o)
-            bracket(o,low+.002,still)
+            bracket(o,low,still)
             blade(o,z,label,seats=seats)
             hang(o,before,z,roll,slide)
         if cross==['parallel_parking']:
@@ -148,9 +159,11 @@ def street_names():
                 o.rod('bolt','zinc',a,a+turn @ Vector((.006,0,0)),.0085,.006,n=16,path='traffic_control/sign/regulatory')
         elif cross:
             quarter = Matrix.Rotation(pi/2,3,'Z')
-            bracket(o,z+HEIGHT/2-.002,still,True)
+            bracket(o,z+HEIGHT/2,still,True)
+            # Round hub that joins the two saddles, N24 5469/4.
+            o.rod('hub','cast_grey',(0,0,z+HEIGHT/2+.006),(0,0,z+.25-HEIGHT/2-.004),.032,.013,n=24,path='traffic_control/sign/post')
             before = count(o)
-            bracket(o,z+.25-HEIGHT/2+.002,quarter)
+            bracket(o,z+.25-HEIGHT/2,quarter)
             blade(o,z+.25,cross[0],pi/2,plain=True)
             hang(o,before,z+.25-HEIGHT/2,*across,axis='Y')
         o.finish()

@@ -33,7 +33,7 @@ from mcity.ground import corrections, surface
 STEP, X, Y = .25, (-60, 200), (-55, 375)
 ROAD = ('segment', 'highway', 'pad_', 'intersection', 'roundabout', 'crossing', 'bridge')
 WRONG, NEAR = .04, 4.5
-ROUGH = .02     # the same on pavement that was found to be wrong
+ROUGH = .02     # the same on pavement that was found to be wrong; a box may name its own limit as sixth value
 PAVING = 15.    # pavement bends this much less than soil
 BLADES = .025   # photos of a small dense lawn agree on its blades, this much above the soil (footings of two poles)
 
@@ -177,9 +177,10 @@ def fit(p, free, known, base, stiff, fade):
     return rest.reshape(free.shape)
 
 
-def field(p, solid, walk, grid, base, stiff, fade, road, feet, kept=None):
+def field(p, solid, walk, grid, base, stiff, fade, limit, feet, kept=None):
     """Walks first, then the ground beside them, which meets the walks at their corrected height.
     The feet of the fences help where something is to be corrected; alone they correct nothing.
+    limit: smallest error at each of the points that is corrected.
     kept: present corrections, when only the ground beside the walks is to change."""
     on = sh.contains_xy(walk, *p[:, :2].T)
     out = np.zeros(solid.shape)
@@ -190,7 +191,7 @@ def field(p, solid, walk, grid, base, stiff, fade, road, feet, kept=None):
         if mine is on and kept is not None:
             continue
         q = p[mine]
-        wrong = cKDTree(q[abs(q[:, 2]) > np.where(road(q), ROUGH, WRONG), :2])
+        wrong = cKDTree(q[abs(q[:, 2]) > limit(q), :2])
         near = wrong.query(np.stack(grid, -1).reshape(-1, 2), distance_upper_bound=NEAR)[0].reshape(solid.shape) < NEAR
         new = fit(q if mine is on else np.r_[q, feet], area & near & ~solid, out, base, stiff, fade)
         out = np.where(paved & ~solid, new, 0.) if mine is on else new
@@ -226,7 +227,7 @@ def main():
     for box in hand['pavement']:  # the road itself is wrong here
         solid &= ~sh.contains_xy(sh.box(*box[:4]), gx, gy)
     at = np.stack([gx, gy], -1)
-    base = surface(hump=False)(at)-corrections()(at[..., ::-1])   # the fit must not round off the slab
+    base = surface(hump=False, covers=False)(at)-corrections()(at[..., ::-1])   # the fit must not round off the slab or the spots at covers
     poses = np.load(BACKBONE/'sfm_full.npz')['world_from_cam0']
     heading = poses[cKDTree(poses[:, :2, 3]).query(at.reshape(-1, 2))[1], :2, 2]
     heading = (heading/np.linalg.norm(heading, axis=1)[:, None]).reshape(*solid.shape, 2)
@@ -236,7 +237,8 @@ def main():
     stiff = stiffness(heading, opts.across, opts.along, firm)
     walk = sh.union_all([s for k, s in layers.items() if k.startswith(('sidewalk', 'gravel') if opts.lawn_only else 'sidewalk')])
     sh.prepare(walk)
-    road = lambda p: np.any([sh.contains_xy(sh.box(*b[:4]), *p[:, :2].T) for b in hand['pavement']], axis=0)
+    limit = lambda p: np.min([np.where(sh.contains_xy(sh.box(*b[:4]), *p[:, :2].T), b[5] if len(b) > 5 else ROUGH, WRONG)
+                              for b in hand['pavement']], axis=0)
     single = np.r_[anchors(hand['heights'], drawn), anchors(hand['bare'], surface())]
     things = np.array([o[1:3] for o in json.loads(opts.objects.read_text())] if opts.objects else np.empty((0, 2)), float)
     p = combine(opts.readings, layers, things)
@@ -251,7 +253,7 @@ def main():
     p = p[(p[:, 0] > X[0]) & (p[:, 0] < X[1]-1) & (p[:, 1] > Y[0]) & (p[:, 1] < Y[1]-1)]
     if opts.check:
         fold = np.random.default_rng(0).integers(0, 5, len(p))
-        held = [weights(p[fold == k], solid.shape) @ field(p[fold != k], solid, walk, (gx, gy), base, stiff, opts.fade, road, feet).ravel() for k in range(5)]
+        held = [weights(p[fold == k], solid.shape) @ field(p[fold != k], solid, walk, (gx, gy), base, stiff, opts.fade, limit, feet).ravel() for k in range(5)]
         e = np.concatenate([p[fold == k, 2]-h for k, h in enumerate(held)])
         wrong = abs(p[:, 2]) > .05
         order = np.concatenate([np.flatnonzero(fold == k) for k in range(5)])
@@ -259,7 +261,7 @@ def main():
               f' where the ground is off by more than 5 cm: {np.median(abs(e[wrong[order]]))*100:.1f} cm, before {np.median(abs(p[wrong, 2]))*100:.1f} cm')
         return
     p = np.r_[p, single]
-    out = field(p, solid, walk, (gx, gy), base, stiff, opts.fade, road, feet, corrections()(at[..., ::-1]) if opts.lawn_only else None)
+    out = field(p, solid, walk, (gx, gy), base, stiff, opts.fade, limit, feet, corrections()(at[..., ::-1]) if opts.lawn_only else None)
     if opts.only:
         away = np.full(gx.shape, np.inf)
         for x0, y0, x1, y1 in opts.only:

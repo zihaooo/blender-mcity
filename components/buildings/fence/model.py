@@ -4,12 +4,14 @@ Pipe sizes are standard sizes, matched to edge-to-edge widths in close July view
 posts 4 in, rails 1 5/8 in. The mesh is 9-gauge wire in 2 in diamonds. Seen from the road the order is post, rail, mesh, cloth."""
 import json
 from mcity.blender.parts import Instance, Vector, angle, ground, np, placements
+from components.buildings.swing_gate.model import hinge, turned
 
 UP = Vector((0,0,1))
 FACE = 2.36       # top rail above the bottom edge
 MID = 1.18        # middle rail
 LINE,END = .0365,.0508
 RAIL,STILE = .021,.024
+BAR = .03         # from the skin of a gate post or stile to the flat bar that holds the end of the mesh
 DIAMOND = .0718   # width of one diamond
 WIRE = .0021
 MESH,CLOTH = -.041,-.052     # behind the post axis, seen from the road
@@ -68,18 +70,25 @@ def fence(name,run,standing):
         t,v = ((xy[j+1]-xy[j])/(s[j+1]-s[j]) for j in (k-1,k))
         return max(0.,-out*side*(t[0]*v[1]-t[1]*v[0])/(1+t@v))
 
+    o.smooth |= {'post','cap','rail','rail_end','transom','band','gate_frame','gate_brace','gate_cap','hinge','bolt','drop_rod','chain'}
     gates = run.get('gates',[])
     cloth,bare = run.get('cloth',[]),run.get('bare',[])
     closed = [(s[i],s[j]) for i,j,*_ in gates]
     bays = [*closed,*((s[i],s[i+1]) for i in run.get('open',[]))]       # no rails and no mesh here
     ends = {*run.get('ends',[]),*(k for g in gates for k in g[:2])}
     high = {k for g in gates for k in g[:2]}
+
+    def size(k):
+        return END if k in ends and k not in run.get('slim',[]) else LINE
+
     for i,(q,(x,y),z) in enumerate(zip(s,xy,top)):
         if any(a+.01<q<b-.01 for a,b in closed) or any(np.hypot(x-u,y-v)<.1 for u,v in standing):
             continue
         standing.append((x,y))
         # Posts stand on their own ground, which may lie below the screen.
-        post(o,at(q),min(z-FACE-.05,ground(x,y)-.12)-(z-FACE),i in ends,.12 if i in high else .06)
+        cap = run.get('caps',{}).get(str(i),z+(.1 if i in high else .088))
+        post(o,at(q),min(z-FACE-.05,ground(x,y)-.25)-(z-FACE),i in ends,cap-z,i in high,size(i))
+    fitted = {s[k]: size(k)+BAR for k in high}       # here the mesh ends beside the post
     for i,j in run.get('braces',[]):
         # A thin truss rod from the foot of an end post to the middle rail at the next post.
         bay = Bay(at(s[i]),at(s[j]),side if j>i else -side)
@@ -91,9 +100,13 @@ def fence(name,run,standing):
         if b-a<.02 or inside(mid,bays):
             continue
         bay = Bay(at(a+1e-4),at(b-1e-4),side)
+        u,v = fitted.get(a,0),bay.w-fitted.get(b,0)
         for h in (FACE,MID):
-            o.rod('rail','metal',bay(0,h),bay(bay.w,h),RAIL)
-        mesh(o,bay,-.05,FACE+.045,a)
+            o.rod('rail','metal',bay(u,h),bay(v,h),RAIL)
+        for q,way in ((u,1),(v,-1)):
+            if 0<q<bay.w:
+                fittings(o,bay,q,way)
+        mesh(o,bay.part(u,v),-.05,FACE+.045,a+u)
         if inside(mid,bare):
             continue
         if any(abs(mid-g)<.03 for g in run.get('gaps',[])):
@@ -106,8 +119,8 @@ def fence(name,run,standing):
             continue
         # Loose cloth hangs on the road side and hides the posts.
         out = .062 if inside(mid,cloth) else CLOTH
-        first = lap(a,out)
-        panel = bay.part(-first,bay.w+lap(b,out))
+        first = lap(a,out)-u
+        panel = bay.part(-first,v+lap(b,out))
         fallen = [g for g in run.get('sag',[]) if g[0]<b and a<g[1]]
         if fallen:
             u,v,deep = fallen[0]
@@ -120,29 +133,53 @@ def fence(name,run,standing):
             p,q = at(u,h,.05),at(v,h,.05)
             o.beam('banner','banner_blue' if tone else 'banner',p+tall/2*UP,q+tall/2*UP,.008,tall)
     for shape in run.get('torn',[]):
-        front = [at(q,h,.07) for q,h in shape]
-        back = [at(q,h,.06) for q,h in shape]
+        around = sum(q*v-u*h for (q,h),(u,v) in zip(shape,[*shape[1:],shape[0]]))
+        near,far = (.07,.06) if around*side<0 else (.06,.07)
+        front = [at(q,h,near) for q,h in shape]
+        back = [at(q,h,far) for q,h in shape]
         n = len(shape)
         o.add('loose_banner','banner',front+back,[tuple(range(n)),tuple(range(2*n-1,n-1,-1)),
               *[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
     for i,j,kind,*more in gates:
-        kinds[kind](o,at,s[i],s[j],side,inside((s[i]+s[j])/2,bare),*more)
+        leaves = [(k,at(s[k]),size(k),run.get('leaves',{}).get(str(k))) for k in (i,j)]
+        kinds[kind](o,at,s[i],s[j],side,inside((s[i]+s[j])/2,bare),leaves,*more)
     o.finish()
     for part in o.obj.children:
         if part.name.split('.')[0].endswith('_mesh'):
             part['hide_in_measurement_passes'] = True      # the scores measure the cloth behind the wire
 
 
-def post(o,p,foot,end,rise):
-    """Pipe with a cap. End posts carry the bands that hold the mesh."""
-    r = END if end else LINE
-    top = FACE+(rise if end else .01)
-    o.rod('post','metal',p+UP*foot,p+UP*top,r,n=16)
-    o.rod('cap','zinc',p+UP*(top-.03),p+UP*top,r+.005,n=16)
-    o.rod('cap','zinc',p+UP*top,p+UP*(top+.028),r+.005,r*.45,16)
-    if end:
-        for h in np.linspace(.2,FACE-.2,7):
-            o.rod('band','zinc',p+UP*(h-.011),p+UP*(h+.011),r+.004,n=16)
+def post(o,p,foot,end,rise,gate=False,r=LINE):
+    """Pipe with a pressed cap, whose top lies `rise` above the top rail. End posts carry the bands that hold the mesh."""
+    top = p+UP*(FACE+rise)
+    if not end:
+        top = p+UP*(FACE+.038)
+        o.rod('post','metal',p+UP*foot,top-UP*.028,r,n=16)
+        o.rod('cap','zinc',top-UP*.058,top-UP*.028,r+.005,n=16)
+        o.rod('cap','zinc',top-UP*.028,top,r+.005,r*.45,16)
+        return
+    o.rod('post','metal',p+UP*foot,top-UP*.021,r,n=20)
+    flat = r/END
+    turned(o,'cap','zinc',top,[(r+.002,-.045),(r+.002,-.0215),(r+.0055,-.0205),(r+.0045,-.0155),(.043*flat,-.008),(.026*flat,-.0028),(.01*flat,0)],20)
+    for h in (*BANDS,FACE,MID) if gate else np.linspace(.2,FACE-.2,7):
+        o.rod('band','zinc',p+UP*(h-.011),p+UP*(h+.011),r+.004,n=16)
+
+
+BANDS = (.16,.46,.69,.91,1.38,1.76,2.16)
+
+
+def fittings(o,bay,u,way):
+    """End of a fence bay beside a gate post: cups on the rails, the flat bar in the mesh and the ears of the bands."""
+    for h in (FACE,MID):
+        o.rod('rail_end','zinc',bay(u-way*.004,h),bay(u+way*.045,h),RAIL+.0025,n=12)
+        o.beam('band','zinc',bay(u-way*(BAR+.004),h),bay(u,h),.006,.022)
+    bar(o,bay,u,-.03,FACE+.02,MESH)
+    for h in BANDS:
+        o.beam('band','zinc',bay(u-way*(BAR+.004),h,MESH*.5),bay(u+way*.006,h,MESH),.006,.022)
+
+
+def bar(o,bay,u,low,high,out):
+    o.beam('tension_bar','zinc',bay(u,low,out),bay(u,high,out),.016,.005)
 
 
 def mesh(o,bay,low,high,start=0.,out=MESH):
@@ -181,84 +218,153 @@ def hang(o,bay,low,high,out,steps=12):
     o.add('screen','cloth',verts,faces)
 
 
-def leaf(o,bay,low=.04,high=FACE-.04,mid=1.16,bare=False,braces=1,front=False,pivot=None):
-    """Welded gate leaf, hinged at u = 0: two stiles, an upright in the middle and braces from the corners at the hinge.
-    With `front` the cloth hangs on the road side between the stiles. pivot is the lower end of the gate post."""
-    for h in (low,mid,high):
-        o.rod('gate_frame','metal',bay(0,h),bay(bay.w,h),RAIL)
-    for u in (0,bay.w):
-        o.rod('gate_frame','metal',bay(u,low-.05),bay(u,high+.04),STILE)
-        o.rod('gate_cap','zinc',bay(u,high+.04),bay(u,high+.06),STILE+.004,.012)
+def leaf(o,support,side,bare=False,braces=True,front=False):
+    """Gate leaf as measured: two stiles, three rails, with `braces` an upright in the middle and braces from the corners at the
+    hinges. With `front` the cloth hangs on the road side between the stiles. support: number, foot and radius of the gate post
+    and the row of the leaf. Returns the lower rail as a bay and the height of a MAP Z above it."""
+    _,pole,radius,spec = support
+    ends = [o.local((*spec[k],z)) for k,z in zip(('stile','free'),spec['low'])]
+    bay = Bay(*ends,side)
+    drop = o.local((*spec['stile'],0)).z
+    top,mid = ([z-low for z,low in zip(spec[k],spec['low'])] for k in ('top','mid'))
+
+    def on(u,h,out=0.):
+        """h: heights at the hinge and at the free end."""
+        return bay(u,h[0]+(h[1]-h[0])*u/bay.w,out)
+
+    for h in ((0,0),mid,top):
+        o.rod('gate_frame','metal',on(0,h),on(bay.w,h),RAIL,n=16)
+    for p,tip in zip(ends,spec['tips']):
+        tip = Vector((p.x,p.y,tip+drop))
+        o.rod('gate_frame','metal',p-UP*.105,tip-UP*.02,STILE,n=16)
+        turned(o,'gate_cap','zinc',tip,[(STILE+.001,-.034),(STILE+.001,-.019),(STILE+.0024,-.0178),(STILE+.0013,-.0115),(.0195,-.0048),(.011,-.001),(.004,0)],16)
+        for h in (.28,.72,1.66):
+            o.rod('band','zinc',p+UP*(h-.011),p+UP*(h+.011),STILE+.0035,n=12)
     if braces:
-        o.rod('gate_frame','metal',bay(bay.w/2,low),bay(bay.w/2,high),RAIL)
-        for h in (low,high):
-            o.rod('gate_brace','metal',bay(0,h),bay(bay.w/2,mid),.018)
-    for h in (low+.16,high-.16):
-        o.rod('hinge','zinc',bay(0,h-.045),bay(0,h+.045),STILE+.008)
-        o.beam('hinge','zinc',(bay(-.12,0) if pivot is None else pivot)+UP*h,bay(0,h),.03,.05)
-    mesh(o,bay,low,high,out=-.03)
+        half = bay.w/2
+        o.rod('gate_frame','metal',on(half,(0,0)),on(half,top),RAIL,n=16)
+        o.rod('gate_brace','metal',bay(STILE+.02,.056),on(half,[h-.03 for h in mid]),.018)
+        o.rod('gate_brace','metal',on(STILE+.02,[h-.045 for h in top]),on(half,[h+.03 for h in mid]),.018)
+    # The hinges: a strap round post and stile, or two clamps with a pin between them. The lower one sits just below the frame.
+    stile = ends[0]
+    if 'strap' in spec:
+        for z in (spec['strap']+drop,stile.z-.035):
+            hinge(o,pole,stile,z)
+    else:
+        for z in (spec['clamp']+drop,stile.z-.072):
+            clamp(o,pole,stile,z,radius)
+    high = min(top)
+    inner = bay.part(BAR+STILE,bay.w-BAR-STILE)
+    mesh(o,inner,0,high,out=-.03)
+    for u in (0,inner.w):
+        bar(o,inner,u,.0,high,-.028)
+    if front or not bare:
+        out = .034 if front else -.041
+        low = .055 if front else 0
+        cloth(o,inner,low,[h+(.025 if front else 0) for h in (top[0]+(top[1]-top[0])*(BAR+STILE)/bay.w,top[1]-(top[1]-top[0])*(BAR+STILE)/bay.w)],out)
+    return bay,lambda z: z-spec['low'][0]
+
+
+def cloth(o,bay,low,high,out):
+    """Cloth of a leaf, whose upper edge need not run parallel to its lower one."""
+    hang(o,bay,low,lambda u: high[0]+(high[1]-high[0])*u/bay.w,out,1)
+
+
+def clamp(o,pole,stile,z,radius):
+    """Hinge of two clamps: a pin on the clamp of the post carries the ear on the clamp of the stile."""
+    p,q = Vector((pole.x,pole.y,z)),Vector((stile.x,stile.y,z))
+    t = (q-p).normalized()
+    n = t.cross(UP)
+    o.rod('hinge','zinc',p-UP*.022,p+UP*.022,radius+.005,n=16)
+    o.rod('hinge','zinc',q-UP*.032,q+UP*.032,STILE+.005,n=16)
+    pin = p+t*(radius+.022)
+    o.rod('hinge','zinc',pin-UP*.032,pin+UP*.026,.009,n=10)
+    o.beam('hinge','zinc',pin-t*.02,pin+t*.006,.026,.03)
+    o.beam('hinge','zinc',pin+UP*.004,q-t*(STILE-.004)+UP*.004,.022,.022)
+    for c,r in ((p,radius),(q,STILE)):
+        # The ears of the clamp on the road side, with their bolt.
+        e = c+n*(r+.014)
+        o.beam('hinge','zinc',e-n*.012-UP*.017,e-n*.012+UP*.017,.016,.024)
+        o.rod('bolt','zinc',e-t*.02,e+t*.02,.0065,n=6)
+
+
+def pair(o,at,a,b,side,bare,leaves,front=False):
+    """Two closed leaves with a fork latch, a chain and a drop rod at their free stiles."""
+    for support,face in zip(leaves,(side,-side)):
+        leaf(o,support,face,bare,front=front)
+    p,q = (o.local((*k[3]['free'],k[3]['low'][1])) for k in leaves)
+    latch = Bay(p,q,side)
+    q.z = p.z
+    latch.t,latch.w = (q-p).normalized(),(q-p).length
+    latch.n = latch.t.cross(UP).normalized()*-side
     if front:
-        sheet(o,bay.part(.05,bay.w-.05),low+.06,high,.034)
-    elif not bare:
-        sheet(o,bay,low,high,-.041)
+        # A finger that ends in the air and a bar into the lock on the other stile.
+        o.rod('latch','zinc',latch(.045,1.215),latch(latch.w,1.235),.011,n=10)
+        o.beam('latch','zinc',latch(0,1.05),latch(latch.w,1.055),.03,.036)
+        o.beam('latch','zinc',latch(-.038,1.055,.004),latch(.038,1.055,.004),.075,.075)
+        o.rod('drop_rod','zinc',latch(latch.w+STILE+.012,-.14),latch(latch.w+STILE+.012,1.19),.009,n=8)
+        return
+    # The latch hangs on the first stile and lies on the second one with its lock.
+    o.beam('latch','zinc',latch(-.03,.945,.036),latch(latch.w+.075,1.055,.036),.012,.058)
+    o.beam('latch','zinc',latch(latch.w+.065,1.065,.042),latch(latch.w+.115,1.085,.042),.05,.062)
+    for u,h in ((0,.945),(latch.w,1.02)):
+        o.rod('latch','zinc',latch(u,h-.02),latch(u,h+.02),STILE+.005,n=12)
+    links = [latch(u,h,.03) for u,h in ((-.05,1.19),(0,1.145),(latch.w*.5,1.13),(latch.w-.01,1.175),(latch.w+.04,1.225))]
+    o.tube('chain','zinc',links,.0075,6)
+    o.rod('drop_rod','iron',latch(latch.w-.06,-.13,-.045),latch(latch.w-.06,1.33,-.045),.011,n=8)
+    for h in (.25,1.27):
+        o.beam('drop_rod','iron',latch(latch.w-.06,h,-.045),latch(latch.w+.01,h,-.02),.02,.02)
 
 
-def pair(o,at,a,b,side,bare,meet=.5,tops=(FACE-.04,FACE-.04),front=False,gap=.15):
-    """Two closed leaves with a fork latch between their free stiles. gap: distance between the axes of these."""
-    m = a+(b-a)*meet
-    for (u,v),top,face in zip(((a+.15,m-gap/2),(b-.15,m+gap/2)),tops,(side,-side)):
-        leaf(o,Bay(at(u),at(v),face),high=top,bare=bare,front=front)
-    latch = Bay(at(m-gap/2-.015),at(m+gap/2+.015),side)
-    for h,tall in ((.98,.05),(1.12,.05)):
-        o.beam('latch','zinc',latch(-.02,h,.03),latch(latch.w+.02,h,.03),.02,tall)
-    o.beam('latch','zinc',latch(.03,.94,.035),latch(latch.w-.03,1.08,.035),.012,.05)
-    o.rod('drop_rod','zinc',latch(latch.w+.02,-.06,.035),latch(latch.w+.02,1.22,.035),.009,n=8)
-
-
-def swung(o,at,a,b,side,end):
-    """A leaf that stands open: the gate post at a and the plane of the leaf. end gives the place of the free end and,
-    if it hangs lower than the hinge, how much."""
-    p = at(a)
-    hinge = p+(at(b)-p).normalized()*.1
-    e = o.local((*end[:2],0))
-    e.z = p.z-(end[2] if len(end)>2 else 0)
-    return p,Bay(hinge,e,side)
-
-
-def drive(o,at,a,b,side,bare,near,far):
+def drive(o,at,a,b,side,bare,leaves):
     """Two leaves that stand open into the yard."""
-    for q,r,end,face in ((a,b,near,side),(b,a,far,-side)):
-        p,bay = swung(o,at,q,r,face,end)
-        leaf(o,bay,.06,FACE+.02,1.18,bare,pivot=p)
+    for support,face in zip(leaves,(side,-side)):
+        leaf(o,support,face,bare)
 
 
-def foot(o,at,a,b,side,bare,bar='iron'):
+def foot(o,at,a,b,side,bare,leaves,bar_colour='iron'):
     """Pedestrian gate: a low leaf under two transoms, with a kick plate and a push bar."""
     frame = Bay(at(a),at(b),side)
-    for h in (FACE-.02,2.23):
-        o.rod('transom','metal',frame(0,h),frame(frame.w,h),RAIL)
-    mesh(o,frame,2.23,FACE+.03)
-    bay = Bay(at(a+.1),at(b-.1),side)
-    leaf(o,bay,.02,2.10,1.22,bare,braces=0)
-    o.beam('gate_plate','aluminium' if bare else 'white',bay(-.03,.92,.03),bay(bay.w+.03,.92,.03),.012,.6)
-    o.beam('push_bar',bar,bay(bay.w*.18,1.0,.075),bay(bay.w*.94,1.0,.075),.05,.055)
-    o.beam('push_bar',bar,bay(bay.w*.9,1.0,.06),bay(bay.w*1.04,1.0,.06),.07,.13)
+    u,v = leaves[0][2]+BAR,frame.w-leaves[1][2]-BAR
+    for h in (FACE,FACE-.125):
+        o.rod('transom','metal',frame(u,h),frame(v,h),RAIL)
+        for q,way in ((u,1),(v,-1)):
+            o.rod('rail_end','zinc',frame(q-way*.004,h),frame(q+way*.045,h),RAIL+.0025,n=12)
+            o.beam('band','zinc',frame(q-way*(BAR+.004),h),frame(q,h),.006,.022)
+    mesh(o,frame.part(u,v),FACE-.16,FACE+.045)
+    hung = 0 if leaves[0][3] or not leaves[1][3] else 1
+    support = leaves[hung]
+    if support[3] is None:
+        # Too far from the cameras to measure the leaf: it takes the usual place and heights.
+        a,b = (o.start+o.inv.transposed()@frame(u,0) for u in (leaves[0][2]+.07,frame.w-leaves[1][2]-.06))
+        rows = {k: [a.z+h,b.z+h] for k,h in (('tips',FACE-.18),('top',FACE-.235),('mid',1.25),('low',.05))}
+        support = (*support[:3],dict(stile=a[:2],free=b[:2],clamp=a.z+1.9,**rows))
+    bay,height = leaf(o,support,side if hung==0 else -side,bare,braces=False)
+    spec = support[3]
+    low,high = (height(z) for z in spec.get('plate',[spec['low'][0]+.6,spec['low'][0]+1.2]))
+    o.beam('gate_plate','aluminium' if bare else 'white',bay(-.03,(low+high)/2,.03),bay(bay.w+.03,(low+high)/2,.03),.012,high-low)
+    h = height(spec.get('bar',spec['low'][0]+.97))
+    o.beam('push_bar',bar_colour,bay(bay.w*.18,h,.075),bay(bay.w*.94,h,.075),.05,.055)
+    o.beam('push_bar',bar_colour,bay(bay.w*.9,h,.06),bay(bay.w*1.04,h,.06),.07,.13)
 
 
-def ajar(o,at,a,b,side,bare,end):
+def ajar(o,at,a,b,side,bare,leaves):
     """The leaf of a narrow gate, standing open about the post at a, with a sign on its mesh."""
-    p,bay = swung(o,at,a,b,side,end)
-    leaf(o,bay,.06,FACE,1.27,bare,braces=0,pivot=p)
-    o.beam('gate_plate','white',bay(bay.w/2-.13,1.64,-.045),bay(bay.w/2+.13,1.64,-.045),.008,.22)
+    bay,_ = leaf(o,leaves[0],side,bare,braces=False)
+    o.beam('gate_plate','white',bay(bay.w/2-.13,1.535,-.045),bay(bay.w/2+.13,1.535,-.045),.008,.18)
 
 
-def slide(o,at,a,b,side,bare,tail,near,far):
+def slide(o,at,a,b,side,bare,leaves,tail,near,far,latch_z,far_z):
     """Cantilever gate of five bays; three open bays of `tail` metres hang behind the opening as a counterweight.
 
-    The leaf runs in front of the fence, `near` metres at the latch and `far` metres at its other end."""
-    low,high = .04,FACE
+    The leaf runs in front of the fence, `near` metres at the latch and `far` metres at its other end.
+    It hangs nearly level: `latch_z` and `far_z` are the MAP heights of its upper rail at the two gate posts."""
+    low,high = .04,2.24
     leaf_end = b+tail
-    whole = Bay(at(a,0,near),at(leaf_end,0,far),side)
+    ends = at(a,0,near),at(leaf_end,0,far)
+    for p,q in zip(ends,(a,leaf_end)):
+        p.z = o.local((0,0,latch_z+(far_z-latch_z)*(q-a)/(b-a)-high)).z
+    whole = Bay(*ends,side)
     w = whole.w*(b-a)/(leaf_end-a)
     q = [*np.linspace(.03,w,6),*np.linspace(w,whole.w,4)[1:]]
     for h in (low,high):
@@ -267,7 +373,7 @@ def slide(o,at,a,b,side,bare,tail,near,far):
         o.rod('gate_frame','metal',whole(u,low),whole(u,high),STILE)
     for i,(u,v) in enumerate(zip(q,q[1:])):
         o.rod('gate_brace','metal',whole(u,high if i<5 else low),whole(v,low if i<5 else high),.018)
-    o.rod('gate_rail','metal',whole(q[1]-.15,1.745,.05),whole(w+2.48,1.745,.05),RAIL)
+    o.rod('gate_rail','metal',whole(q[1]-.15,1.64,.05),whole(w+2.48,1.64,.05),RAIL)
     mesh(o,whole.part(0,w),low,high,out=-.03)
     sheet(o,whole.part(0,w),low,high,-.041)
     for u in (w,whole.w-.33):

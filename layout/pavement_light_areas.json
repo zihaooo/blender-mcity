@@ -1,0 +1,32 @@
+{
+ "note": [
+  "Parts of a paved surface that are clearly lighter or darker than the rest and end at a straight edge. scripts/measure/pavement_tone.py gives each a tone of its own and a sharp border; their lightness is measured there, not here. level: only where leaf shadow spoils those maps: the factor against the middle walk, read by hand in single photos; the part is even then.",
+  "outline: corners in MAP metres. material: name of the material in fitted/pavement_tone.json; lane is the concrete of streets and highway. error: in metres, how far the edge may be off. drive: use the tone of this drive alone, because the place changed between the two. photo: photos that show the edge (fns = July, n24 = November)."
+ ],
+ "areas": [
+  {"name": "ground_lane", "material": "lane", "error": 0.04, "drive": "fns",
+   "photo": ["fns g4912 cam0", "fns g5470 cam3", "fns g454 cam1", "fns g457 cam3"],
+   "sure": "all sides in single July photos; November shows the same ends and fine grooves, so the concrete was ground, not painted, and by then it is no lighter than the lane beside it: tone from July alone",
+   "sides": "east: the measured joint 'highway' of layout/pavement_joints.json, the light edge lies on it within 5 cm. west: middle of the white edge line, median of 7 to 31 photos every few metres; at y 250 to 264 by eye, there up to 0.06 off. south: the passes of the machine end in steps. north: a straight end",
+   "outline": [[110.915, 172.54], [111.37, 172.54], [111.58, 171.6], [111.66, 170.8], [111.76, 169.93], [112.18, 169.92], [112.19, 169.35], [113.2, 169.33], [113.35, 169.22], [113.966, 169.18],
+               [114.051, 177.96], [114.314, 205.73], [114.559, 233.5], [114.782, 261.26], [114.899, 276.03],
+               [111.86, 276.1], [111.83, 265], [111.82, 257], [111.72, 252], [111.6, 247], [111.47, 240], [111.31, 219], [111.16, 198]]},
+  {"name": "new_slab_east_street", "material": "lane", "error": 0.03,
+   "photo": ["fns g5963 cam3"],
+   "sure": "all sides in both drives",
+   "sides": "the joints of 'east_street' in layout/pavement_joints.json: its axis in the north, the joint 1.87 m south of it, the cross line at x 37.95. In the west it ends with the slab at the asphalt",
+   "outline": [[28.0, 101.88], [37.95, 101.83], [37.95, 103.7], [28.0, 103.75]]},
+  {"name": "old_bay_east", "material": "asphalt", "error": 0.06,
+   "photo": ["fns g1873 cam1", "fns g1875 cam0", "fns g1891 cam3", "fns g1911 cam3", "fns g1933 cam1"],
+   "sure": "all sides in both drives; its inside is stained, but the change at the seam is sharp all round",
+   "sides": "older, darker asphalt between long straight seams, with round ends. The gravel patch east_repair of layout/roads.json lies in its south-east corner",
+   "outline": [[130.05, 166.36], [137, 166.31], [145, 166.22], [153, 166.15], [160, 166.2], [162.2, 166.02], [163.1, 165.72], [163.75, 165.15], [164.15, 164.45], [164.29, 163.7], [164.2, 162.8], [163.8, 161.9], [163.1, 161.25],
+               [158, 161.12], [153, 161.22], [145, 161.28], [137, 161.37], [131.2, 161.42], [130.5, 161.55], [129.98, 162.05], [129.75, 162.7], [129.76, 164], [129.85, 165], [129.98, 165.7]]},
+  {"name": "new_slab_south_ramp", "material": "concrete", "error": 0.05,
+   "photo": ["fns g3950 cam2", "n24 g4219 cam2"],
+   "sure": "both drives: the slab at the red plate is lighter than the one behind it",
+   "sides": "north-west: the joint of small_walks in layout/pavement_joints.json. The other sides are those of the walk itself, so the outline is wider there and reaches into lawn and plate",
+   "outline": [[67.59, 64.31], [68.49, 65.4], [69.53, 64.54], [68.64, 63.46]]},
+  {"name": "south_drain", "material": "concrete", "error": 0.1, "level": 0.52, "photo": ["fns g2809 cam1", "fns g5264 cam2", "n24 g10773 cam1"], "sure": "0.1. Light against the asphalt beside it: bare concrete in the sun 1.1 to 1.25 (four July photos, one of November), the part under soil in the east 0.55 to 0.75 (November). One value for the slab: 0.92 of the asphalt", "sides": "those of south_drain under segment_apron in layout/roads.json", "outline": [[-8.244, -33.52], [-6.54, -33.9], [-6.05, -34.04], [-6.66, -34.5], [-6.95, -34.72], [-7.336, -35.091], [-8.848, -37.967], [-9.907, -37.965]]}
+ ]
+}

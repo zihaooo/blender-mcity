@@ -4,7 +4,7 @@ Plate and bracket heights are measured separately. Each clamp rotates about the
 same mast. Keep the ink in the reader's coordinate frame on *both* faces.
 """
 from math import cos, sin, pi, radians
-from components.street_lamps.pole.foundation import pedestal, pier
+from components.traffic_lights.pole import cast_base
 from mcity.blender.parts import Instance, Matrix, Vector, direction, site
 from components.traffic_signs.panel.model import INK, board, diamond, disc, panel, rectangle
 
@@ -61,10 +61,12 @@ def beacon(o, z):
                     o.rod('unlit_optic','led_off',(s*.139,*center),(s*.142,*center),.010,n=16)
 
 
-def mast(o):
-    pier(o,0,.319,path=POST)
-    pedestal(o,0,'cast_alloy',POST)
-    o.post('shaft','cast_alloy',0,0,.387,4.899,.05715,n=36,path=POST)
+def mast(o, turn, slab):
+    x,y,r = slab
+    centre = o.local((x,y,o.start.z))
+    cast_base.slab(o,0,centre.x,centre.y,r,.35,path=POST)
+    top = cast_base.octagon(o,0,radians(turn)-o.obj.rotation_euler.z,POST)
+    o.post('shaft','aluminium',0,0,top,4.899,.05715,n=36,path=POST)
     for z in (4.87,4.944):
         o.post('collar','metal',0,0,z,z+.018,.074,n=32,path=POST)
     o.post('socket','cast_alloy',0,0,4.884,5.014,.067,n=32,path=POST)
@@ -113,7 +115,7 @@ def solar_crossings():
         o.obj['variant'] = 'rrfb_with_module' if cfg['radio'] else 'rrfb'
         def clamp(bearing):
             o.finish(Matrix.Rotation(radians(az-bearing),3,'Z'))
-        mast(o)
+        mast(o,cfg['base_turn'],cfg['slab'])
         solar(o)
         clamp(cfg['solar_deg'])
         button(o)

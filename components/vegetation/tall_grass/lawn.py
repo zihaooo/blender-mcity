@@ -2,22 +2,25 @@
 
 Settings: layout/placements/lawn.json, average colour: layout/fitted/lawn_average.json. Positions and the colour map:
 work/lawn.npz, from scripts/build/lawn.py.
-The blades are one object: points on the lawn mesh that carry shared tiles of blades. The viewport shows the
-points only. Call lawn() last, when everything that stands in the lawns is in the scene: blades stay off it, and the clumps of the tall stands too (bodies.py).
+The blades are one object: points on the lawn mesh that carry shared tiles of blades. Renders draw them all; the viewport
+draws every 20th blade, wider and just as high (LIGHT). Call lawn() last, when everything that stands in the lawns is in the scene: blades stay off it,
+and the clumps of the tall stands too (bodies.py).
 The tile meshes and their material go to the grass library (grass_meshes() in model.py); the points stay in the scene.
 """
 import ast
 import hashlib
 import inspect
 import json
+import zlib
 
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from mcity.blender.parts import ROOT, bpy, np, pi
-from mcity.classes import family, having
+from mcity.classes import CLASSES, family, having
 from mcity.plan import lawn as settings
-from components.vegetation.tall_grass.bodies import bodies, clear_stands, within
+from components.vegetation.plant_colour import add_tone, vary
+from components.vegetation.tall_grass.bodies import bodies, clear_stands, is_soil, within
 
 PLAN = ROOT/'layout/placements/lawn.json'
 DATA = ROOT/'work/lawn.npz'
@@ -27,7 +30,10 @@ TUFT = .0625                                   # spacing of the smallest tiles
 # key in the data, half width (0: a round tuft), index of the first of its four tiles
 SIZES = (('big', .25, 0), ('mid', .125, 12), ('tuft', 0, 4), ('straw', 0, 8))
 NEAR_GROUND = .12
+LIGHT = 20, 4.                                 # viewport: one blade in this many, this many times as wide (chosen by the user, 2026-12-24)
 BEND = .03                                     # most that a corner of a tile may lie off the ground
+RING = .11, .55, .45                           # metres round the iron of a cover, share of dry tufts there, their height (July photos)
+LOW_TOP = .15                                   # slabs up to this high are trimmed round like paving
 COVER = .4                                     # no blades in a body whose top is up to this far above the ground: higher tops hide them
 
 
@@ -138,6 +144,22 @@ def blade_material(ground, factor, through, version):
     return mat
 
 
+def differ(mesh):
+    """What the colour needs of every blade of five points: its height from foot to tip as UV, and one random value."""
+    k = np.empty(len(mesh.loops), 'i')
+    mesh.loops.foreach_get('vertex_index', k)
+    mesh.uv_layers.new(name='UV').data.foreach_set('uv', np.c_[np.array([0, 1, 0, 1, .5])[k % 5], np.array([0, 0, .6, .6, 1.])[k % 5]].astype('f').ravel())
+    add_tone(mesh, zlib.crc32(mesh.name.encode()))
+    return mesh
+
+
+def shade(turf, ground, how):
+    """Blades that are either green or dry, in the share that the ground texture mixes, and patches of colour. The average stays."""
+    mix = next(n for n in turf.node_tree.nodes if n.type == 'MIX' and n.data_type == 'RGBA')
+    vary(turf, socket=mix.outputs[2], dry=mix.inputs[0].links[0].from_socket, dry_colour=tuple(mix.inputs[7].default_value), **how['blades'])
+    vary(ground, **how['ground'])                               # last: the blades have their own copy of these nodes
+
+
 def tile(name, size, count, low, high, width, seed, mat, tuft=False):
     """Bent blades of three triangles on a square, or upright ones on a round tuft that stands beside paving."""
     rng, n = np.random.default_rng(seed), count
@@ -158,28 +180,46 @@ def tile(name, size, count, low, high, width, seed, mat, tuft=False):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(v.tolist(), [], f.tolist())
     mesh.materials.append(mat)
-    return bpy.data.objects.new(name, mesh)
+    return bpy.data.objects.new(name, differ(mesh))
 
 
-def lawn_mesh(ground):
+def light_tile(full):
+    """The same tile for the viewport: every n-th blade, wider, with the same height, foot and lean."""
+    step, wide = LIGHT
+    v = np.empty(3*len(full.data.vertices), 'f')
+    full.data.vertices.foreach_get('co', v)
+    v = v.reshape(-1, 5, 3)[::step].copy()
+    for a, b in ((0, 1), (2, 3)):
+        middle = (v[:, a]+v[:, b])/2
+        v[:, a], v[:, b] = middle+(v[:, a]-middle)*wide, middle+(v[:, b]-middle)*wide
+    f = (np.array([(0, 1, 3), (0, 3, 2), (2, 3, 4)])[None]+5*np.arange(len(v))[:, None, None]).reshape(-1, 3)
+    mesh = bpy.data.meshes.new(full.name+'_light')
+    mesh.from_pydata(v.reshape(-1, 3).tolist(), [], f.tolist())
+    mesh.materials.append(full.data.materials[0])
+    return bpy.data.objects.new(mesh.name, differ(mesh))
+
+
+def faces_of(wanted):
+    """The faces of all meshes for which wanted(object) is true."""
     v, f = [], []
     for o in bpy.context.scene.objects:
-        if o.type == 'MESH' and o.material_slots and all(s.material == ground for s in o.material_slots):
+        if o.type == 'MESH' and o.data.polygons and wanted(o):
             n = len(v)
             v += [o.matrix_world @ p.co for p in o.data.vertices]
             f += [[n+i for i in p.vertices] for p in o.data.polygons]
     return BVHTree.FromPolygons(v, f)
 
 
-def obstacles(ground):
-    """Faces near the ground of everything that stands or lies in the lawns."""
+def obstacles(ground, soil):
+    """Faces near the ground of everything that stands or lies in the lawns, and those of them that are tops of low slabs.
+    Not the edge of the soil round a sunk cover: grass grows on it."""
     passes = having('lawn_passes')
     apart = {o for o in bpy.context.scene.objects if o.parent is None or family(o.parent.name) in passes}
     on_map = lambda p: -74 < p.x < 200 and -47 < p.y < 375
     above = lambda p: p.z-ground(p.x, p.y) if on_map(p) else 9.
-    v, f, names = [], [], set()
+    v, f, tops, names = [], [], [], set()
     for o in bpy.context.scene.objects:
-        if o.type != 'MESH' or o in apart or not o.data.polygons:
+        if o.type != 'MESH' or o in apart or not o.data.polygons or is_soil(o, soil):
             continue
         box = [o.matrix_world @ Vector(c) for c in o.bound_box]
         low = min(box, key=lambda c: c.z)
@@ -191,12 +231,18 @@ def obstacles(ground):
         if faces:
             v += points
             f += faces
+            if CLASSES[family((o.parent or o).name)]['group'] != 'road/cover':
+                up = o.matrix_world.to_3x3().inverted_safe().transposed()
+                tops += [[n+i for i in p.vertices] for p in o.data.polygons
+                         if (up @ p.normal).normalized().z > .9 and all(0 < height[i] < LOW_TOP for i in p.vertices)]
             names.add((o.parent or o).name)
-    return BVHTree.FromPolygons(v, f), names
+    return BVHTree.FromPolygons(v, f), BVHTree.FromPolygons(v, tops), names
 
 
-def place(data, surface, solid, near):
-    """Tiles that meet an object or bent ground break up into tufts, and tufts on an object go. Heights and slopes are those of the mesh."""
+def place(data, surface, solid, slabs, near, lids, stone, trim):
+    """Tiles that meet an object, bent ground or a hole in it break up into tufts, and tufts on an object go, unless soil covers it there.
+    Heights and slopes are those of the mesh. slabs: tops of low slabs. trim: share of the
+    height beside them, and metres to the full height. lids: covers of manholes, the grass round them is dry. stone: gravel, tufts grow in it."""
     down, up = Vector((0, 0, -1)), Vector((0, 0, 1))
 
     def flat(hit, normal, half):
@@ -206,44 +252,73 @@ def place(data, surface, solid, near):
                 return False
         return True
 
+    def buried(p):
+        soil = surface.ray_cast(Vector((p.x, p.y, 60)), down)[0]
+        return soil is not None and soil.z > p.z+.002
+
     def free(x, y):
         foot = surface.ray_cast(Vector((x, y, 60)), down)[0]
-        return foot is not None and solid.find_nearest(foot, .06)[0] is None and not within(near, foot, COVER)
+        return foot is not None and all(buried(p) for p, _, _, _ in solid.find_nearest_range(foot, .06)) and not within(near, foot, COVER)
+    def trimmed(p, share):
+        gap = slabs.find_nearest(p, trim[1])[3]
+        return share if gap is None else min(share, trim[0]+(1-trim[0])*max(gap-.1, 0)/(trim[1]-.1))
     turns = [Matrix.Rotation(k*pi/2, 3, 'Z') for k in range(4)]
     kept = {key: [] for key, _, _ in SIZES}
     for key, half, _ in SIZES:
         for x, y, share in data[key]:
             hit, normal, _, _ = surface.ray_cast(Vector((x, y, 60)), down)
-            if hit is None or solid.find_nearest(hit, half*1.42+.06)[0] is None and not within(near, hit, COVER) and (not half or flat(hit, normal, half)):
+            if hit is not None and solid.find_nearest(hit, half*1.42+.06)[0] is None and not within(near, hit, COVER) and (not half or flat(hit, normal, half)):
                 kept[key].append((x, y, share))
             elif half:
                 at = (np.arange(round(2*half/TUFT))+.5)*TUFT-half
                 kept['tuft'] += [(x+a, y+b, share) for a in at for b in at if free(x+a, y+b)]
     rng = np.random.default_rng(4)
+    green = []
+    for row in kept['tuft']:
+        foot = surface.ray_cast(Vector((*row[:2], 60)), down)[0]
+        dry = foot is not None and lids.find_nearest(foot, RING[0])[0] is not None and rng.random() < RING[1]
+        if dry:
+            kept['straw'].append((*row[:2], row[2]*RING[2]))
+        else:
+            green.append(row)
+    kept['tuft'] = green
     at, turn, pick, size = [], [], [], []
     for key, _, first in sorted(SIZES, key=lambda s: ('big', 'tuft', 'straw', 'mid').index(s[0])):
         for x, y, share in kept[key]:
             hit, normal, _, _ = surface.ray_cast(Vector((x, y, 60)), down)
-            if hit is None:
-                continue
             rotation = up.rotation_difference(normal if normal.z > 0 else -normal).to_matrix() @ turns[int(rng.integers(4))]
             at.append(tuple(hit))
             turn.append(tuple(rotation.to_euler()))
             pick.append(first+int(rng.integers(4)))
-            size.append((1, 1, share))
+            size.append((1, 1, trimmed(hit, share)))
+    for key, first in (('stone', 4), ('stone_dry', 8)):         # the round tufts, larger or smaller, turned at random
+        for x, y, wide, share in data[key] if key in data else ():
+            hit, normal, _, _ = stone.ray_cast(Vector((x, y, 60)), down)
+            if hit is None or solid.find_nearest(hit, .05)[0] is not None or within(near, hit, COVER):
+                continue
+            at.append(tuple(hit))
+            turn.append(tuple((up.rotation_difference(normal if normal.z > 0 else -normal).to_matrix() @ Matrix.Rotation(rng.random()*2*pi, 3, 'Z')).to_euler()))
+            pick.append(first+int(rng.integers(4)))
+            size.append((wide, wide, share))
     return at, turn, pick, size
 
 
-def carry(o, tiles):
-    """Geometry nodes that put a tile on every point, in renders only."""
+def carry(o, tiles, light=None):
+    """Geometry nodes that put a tile on every point: the full tiles in renders, the light ones in the viewport. Without light ones the
+    viewport shows the full tiles too. The loose stones of the gravel use this as well."""
     tree = bpy.data.node_groups.new('turf', 'GeometryNodeTree')
     for way in ('INPUT', 'OUTPUT'):
         tree.interface.new_socket('Geometry', in_out=way, socket_type='NodeSocketGeometry')
     nodes, links = tree.nodes, tree.links
-    start, end, put, group, turn = (nodes.new(k) for k in ('NodeGroupInput', 'NodeGroupOutput', 'GeometryNodeInstanceOnPoints',
-                                                           'GeometryNodeCollectionInfo', 'FunctionNodeEulerToRotation'))
-    group.inputs['Collection'].default_value = tiles
-    group.inputs['Separate Children'].default_value = group.inputs['Reset Children'].default_value = True
+    start, end, put, turn, view, which = (nodes.new(k) for k in ('NodeGroupInput', 'NodeGroupOutput', 'GeometryNodeInstanceOnPoints',
+                                                                 'FunctionNodeEulerToRotation', 'GeometryNodeIsViewport', 'GeometryNodeSwitch'))
+    which.input_type = 'GEOMETRY'
+    links.new(view.outputs[0], which.inputs['Switch'])
+    for collection, way in ((tiles, 'False'), (light or tiles, 'True')):
+        group = nodes.new('GeometryNodeCollectionInfo')
+        group.inputs['Collection'].default_value = collection
+        group.inputs['Separate Children'].default_value = group.inputs['Reset Children'].default_value = True
+        links.new(group.outputs[0], which.inputs[way])
     put.inputs['Pick Instance'].default_value = True
 
     def stored(name, kind):
@@ -252,7 +327,7 @@ def carry(o, tiles):
         node.inputs['Name'].default_value = name
         return node.outputs['Attribute']
     links.new(start.outputs[0], put.inputs['Points'])
-    links.new(group.outputs[0], put.inputs['Instance'])
+    links.new(which.outputs[0], put.inputs['Instance'])
     links.new(stored('pick', 'INT'), put.inputs['Instance Index'])
     links.new(stored('turn', 'FLOAT_VECTOR'), turn.inputs[0])
     links.new(turn.outputs[0], put.inputs['Rotation'])
@@ -260,13 +335,12 @@ def carry(o, tiles):
     links.new(put.outputs[0], end.inputs[0])
     modifier = o.modifiers.new('turf', 'NODES')
     modifier.node_group = tree
-    modifier.show_viewport = False
 
 
 def lawn(plan_file=PLAN, data_file=DATA, check=True):
     from components.vegetation.tall_grass.basis import ground_key
-    from components.vegetation.tall_grass.model import library
-    from components.vegetation.tree.model import ground, material
+    from components.vegetation.tall_grass.model import coloured, library
+    from components.vegetation.tree.model import ground
     from mcity.blender.parts import Instance
     plan, data = settings(plan_file), np.load(data_file)
     if check and str(data['ground']) != ground_key(SITE):
@@ -279,20 +353,25 @@ def lawn(plan_file=PLAN, data_file=DATA, check=True):
     if average:
         base['average_base_colour'] = average['linear']         # read by scripts/score/material_pass.py
     mat = blade_material(base, blades['colour_factor'], blades['through'], fingerprint(plan, data['map']))
+    shade(mat, base, plan['variation'])
     (low, high), width, dense = blades['height'], blades['width'], blades['per_m2']
-    tiles = bpy.data.collections.new('turf_tiles')              # in no scene: only the modifier uses them
+    tiles, light = (bpy.data.collections.new(n) for n in ('turf_tiles', 'turf_light'))      # in no scene: only the modifier uses them
     for k in range(4):                                          # the nodes pick them by name, in alphabetical order
         for o in (tile(f'turf_a{k}', .5, round(dense*.25), low, high, width, k, mat),
                   tile(f'turf_b{k}', .12, round(dense/256*1.15), low, high, width, 9+k, mat, True),
-                  tile(f'turf_c{k}', .15, 110, low*1.1, high*1.9, .003, 20+k, material('leaf_straw'), True),
+                  tile(f'turf_c{k}', .15, 110, low*1.1, high*1.9, .003, 20+k, coloured('leaf_straw'), True),
                   tile(f'turf_d{k}', .25, round(dense/16), low, high, width, 30+k, mat)):
-            tiles.objects.link(o)
-            library['turf', o.name] = o.data
+            thin = light_tile(o)
+            for where, tile_ in ((tiles, o), (light, thin)):
+                where.objects.link(tile_)
+                library['turf', tile_.name] = tile_.data
     bpy.context.view_layer.update()                             # in a build, new objects do not have their world matrices yet
-    solid, names = obstacles(ground)
-    surface, near = lawn_mesh(base), bodies(ground)
+    solid, slabs, names = obstacles(ground, base)
+    surface, near = faces_of(lambda o: is_soil(o, base)), bodies(ground, base)
+    lids = faces_of(lambda o: o.parent and CLASSES[family(o.parent.name)]['group'] == 'road/cover')
+    stone = faces_of(lambda o: o.parent and o.parent.get('feature') == 'gravel' and o.name.endswith('_surface'))
     clear_stands(near, surface, ground)
-    at, turn, pick, size = place(data, surface, solid, near)
+    at, turn, pick, size = place(data, surface, solid, slabs, near, lids, stone, (blades['edge_share'], blades['full_from']))
     mesh = bpy.data.meshes.new('turf')
     mesh.from_pydata(at, [], [])
     mesh.uv_layers.new(name='UV')                               # empty: every mesh of the scene has one
@@ -301,5 +380,5 @@ def lawn(plan_file=PLAN, data_file=DATA, check=True):
     turf = Instance('turf', (0, 0, 0))
     o = turf.attach('blades', mesh, turf.path)
     o['hide_in_measurement_passes'] = True                      # the passes measure the ground below the blades
-    carry(o, tiles)
+    carry(o, tiles, light)
     print('Lawn:', len(at), 'tiles of blades,', len(names), 'objects kept clear')

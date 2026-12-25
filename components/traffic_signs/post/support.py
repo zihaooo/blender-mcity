@@ -44,7 +44,7 @@ def perforated(o,top,count,half=IN,path='traffic_control/sign/post'):
 
 
 def joint(x,y):
-    """Post of two nested tubes: x, y, joint above the ground, widths of the upper and lower tube in inches."""
+    """Post of two nested tubes: x, y, joint above the ground, widths of the upper and lower tube in inches, true for a bolt at the joint."""
     return next((row for row in site['tube_joints'] if row[:2]==[x,y]),None)
 
 
@@ -64,6 +64,18 @@ def mount(o,top,half=.75*IN):
     for s in (-1,1):
         o.box('socket','zinc',(s*r,0,z-.095),(.004,2*r+.004,.20),path=path)
         o.box('socket','zinc',(0,s*r,z-.095),(2*r-.004,.004,.20),path=path)
+
+
+def slide(o,right):
+    """Move the plates sideways on the post, to the right of the reader."""
+    for (path,*_),(verts,_) in o.parts.items():
+        if path!='traffic_control/sign/post':
+            verts[:] = [Vector((v[0],v[1]+right,v[2])) for v in verts]
+
+
+def plate_top(o):
+    """Height of the upper edge of the highest plate built so far."""
+    return max(v[2] for (path,*_),(verts,_) in o.parts.items() if path!='traffic_control/sign/post' for v in verts)
 
 
 def seat(o,half):
@@ -100,7 +112,7 @@ def footing(o,z,half=.75*IN,sleeve=.30,path='traffic_control/sign/post'):
             o.post('anchor_nut','metal',x,y,z+.012,z+.021,.011,n=6,path=path)
 
 
-def nested(o,top,at,upper,lower):
+def nested(o,top,at,upper,lower,bolt=False):
     """Two tubes on one hole grid. The slimmer one runs on inside the other, which ends at the joint."""
     path='traffic_control/sign/post'
     n = round((top-at)/IN)
@@ -109,7 +121,7 @@ def nested(o,top,at,upper,lower):
     perforated(o,top,n+(12 if wide else 0),upper*IN/2)
     low = at if wide else at+6*IN
     perforated(o,low,math.ceil(low/IN)+3,lower*IN/2)
-    if wide:            # seen on the post in the south only
+    if bolt:
         y,z = lower*IN/2,at-.5*IN
         for s in (-1,1):
             o.rod('bolt','zinc',(0,s*y,z),(0,s*(y+.007),z),.0105,.006,n=16,path=path)

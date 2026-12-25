@@ -19,6 +19,10 @@ The renders run side by side when the machine has enough free memory, else one a
 other; the pictures are the same. The blind crops are drawn before lines and objects are
 measured, so they can be read meanwhile. The leaf colours come last, after the scorecard,
 because no score needs them. Python steps use --jobs processes at most.
+
+A table of brightness against the July photographs stands below the scorecard. It is for
+information and enters no score. It compares at the same pixels where there are stills of the
+scene from the sample cameras: --stills, by default eval/stage1/photo_render_VERSION/raw.
 """
 import argparse
 import atexit
@@ -41,6 +45,7 @@ SIGN_TINT = ('1.28', '.845')   # asphalt measured against white signs, the secon
 ONE_THREAD = {**os.environ, **{f'{k}_NUM_THREADS': '1' for k in ('OPENBLAS', 'OMP', 'MKL')}}
 SIDE_BY_SIDE = 70   # GB of free memory for the four renders and the export of all triangles, which alone takes about 30
 HEAVY = {'triangles': 40, 'distance': 40}   # GB that must be free before these start beside renders
+OPTIONAL = 'sun pass, brightness', 'brightness', 'brightness, stills'   # they enter no score: if one fails, the run goes on without it
 READ = ('class_labels.csv', 'class_review.csv', 'colour_review.csv')
 
 
@@ -90,6 +95,9 @@ class Runner:
         text = path.read_text(errors='replace')
         # Blender leaves with code 0 even when its script fails.
         if code or 'Traceback (most recent call last)' in text or not all(p.exists() for p in made):
+            if name in OPTIONAL and not self.stopped:
+                print(f'WARNING  {name} failed, see {path}. The scores do not need it; the brightness table is missing or incomplete.', flush=True)
+                return
             sys.exit(f'{name} failed, see {path}\n'+text[-1500:])
         script = next(Path(c) for c in command if str(c).endswith('.py'))
         with self.lock:
@@ -128,6 +136,7 @@ def main():
     ap.add_argument('--no-blind', action='store_true', help='Leave the blind points out: every look makes them less independent')
     ap.add_argument('--leaves', action='store_true', help='Also measure leaf colour per plant. Renders the July views with light, about half an hour')
     ap.add_argument('--evidence', type=Path, default=ROOT/'eval/stage1/completeness/evidence.npz')
+    ap.add_argument('--stills', type=Path, help='Folder with stills of this scene from the sample cameras, for the brightness table')
     ap.add_argument('--seed', type=int, default=5, help='Seed of the blind crops; use another one for each version')
     ap.add_argument('--jobs', type=int, default=6)
     ap.add_argument('--one-by-one', action='store_true', help='Never run the renders side by side, for a machine that others need')
@@ -146,6 +155,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit('stopped'))   # so that the running steps and a copied scene go too
     if ROOT not in opts.scene.parents:   # the render scripts name their inputs relative to the project
         inside = ROOT/f'eval/stage1/.{opts.version}_{digest[:8]}'
+        shutil.rmtree(inside, ignore_errors=True)   # left by a run that was killed
         atexit.register(shutil.rmtree, inside, ignore_errors=True)
         inside.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(opts.scene, inside/opts.scene.name)
@@ -164,6 +174,9 @@ def main():
     instants = list(dict.fromkeys(v['g'] for v in views if v.get('drive', 'fns') == 'fns'))[:123:2]
     part = [v for v in views if v.get('drive', 'fns') == 'fns' and v['g'] in set(instants)]
     (out/'sample_materials.json').write_text(json.dumps(part))
+    # The brightness table uses every July view. The sun pass of the others goes to a folder of its own.
+    rest = [v for v in views if v.get('drive', 'fns') == 'fns' and v['g'] not in set(instants)]
+    (out/'sample_brightness.json').write_text(json.dumps(rest))
 
     passes.mkdir(exist_ok=True)
     renders = [
@@ -171,6 +184,7 @@ def main():
         [('normal pass', blender('material_pass.py', '--kind', 'normal', '--sample', opts.sample, '--output', passes/'normal'), passes/'normal')],
         [('assembly pass', blender('render.py', passes/'asm', '--sample', opts.sample, '--assembly-pass', '--samples', '1', '--batch'), passes/'asm')],
         [('sun pass', blender('material_pass.py', '--kind', 'sun', '--sample', out/'sample_materials.json', '--output', small/'sun'), small/'sun'),
+         ('sun pass, brightness', blender('material_pass.py', '--kind', 'sun', '--sample', out/'sample_brightness.json', '--output', passes/'sun_rest'), passes/'sun_rest'),
          ('triangles', blender('scene_triangles.py', '--output', passes/'scene.npz'), passes/'scene.npz'),
          ('distance', blender('completeness_distance.py', '--evidence', opts.evidence, '--output', passes/'distance.npz'), passes/'distance.npz')]]
     memory = free_memory()
@@ -205,6 +219,13 @@ def main():
     step('completeness', python('completeness.py', 'score', '--evidence', opts.evidence, '--distance', passes/'distance.npz',
                                 '--version', opts.version, '--output', out/'completeness.json'), out/'completeness.json')
 
+    stills = opts.stills or ROOT/f'eval/stage1/photo_render_{opts.version}/raw'
+    bright = out/'brightness/brightness.csv'
+    found = ['--renders', stills] if stills.is_dir() else []
+    step('brightness, stills' if found else 'brightness',   # stills that come later are used in the next run
+         python('brightness.py', '--passes', passes, '--normal', passes/'normal', '--sun', small/'sun', passes/'sun_rest', *found,
+                '--output', bright.parent, '--jobs', opts.jobs), bright)
+
     for name in READ if opts.readings else ():
         if (opts.readings/name).exists() and (opts.readings/name).resolve() != (mat/name).resolve():
             shutil.copyfile(opts.readings/name, mat/name)
@@ -224,6 +245,8 @@ def main():
                      '--completeness', out/'completeness.json', '--evidence', opts.evidence, '--triangles', passes/'scene.npz',
                      '--version', opts.version, '--output', out/'scorecard',
                      '--pass-settings', *(p/'settings.json' for p in (passes/'material', passes/'normal', passes/'asm', small/'sun')))
+    if bright.exists():
+        command += ['--brightness', bright]
     if opts.renamed.exists():
         command += ['--renamed', opts.renamed]
     if opts.blind.exists() and not opts.no_blind:

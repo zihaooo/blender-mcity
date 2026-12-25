@@ -8,10 +8,12 @@ from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 import shapely as sh
+from shapely.ops import substring
 
 from mcity import ROOT
-from components.roads.sidewalk.layout import crossings
-from components.roads.surface.edges import DATA, STEP, knots, stations, trace
+from components.roads.sidewalk.layout import PLAN, crossings
+from components.roads.surface.edges import DATA, STEP, knots, levels, lowered, stations, thin, trace
+from components.terrains.ground.beds import layers as loose_ground
 
 LAYOUT = json.loads((ROOT / 'layout/roads.json').read_text())
 SITE = sh.box(-73, -74, 225, 400)
@@ -33,11 +35,19 @@ def disk(centre, radius):
     return sh.Point(centre).buffer(radius, quad_segs=80)
 
 
+def rim(centre, radius, offsets):
+    """A circle whose edge was measured further out in places: [degrees from east, metres] knots, smooth all the way round."""
+    angle = np.arange(0, 360, 360/320)
+    reach = radius+knots(offsets, angle, 360)
+    angle = np.radians(angle)
+    return sh.Polygon(np.array(centre)+reach[:, None]*np.c_[np.cos(angle), np.sin(angle)])
+
+
 EDGES = json.loads((ROOT / 'layout/edges.json').read_text())
 
 
-def perimeter(spans):
-    """Surveyed straight, quadratic and cubic segments in MAP coordinates."""
+def drawn(spans, step=.3):
+    """Points along surveyed straight, quadratic and cubic segments in MAP coordinates."""
     points = [np.asarray(spans[0], dtype=float)]
     for span in spans[1:]:
         controls = np.array(span).reshape(-1, 2)
@@ -46,15 +56,29 @@ def perimeter(spans):
             continue
         poly = np.vstack([points[-1], controls])
         length = np.linalg.norm(np.diff(poly, axis=0), axis=1).sum()
-        t = np.linspace(0, 1, int(length/.3)+6)[1:, None, None]
+        t = np.linspace(0, 1, int(length/step)+6)[1:, None, None]
         # De Casteljau interpolation. Include each shared endpoint once.
         while poly.shape[-2] > 1:
             poly = (1-t)*poly[..., :-1, :] + t*poly[..., 1:, :]
         points.extend(poly[:,0])
-    region = sh.Polygon(points).simplify(.008)
+    return np.array(points)
+
+
+def perimeter(spans, step=.3, tolerance=.008):
+    """The area within surveyed segments, drawn within the tolerance."""
+    region = sh.Polygon(drawn(spans, step)).simplify(tolerance)
     if not region.is_valid:
         raise ValueError(sh.is_valid_reason(region))
     return region
+
+
+def fine(spans):
+    """The same outline drawn finely, for the curbs that follow it; thin() chooses the points that the mesh needs.
+    It begins where the coarse one begins, because road_edges.json counts its stations from there."""
+    line = perimeter(spans, step=.05, tolerance=.0002).exterior
+    start = line.project(sh.Point(perimeter(spans).exterior.coords[0]))
+    parts = substring(line, start, line.length), substring(line, 0, start)
+    return sh.Polygon(np.vstack([sh.get_coordinates(p) for p in parts]))
 
 
 def walk(item):
@@ -91,7 +115,7 @@ MEDIAN_RADII = (.42, 1.36, 1.25, 1.65, .90, .7)
 
 def outlines():
     """Design outlines as closed lines with the unpaved side on their left."""
-    lines = {name: perimeter(spans) for name, spans in EDGES['blocks'].items()}
+    lines = {name: fine(spans) for name, spans in EDGES['blocks'].items()}
     north, south = (LAYOUT['roundabouts'][side] for side in ('north', 'south'))
     islands = [rounded(p, r) for p, r in zip(LAYOUT['medians'][:6], MEDIAN_RADII)]
     # The 1.2 m western neck cannot survive the 1.36 m eastern return
@@ -101,10 +125,48 @@ def outlines():
         rounded(LAYOUT['medians'][1], .52).intersection(west)).simplify(.001)
     lines.update({f'median_{k}': area for k, area in enumerate(islands)})
     lines['north_disk'] = disk(north['centre'], north['grass'])
-    lines['refuge'] = perimeter(EDGES['refuge'])
+    lines['refuge'] = fine(EDGES['refuge'])
     lines = {name: sh.geometry.polygon.orient(area, 1.).exterior for name, area in lines.items()}
-    lines['outer'] = sh.geometry.polygon.orient(perimeter(EDGES['outer']), -1.).exterior
+    lines['outer'] = sh.geometry.polygon.orient(fine(EDGES['outer']), -1.).exterior
     return lines
+
+
+def curb_returns():
+    """Curbs that turn away from the street and run down. "foot" is the line where the face meets the ground in front, "back" the rear edge
+    of the top. Both go on from the street curb at the station "from". Every return is an area with the lines of its section, like a traced curb."""
+    lines, found = outlines(), {}
+    for name, item in DATA['returns'].items():
+        outline = lines[item['ring']]
+        s, ring, away = stations(outline)
+        k = int(round(item['from']/STEP)) % len(s)
+        across = sh.LineString([ring[k]-away[k], ring[k]+2*away[k]])
+        starts = sh.get_coordinates(across.intersection(sh.boundary(trace(item['ring'], outline)['curb'])))
+        if len(starts) != 2:
+            raise ValueError(f"{name}: there is no curb on {item['ring']} at station {item['from']}")
+        starts = starts[np.argsort((starts-ring[k]) @ away[k])]
+        line, rear = (sh.LineString(drawn([start, *item[side]], step=STEP)) for start, side in zip(starts, ('foot', 'back')))
+        at = np.linspace(0, 1, int(line.length/STEP)+1)
+        foot, back = (sh.get_coordinates(sh.line_interpolate_point(side, at, normalized=True)) for side in (line, rear))
+        width = np.linalg.norm(back-foot, axis=1)
+        curves = [*(foot+(back-foot)*(d/width)[:, None] for d in levels({}, at, width, stretch=np.inf)), back]
+        keep = np.union1d(thin(curves), [0, len(at)-1])
+        # The casting begins a little inside the street curb, so that no slit is left between them.
+        curves = [np.vstack([c[0]+foot[0]-foot[1], c[keep]]) for c in curves]
+        area = sh.Polygon(np.vstack([curves[0], curves[-1][::-1]]))
+        if not area.is_valid:
+            raise ValueError(f'{name}: the casting crosses itself: {sh.is_valid_reason(area)}')
+        height = knots(DATA['rings'][item['ring']].get('height', [[0, CURB]]), s, outline.length)[k]
+        found[name] = dict(curb=area, foot=line, height=height, run=item['run'], end=item.get('end'), ramp=item.get('ramp'),
+                           pan=perimeter(item['pan']) if 'pan' in item else sh.Polygon(),
+                           lines=[(sh.LineString(c), share) for c, share in zip(curves, (*DATA['section']['levels'], 1))])
+    return found
+
+
+def openings():
+    """Area of every ramp: its walk and the curbs that turn into it."""
+    returns = curb_returns().values()
+    return {name: sh.union_all([perimeter(item['walk']), *(r['curb'] for r in returns if r['ramp'] == name)])
+            for name, item in PLAN['ramps'].items()}
 
 
 def rolled_rings():
@@ -114,11 +176,12 @@ def rolled_rings():
 
 
 def slab_folds():
-    """Fold lines of the concrete hump on the south-east pad and of the steps in the ground, as mesh constraints.
+    """Fold lines of the concrete hump on the south-east pad, of the steps in the ground and of the curb ends, as mesh constraints.
     A step is given by its upper edge, with the low ground on the left; its foot lies 0.2 m beside it on the 0.25 m height grid."""
     foot, top = LAYOUT['test_slab'], LAYOUT['test_slab_top']['corners']
     steps = [sh.LineString(line) for line in LAYOUT['ground_steps'].values()]
-    return [sh.LinearRing(top), *(sh.LineString(pair) for pair in zip(foot, top)), *steps, *(line.offset_curve(.2) for line in steps)]
+    ends = [fold for name, line in outlines().items() for fold in trace(name, line)['folds']]
+    return [sh.LinearRing(top), *(sh.LineString(pair) for pair in zip(foot, top)), *steps, *(line.offset_curve(.2) for line in steps), *ends]
 
 
 def curb_scale(xy, walks):
@@ -126,22 +189,82 @@ def curb_scale(xy, walks):
     factor = np.ones(len(xy))
     for name, line in outlines().items():
         item = DATA['rings'].get(name, {})
-        if 'height' in item:
+        if 'height' in item or 'ends' in item:
             s, ring, _ = stations(line)
             edge = trace(name, line)
             whole = name.startswith('median') or name == 'refuge'
-            tall = knots(item['height'], s)
+            tall = knots(item.get('height', [[0, CURB]]), s, line.length)
             if not whole:
                 tall = gaussian_filter1d(np.where(sh.contains_xy(walks, *edge['behind'].T), CURB, tall), .3/STEP, mode='wrap')
+            tall = lowered(item.get('ends', []), s, tall)
             mine = sh.contains_xy((edge['area'] if whole else edge['curb']).buffer(.02), *xy.T)
             factor[mine] = tall[cKDTree(ring).query(xy[mine])[1]]/CURB
     return factor
 
 
-def crests():
-    """Lines where the sloped face of the curbs meets their flat top."""
-    lines = [sh.boundary(v['crest']) for v in (trace(name, line) for name, line in outlines().items()) if not v['crest'].is_empty]
-    return sh.union_all(lines)
+def curb_lines():
+    """Lines along the curbs between foot and back, where their section bends, as mesh constraints."""
+    returns = curb_returns().values()
+    street = sh.union_all([shape for name, line in outlines().items() for shape, _ in trace(name, line)['lines'][1:-1]])
+    return sh.union_all([street.difference(sh.union_all([r['curb'] for r in returns])), *(shape for r in returns for shape, _ in r['lines'][1:-1])])
+
+
+def curb_share(xy, snap=.003):
+    """Share of the full height at every point on a curb: 0 at the foot, 1 at the back, and in between from the two nearest lines.
+    A point on a line has exactly its share; snap allows for the rounding of the mesh points. Points elsewhere have 1."""
+    share = np.ones(len(xy))
+    for edge in [*(trace(name, line) for name, line in outlines().items()), *curb_returns().values()]:
+        if edge['curb'].is_empty:
+            continue
+        mine = np.flatnonzero(sh.contains_xy(edge['curb'].buffer(snap), *xy.T))
+        points = sh.points(xy[mine])
+        for shape, _ in edge['lines']:
+            sh.prepare(shape)
+        away = np.array([sh.distance(shape, points) for shape, _ in edge['lines']])
+        level = np.array([value for _, value in edge['lines']])
+        first, second = np.argsort(away, axis=0, kind='stable')[:2]
+        near, far = np.take_along_axis(away, np.stack([first, second]), 0)
+        near = np.where(near < snap, 0, near)
+        share[mine] = level[first]+(level[second]-level[first])*near/np.maximum(near+far, 1e-9)
+    return share
+
+
+def sunk(xy, share, snap=.003):
+    """How far every point of gutter and curb lies below its usual height in the hollows at the inlets: nothing at the joint and at the
+    top of the curb, the measured depth at the foot. share: see curb_share()."""
+    depth = np.zeros(len(xy))
+    for name, line in outlines().items():
+        runs = [run['depth'] for run in DATA['rings'].get(name, {}).get('sunk', [])]
+        if not runs:
+            continue
+        edge = trace(name, line)
+        s, ring, _ = stations(line)
+        mine = np.flatnonzero(sh.contains_xy(edge['gutter'].union(edge['curb']).buffer(snap), *xy.T))
+        at = s[cKDTree(ring).query(xy[mine])[1]]
+        points = sh.points(xy[mine])
+        joint, foot = (sh.distance(sh.boundary(edge[k]), points) for k in ('joint', 'area'))
+        inside = sh.contains_xy(edge['curb'].buffer(snap), *xy[mine].T)
+        part = np.where(inside, 1-share[mine], joint/np.maximum(joint+foot, 1e-9))
+        for run in runs:
+            here = (at >= run[0][0]) & (at <= run[-1][0])
+            depth[mine[here]] = part[here]*knots(run, at[here])
+    return depth
+
+
+def return_scale(xy, ramp, share, snap=.003):
+    """Points on the curb returns and their height factors. The top has the height of the street curb. Over the length "run" it goes
+    down evenly to the walk that climbs beside it, or in open ground to the height "end" above the foot."""
+    points, factors = [np.zeros(0, int)], [np.zeros(0)]
+    for item in curb_returns().values():
+        mine = np.flatnonzero(sh.contains_xy(item['curb'].buffer(snap), *xy.T))
+        foot = item['foot']
+        ground = ramp[mine] if item['ramp'] else np.zeros(len(mine))
+        end = item['end']/CURB if item['end'] is not None else ground[cKDTree(xy[mine]).query(foot.coords[-1])[1]]
+        left = foot.length-sh.line_locate_point(foot, sh.points(xy[mine]))
+        top = end+(item['height']/CURB-end)*np.clip(left/item['run'], 0, 1)
+        points.append(mine)
+        factors.append(ground+share[mine]*(top-ground))
+    return np.concatenate(points), np.concatenate(factors)
 
 
 def surfaces():
@@ -184,7 +307,7 @@ def surfaces():
     layers['crossing'] = sh.Polygon([(-25,132.3),(-25,136),(-11,133.8),(-11,130.1)]).intersection(pavement)
     for which, item in [('north',north),('south',south)]:
         layers['roundabout_'+which] = disk(item['centre'],item['edge']).intersection(pavement)
-    layers['roundabout_apron'] = disk(south['centre'], south['apron'])
+    layers['roundabout_apron'] = rim(south['centre'], south['apron'], south['apron_edge'])
     layers['roundabout_blue'] = disk(south['centre'], south['blue'])
     # Flush concrete in the roadway: lanes, aprons and footings.
     for name, group in LAYOUT['concrete'].items():
@@ -208,17 +331,23 @@ def surfaces():
     layers['sidewalk_refuge'] = walks
     layers['sidewalk_warning'] = sh.Polygon(LAYOUT['crossing_tactile']).intersection(walks)
     refuge = edges['refuge']['area']
-    layers['sidewalk_cut'] = refuge.intersection(
-        sh.Polygon([(76.3,60.08),(74.74,58.08),(71.22,60.86),(72.91,62.62)]))
+    layers['sidewalk_cut'] = refuge.intersection(perimeter(PLAN['refuge']['walk']))
     # Tactile warning panels on both sides of the refuge.
     cut = layers['sidewalk_cut']
     layers['sidewalk_tactile'] = sh.MultiPolygon([sh.Polygon(p) for p in LAYOUT['refuge_tactile']]).intersection(cut)
     layers['sidewalk_pad'] = sh.Polygon()
-    # A raised curb also separates the cut-through from the grass on its two sides.
-    beside = cut.buffer(.15, join_style='mitre').intersection(refuge).difference(cut)
     # The narrow tail of a median is solid concrete, without a strip of grass.
     lawns = [v['area'].difference(v['curb']) for v in islands.values()]
     solid = [g.difference(g.buffer(-.13).buffer(.14)) for g in lawns]
-    layers['curb'] = sh.union_all([v['curb'] for v in edges.values()]+solid).difference(cut.buffer(.035)).union(beside)
-    crossings(layers, blocks, edges, perimeter)
+    layers['curb'] = sh.union_all([v['curb'] for v in edges.values()]+solid).difference(cut)
+    crossings(layers, blocks, edges, perimeter, openings())
+    # The curbs that turn away from the street. The pan of such a casting takes the place of a free end of the street curb.
+    returns = curb_returns().values()
+    turned = sh.union_all([r['curb'] for r in returns])
+    pans = sh.union_all([r['pan'] for r in returns]).difference(sh.union_all([pavement, turned]))
+    layers['curb_gutter'] = layers['curb_gutter'].union(pans)
+    layers['gravel'] = layers['gravel'].difference(sh.union_all([turned, pans]))
+    layers['sidewalk'] = layers['sidewalk'].difference(turned)
+    layers['curb'] = layers['curb'].difference(pans).union(turned)
+    layers |= loose_ground(sh.union_all(list(layers.values())))
     return {name: areas(shape) for name, shape in layers.items()}

@@ -2,7 +2,7 @@
 in units of the letter height: u from the left edge, v from the baseline."""
 from math import cos, hypot, pi, sin
 
-STROKE = .147
+STROKE = .156
 
 
 def bezier(start, *curves, n=10):

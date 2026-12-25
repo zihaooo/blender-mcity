@@ -1,0 +1,29 @@
+{
+ "about": "Written by scripts/measure/concrete_scrapes.py. corner, size: MAP metres; share: part of the concrete with scrapes; lighter: their mean excess over the concrete around them",
+ "street": {
+  "corner": [
+   -20.0,
+   95.0
+  ],
+  "size": [
+   96.0,
+   15.0
+  ],
+  "share": 0.0906,
+  "lighter": 0.113,
+  "mean": 0.9998
+ },
+ "apron": {
+  "corner": [
+   2.0,
+   18.4
+  ],
+  "size": [
+   36.4,
+   36.4
+  ],
+  "share": 0.087,
+  "lighter": 0.122,
+  "mean": 0.9999
+ }
+}

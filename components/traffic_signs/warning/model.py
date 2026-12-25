@@ -1,6 +1,6 @@
 """Traffic signs / warning. Dimensions in metres."""
 from mcity.blender.parts import cos, pi, sin
-from components.traffic_signs.panel.model import IN, INK, Vector, arrow, blank, board, diamond, fillet, panel, rectangle, stroke, walker
+from components.traffic_signs.panel.model import IN, INK, Vector, arrow, blank, board, diamond, fillet, panel, pedestrian, rectangle
 from .crossing import solar_crossings
 
 
@@ -9,18 +9,19 @@ def ped(o,z,hand,side=1,size=30):
     # '30s' is the plain yellow 30 in sign above the small plaque.
     if size=='30s':
         x = diamond(o,z,'crossing_yellow',30*IN,side)
-        walker(o,x,z,side)
+        pedestrian(o,x,z,side)
         fasteners(o,x+INK,z,.86)
         low = z-.674
         x = board(o,low,24*IN,12*IN,'crossing_yellow',side)
         arrow(o,x,low,(-hand*.145,.09),(hand*.15,-.09),.062,side)
         return
-    k = size/30
     # The large one is fluorescent above a faded plaque.
-    x = diamond(o,z,'crossing_yellow' if size==30 else 'warning_yellow',size*IN,side,.095)
-    walker(o,x,z,side,k)
+    x = diamond(o,z,'crossing_yellow' if size==30 else 'warning_yellow',size*IN,side)
+    pedestrian(o,x,z,side,size)
+    if size==24:
+        fasteners(o,x+INK,z,.61)
     low = z-(.68 if size==30 else .576)
-    x = board(o,low,24*IN,12*IN,'pale_yellow' if size==30 else 'warning_yellow',side,.095)
+    x = board(o,low,24*IN,12*IN,'pale_yellow' if size==30 else 'warning_yellow',side)
     if size==30:        # plaque measured at N24 2817/2 and 2813/2
         arrow(o,x,low,(-hand*.15,.09),(hand*.15,-.095),.062,side)
     else:
@@ -79,45 +80,60 @@ def circulate(o,x,z):
         panel(o,'arrow','iron',x,z,[*outer,*head[:m],p(tip),*head[2*m:],*reversed(inner)])
 
 
-def warning(o,z,kind,width=None):
+# Symbols of the diamonds in mm from the plate centre, registered on the border lines of the plates in July.
+# W1-2 to the left, in three makes: level at g3161/2 to 3167/2 and mirrored at g3912/2 to 3919/2, tilted at g2283/2 to 2291/2, low at g5185/2 to 5192/2.
+CURVE = {
+    'level': [(-222,228),(-118,14),(-109,1),(-96,-5),(-84,-2),(-76,6),(-70,28),(-63,50),(-56,60),(-20,38),(16,16),(46,-6),(67,-32),(82,-60),(90,-90),(93,-122),
+              (93,-258),(200,-258),(200,-98),(196,-62),(186,-26),(168,14),(138,56),(98,93),(55,122),(5,153),(5,161),(38,192),(46,206),(43,219),(32,228)],
+    'tilted': [(-221,225),(-119,42),(-99,8),(-88,1),(-78,2),(-69,11),(-57,70),(-50,79),(-16,67),(19,50),(46,28),(73,-6),(85,-42),(89,-75),(90,-259),(198,-259),
+               (198,-62),(190,-14),(176,27),(157,62),(119,108),(80,138),(3,180),(3,188),(42,238),(43,249),(37,258),(27,261),(4,259)],
+    'low': [(-226,187),(-172,96),(-102,-17),(-93,-27),(-81,-33),(-70,-30),(-61,-18),(-51,36),(-44,43),(-14,39),(13,27),(38,8),(67,-25),(84,-58),(92,-92),(95,-221),
+            (202,-221),(202,-103),(197,-61),(184,-14),(152,47),(117,84),(74,115),(14,149),(13,157),(39,208),(40,222),(33,234),(18,240),(-3,239),(-96,214)]}
+# W1-5 at g1777/2 to 1783/2.
+WINDING = [(39,369),(-86,194),(-95,178),(-94,165),(-84,156),(-61,157),(-17,169),(-14,150),(-18,128),(-31,118),(-60,106),(-87,93),(-107,75),(-126,50),(-138,16),
+           (-141,-15),(-137,-45),(-125,-73),(-104,-99),(-72,-121),(-30,-137),(8,-148),(28,-158),(38,-173),(38,-187),(30,-200),(-9,-225),(-33,-250),(-46,-280),
+           (-51,-313),(-51,-364),(45,-364),(45,-318),(50,-305),(63,-291),(95,-270),(112,-252),(126,-229),(134,-201),(136,-170),(131,-143),(121,-119),(106,-99),
+           (88,-82),(66,-69),(20,-53),(-31,-35),(-41,-25),(-44,-13),(-42,1),(-34,11),(-5,25),(27,40),(45,53),(60,71),(74,96),(82,126),(84,167),(149,154),(160,157),
+           (167,167),(167,178),(160,189)]
+# W3-1 at g0873/2 and g5735/2: its arrow; the red octagon has a white rim.
+AHEAD = [(0,520),(-222,313),(-230,303),(-226,294),(-214,293),(-76,309),(-76,178),(76,178),(76,309),(214,293),(226,294),(230,303),(222,313)]
+
+
+def warning(o,z,kind,make=None):
+    """make: width of the board in inches, or the make of the curved arrow."""
     if kind.startswith('walk'):
-        ped(o,z,1 if kind=='walk_right' else -1,size=width)
+        ped(o,z,1 if kind=='walk_right' else -1,size=make)
     elif kind=='chevron':
-        chevron(o,z,width)
+        chevron(o,z,make)
     elif kind=='both':
         two_direction(o,z)
     else:
         x = diamond(o,z,size=.9144 if kind in ('roundabout','stop_ahead') else .762)
-        if kind in ('left','right','winding'):
-            s = -1 if kind=='left' else 1
-            pts = [(-.126,-.32),(-.126,-.086),(-.087,.024),(0,.115),(.124,.147)]
-            if kind=='winding':
-                pts = [(-.082,-.331),(.105,-.194),(.083,-.112),(-.129,.019),(-.117,.09),(.053,.206)]
-            for _ in range(3):
-                pts = [pts[0]]+[(a+(c-a)*t,b+(d-b)*t) for (a,b),(c,d) in zip(pts,pts[1:])
-                                  for t in (.25,.75)]+[pts[-1]]
-            stroke(o,x,z,[(a*s,b) for a,b in pts],.085)
-            if kind=='winding':
-                arrow(o,x+INK,z,(-.036,.147),(.184,.297),.094)
-            else:
-                arrow(o,x+INK,z,((pts[-1][0]-.05)*s,pts[-1][1]),(.295*s,pts[-1][1]),.087)
+        ink = lambda label,q,s=1: panel(o,label,'iron',x,z,[(.001*s*u,.001*v) for u,v in q])
+        if kind in ('left','right'):
+            ink('curved_arrow',CURVE[make],-1 if kind=='right' else 1)
+        elif kind=='winding':
+            ink('winding_arrow',WINDING)
         elif kind=='roundabout':
             circulate(o,x,z)
-            small = diamond(o,z-.91,'warning_yellow',.361)
-            walker(o,small,z-.91,scale=.44)
         elif kind=='stop_ahead':
-            o.rod('octagon','vermilion',(x,0,z-.102),(x+.012,0,z-.102),.202,n=8,phase=pi/8)
-            arrow(o,x,z,(0,.13),(0,.392),.081)
+            ink('arrow',AHEAD)
+            for mat,across,lift in (('white',.4826,0),('vermilion',.447,INK)):
+                r = across/2/cos(pi/8)
+                panel(o,'octagon_'+mat,mat,x+lift,z-.150,[(r*cos(pi/8+k*pi/4),r*sin(pi/8+k*pi/4)) for k in range(8)])
+            o.rod('hex_head','zinc',(x+INK,0,z+.043),(x+INK+.007,0,z+.043),.0085,n=6)
         elif kind=='freeway':
             from components.traffic_signs.panel.alphabet import legend
             # Read on the plate at g1921/2, g1917/2 and N24 6676/3.
             legend(o,'PAVEMENT',x,z+.045,5*IN,y=-.013,width=.707)
             legend(o,'ENDS',x,z-.154,5*IN,y=-.004,width=.341)
+        if kind in ('left','right','winding','freeway'):
+            fasteners(o,x+INK,z+.004,.765)
 
 
 def cross_ahead(o,z):
     x=diamond(o,z,'gold',.762)
-    walker(o,x,z)
+    pedestrian(o,x,z,size='work')
     x=board(o,z+1.165,30*IN,18*IN,'marker_base')
     arrow(o,x,z+1.165,(-.162,-.135),(.171,.131),.085)
 

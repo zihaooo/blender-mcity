@@ -2,11 +2,14 @@
 import json
 from math import radians
 
+from components.buildings.facade.cladding import bar, sheet, trims
 from mcity.blender.parts import Instance, Matrix, Vector, angle, base, cos, ground, np, pi, placements, sin
 
 layout = json.loads((placements/'facades.json').read_text())
-# The layout names each tone after a real object. facade_002 has white siding with lemon casings.
-EAST = {'cream':'trim','gold':'pale_yellow'}
+# The layout names each tone after a real object. facade_002 has white siding with yellow casings.
+EAST = {'cream':'trim','gold':'post_yellow'}
+# Vertical grooves in the painted boards of facade_002, every 4 in: distance of one of them, by the end of the flat.
+GROOVES = {12.3:.044,36.85:36.628}
 
 # Sign lamp on the flats, as (distance from the wall, height above the foot).
 ARM = [(0,0),(.12,0),(.2,0),(.235,.008),(.262,.028),(.285,.06),(.31,.097),(.345,.13),(.39,.148),(.43,.15),
@@ -45,7 +48,7 @@ def frame(o,x,width,bottom,top,plain,tall,backed=True):
         o.box('back','metal',(x,.036,mid),(width,.032,height))
     mat='metal' if plain or tall else 'dark_ply'
     for z in (np.linspace(bottom+.053,top-.049,5) if tall else [bottom+.053,top-1.021,top-.049]):
-        o.box('girt',mat,(x,.091,z),(width,.079,.089))
+        o.box('girt',mat,(x,.0785 if plain else .091,z),(width,.103 if plain else .079,.089))
     n=round(width/(.85 if tall else .61))
     for j in range(n+1):
         u=x+(.5-j/n)*(width-.071)
@@ -189,7 +192,22 @@ def shingles(o,mat,u0,u1,z0,z1):
               [(0,1,2,3),(7,6,5,4),*[(i+4,(i+1)%4+4,(i+1)%4,i) for i in range(4)]])
 
 
-def shopfront(o,at,spec,sections,bottom,top):
+def leg(o,x,top):
+    """Punched steel leg under a flat, down into the ground."""
+    o.box('leg','steel',(x,.05,top-.45),(.041,.041,.9))
+
+
+def boards(o,at,mat,d0,d1,bottom,top,first):
+    """Raised faces of grooved siding. first is the distance of one groove."""
+    pitch,wide = .1016,.008
+    k = np.arange(np.floor((d0-first)/pitch),np.ceil((d1-first)/pitch))
+    for a in first+k*pitch:
+        u,v = max(d0,a+wide/2),min(d1,a+pitch-wide/2)
+        if v-u>.004:
+            panel(o,'board',mat,at(u),at(v),bottom,top,-.004,.008)
+
+
+def shopfront(o,at,spec,sections,bottom,top,start):
     """Everything on and behind the skin. bottom and top give the edges of the flat at a distance."""
     z = lambda level: level-o.start.z
 
@@ -207,11 +225,11 @@ def shopfront(o,at,spec,sections,bottom,top):
     for row in spec['openings']:
         stand((row[0]+row[1])/2)
         opening(o,at,z,row)
-    for d0,d1,low,high,mat in spec['base']:
+    for d0,d1,low,high,mat,*cap in spec['base']:
         for a,b in pieces(d0,d1):
             panel(o,'plinth',mat,at(a),at(b),z(low),z(high),-.02,.04)
             if mat=='brick':
-                panel(o,'cap','trim',at(a),at(b),z(high),z(high)+.03,-.025,.055)
+                panel(o,'cap',EAST[cap[0]] if cap else 'trim',at(a),at(b),z(high),z(high)+.03,-.025,.055)
     for d0,d1,low,high,mat in spec['bands']:
         for a,b in pieces(d0,min(d1,length)):
             if mat=='shingle':
@@ -226,11 +244,18 @@ def shopfront(o,at,spec,sections,bottom,top):
         if any(mat=='shingle' and d0<row[0]<d1 and low<row[1]<high for d0,d1,low,high,mat in spec['bands']):
             o.out += .06
         shade(o,at,z,row)
-    start = 0
+    # A thin board closes each open end.
+    for d,mat in ((start,'trim'),(length-.012,EAST.get(sections[-1][2],sections[-1][2]))):
+        stand(d+.006)
+        panel(o,'end',mat,at(d),at(d+.012),bottom(d),top(d),.0375,.035)
+    start += .012
     for end,mat in spec['sheathing']:
-        for a,b in pieces(start,min(end,length)):
+        for a,b in pieces(start,min(end,length-.012)):
             panel(o,'back',mat,at(a),at(b),bottom((a+b)/2),top((a+b)/2),.036,.032)
         start = end
+    for d in spec.get('legs',[]):
+        stand(d)
+        leg(o,at(d),bottom(d)+.02)
     for d0,d1,low,high in spec['back_panels']:
         for a,b in pieces(d0,d1):
             panel(o,'window_back','window_back',at(a),at(b),z(low),z(high),.058,.012)
@@ -238,6 +263,8 @@ def shopfront(o,at,spec,sections,bottom,top):
 
 
 def facade(a,b,h,style,sections):
+    """One row of flats from a to b, distances counted from a. A section is its end, top (MAP), colour, distance in front of the
+    line, height if it is not h, and what runs below its sheet: distances, heights (MAP), colour, distances of its legs."""
     if style=='historic':
         a,b=b,a
     length=(Vector(a)-Vector(b)).length
@@ -245,30 +272,42 @@ def facade(a,b,h,style,sections):
     o.obj['style']=style
     plain,tall=style=='plain',style=='historic'
     shop=layout.get(style) if style in ('west','east') else None
-    sections=[(length if i==len(sections)-1 else end,z,color,out[0] if out else 0.) for i,(end,z,color,*out) in enumerate(sections)]
+    sections=[(*s,*(0.,h,None)[len(s)-3:]) for s in sections]
+    first=shop.get('start',0.) if shop else 0.
     def at(d):
         return d-length/2
     def top(d):
         return next(z for end,z,*_ in sections if d<=end+.01)-o.start.z
     def low(d):
-        return top(d)-h+.08
-    start=0
-    for j,(end,z,color,o.out) in enumerate(sections):
+        return top(d)-next(high for end,*_,high,_ in sections if d<=end+.01)+.08
+    start=first
+    for end,z,color,o.out,high,sill in sections:
         t=z-o.start.z
         x=at((end+start)/2)
         w=end-start
-        bottom=t-h+.08
-        frame(o,x,w,bottom,t,plain,tall,not shop)
+        bottom=t-high+.08
+        # The framing of a shop row stays 30 cm short of its open ends.
+        lo,hi=(.3 if shop and here else 0. for here in (start==first,end==sections[-1][0]))
+        frame(o,x+(lo-hi)/2,w-lo-hi,bottom,t,plain,tall,tall)
         skin = EAST.get(color,color) if style=='east' else color
-        o.box('skin',skin,(x,.01,(bottom+t)/2),(w,.02,t-bottom))
-        o.box('coping','metal',(x,.038,t),(w,.133,.041))
-        if plain or style=='east' and color!='trim':
-            for dx in np.arange(.07,w,.165):
-                o.box('rib',skin,(at(start+dx),-.009,(bottom+t)/2),(.029,.019,t-bottom))
+        if plain:
+            # Ribbed steel sheet. The first high rib stands 5 cm from the start of each length.
+            sheet(o,skin,x-w/2+.004,x+w/2-.004,bottom,t,x-w/2+.05)
+            trims(o,skin,x-w/2,x+w/2,bottom,t)
+            if sill:
+                d0,d1,z0,z1,mat,*legs=sill
+                bar(o,'sill',mat,at(d0),at(d1),z0-o.start.z,z1-o.start.z,.004,.05)
+                for d in legs:
+                    leg(o,at(d),z1-o.start.z+.2)
+        else:
+            o.box('skin',skin,(x,.01,(bottom+t)/2),(w,.02,t-bottom))
+            o.box('coping','metal',(x,.038,t),(w,.133,.041))
+            if style=='east' and color!='trim':
+                boards(o,at,skin,start,end,bottom,t,GROOVES[end])
         start=end
     o.out=0.
     if tall:
         printed(o,length,bottom,t)
     elif shop:
-        shopfront(o,at,shop,sections,low,top)
+        shopfront(o,at,shop,sections,low,top,first)
     o.finish()

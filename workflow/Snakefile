@@ -45,9 +45,18 @@ rule ground:
     input:
         needs('scripts/build/mesh.py'),
         'work/ground.npz', 'data/mcity_fns/sfm/backbone/sfm_full.npz'
-    output: 'work/site.npz', 'work/foundations.npy'
+    output: 'work/site.npz', 'work/foundations.npy', 'work/feet.npy'
     resources: mem_mb=8000
     shell: PYTHON+' scripts/build/mesh.py'
+
+rule road_details:
+    """Covers, cracks, joints and stains, laid on the triangles of the ground."""
+    input:
+        needs('scripts/build/road_details.py'), 'layout/fitted/groove_dirt.json',
+        rules.ground.output
+    output: 'work/road_details.npz', 'work/covers.json'
+    resources: mem_mb=8000
+    shell: PYTHON+' scripts/build/road_details.py --output {output[0]}'
 
 rule tall_grass:
     """Clumps of the tall stands, clear of all paving."""
@@ -76,12 +85,36 @@ rule lawn_average:
     resources: mem_mb=8000, gpu=1
     shell: BLENDER+' --python scripts/build/lawn_average.py'
 
+rule gravel_average:
+    """How far the pattern of the crushed stone moves its average colour."""
+    input:
+        'scripts/build/gravel_average.py', 'components/roads/surface/gravel.py', 'components/roads/surface/model.py', 'layout/gravel.json', 'src/mcity/blender/nodes.py',
+        rules.ground.output
+    output: 'layout/fitted/gravel_average.json'
+    resources: mem_mb=8000, gpu=1
+    shell: BLENDER+' --python scripts/build/gravel_average.py'
+
+# Pictures read from photos. Not all of them are in git, so a clean copy may lack them: then the build stops at once and names them.
+PICTURES = [f'layout/fitted/{name}' for name in ('pavement_tone.jpg', 'scrapes_street.jpg', 'scrapes_apron.jpg', 'paint_wear.png', 'pavement_sealer_tone.png')]
+
+rule surface_average:
+    """How far the patterns of asphalt and concrete move their average colours."""
+    input:
+        'scripts/build/surface_average.py', 'components/roads/surface/look.py', 'components/roads/surface/model.py', 'src/mcity/blender/nodes.py', 'layout/surface_look.json',
+        'layout/pavement_joints.json', 'layout/pavement_light_areas.json', 'layout/fitted/pavement_tone.jpg', 'layout/fitted/pavement_tone.json',
+        'layout/fitted/scrapes.json', 'layout/fitted/scrapes_street.jpg', 'layout/fitted/scrapes_apron.jpg',
+        rules.ground.output
+    output: 'layout/fitted/surface_average.json'
+    resources: mem_mb=8000, gpu=1
+    shell: BLENDER+' --python scripts/build/surface_average.py'
+
 rule build:
     """The scene. Reads the whole layout except the review samples and rulers."""
     input:
-        needs('scripts/build/build.py', without=('grass_clumps', 'lawn_average')),
-        'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
-        rules.ground.output, rules.lawn.output, rules.lawn_average.output, rules.tall_grass.output,
+        needs('scripts/build/build.py', without=('grass_clumps', 'lawn_average', 'gravel_average', 'surface_average')),
+        PICTURES, 'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
+        rules.ground.output, rules.road_details.output, rules.lawn.output, rules.lawn_average.output, rules.gravel_average.output,
+        rules.surface_average.output, rules.tall_grass.output,
         'work/s_iter.json', 'sky/mcity_sky.blend', 'components/traffic_lights/head/econolite_3x12.npz',
         'components/traffic_lights/head/econolite_3x12_backplate.npz'
     output: SCENE+'.blend'

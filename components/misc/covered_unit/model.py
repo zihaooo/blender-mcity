@@ -3,27 +3,32 @@ import json
 
 from mcity.blender.parts import Instance, Vector, base, direction, np, pi, placements, site
 
-COLUMNS, ROWS = 216, 76
+COLUMNS, ROWS = 360, 110
 FOOT = -.12         # the block stands a little in the soil
 
 
+def through(p, x):
+    """Smooth curve through four neighbouring values, between the second and the third."""
+    a,b,c,d = p
+    return .5*(2*b+(c-a)*x+(2*a-5*b+4*c-d)*x*x+(3*b-a-3*c+d)*x**3)
+
+
 def shape(data):
-    """Radius of the block at angles t and heights z, from the measured sections."""
-    turn = np.linspace(0,2*pi,len(data['radii'][0])+1)
-    rows = [np.append(r,r[0]) for r in data['radii']]
-    levels = data['heights']
+    """Radius of the block at angles t and heights z, from the measured table."""
+    table = np.array(data['radii'])/1000
+    levels = np.array(data['heights'])
+    last,turn = len(levels)-1,table.shape[1]
+    edge = data['edge']
 
     def radius(t,z):
-        t,z = np.broadcast_arrays(np.mod(t,2*pi),np.asarray(z,float))
-        at = np.stack([np.interp(t,turn,r) for r in rows])
-        i = np.clip(np.searchsorted(levels,z)-1,0,len(levels)-2)
-        w = np.clip((z-np.take(levels,i))/np.diff(levels)[i],0,1)
-        w = w*w*(3-2*w)
-        low = np.take_along_axis(at,i[None],0)[0]
-        high = np.take_along_axis(at,i[None]+1,0)[0]
+        t,z = np.broadcast_arrays(np.mod(t,2*pi)*turn/(2*pi),np.asarray(z,float))
+        i = np.floor(t).astype(int)
+        v = np.interp(z,levels,np.arange(last+1))
+        j = np.minimum(np.floor(v).astype(int),last-1)
+        rows = [through([table[np.clip(j+m,0,last),(i+k)%turn] for k in (-1,0,1,2)],t-i) for m in (-1,0,1,2)]
         # The top edge is rounded.
-        edge = np.clip((z-data['top']+.05)/.05,0,1)
-        return low+(high-low)*w-.05*(1-np.sqrt(1-.98*edge**2))
+        e = np.clip((z-data['top']+edge)/edge,0,1)
+        return through(rows,v-j)-edge*(1-np.sqrt(1-.98*e**2))
     return radius
 
 
@@ -49,19 +54,24 @@ def covered_unit():
     data = json.loads((placements/'covered_unit.json').read_text())
     o = Instance('covered_unit',base((x,y)),direction(az))
     radius = shape(data)
-    top = data['top']
-    z = np.concatenate([[FOOT],np.linspace(0,top-.05,ROWS-6),top-.05+.05*np.sin(np.linspace(0,pi/2,6)[1:])])
+    top,edge = data['top'],data['edge']
+    z = np.concatenate([[FOOT],np.linspace(0,top-edge,ROWS-8),top-edge+edge*np.sin(np.linspace(0,pi/2,8)[1:])])
     t = np.arange(COLUMNS)*2*pi/COLUMNS
     T,Z = np.meshgrid(t,z)
     R = radius(T,np.maximum(Z,0))
     points = np.stack([R*np.cos(T),R*np.sin(T),Z],-1)
     for name,depth,width,line in data['creases']:
         line = np.array([on_face(data['faces'][name],radius,*v)[0] for v in line])
-        near = np.full(R.shape,9.)
-        for a,b in zip(line,line[1:]):
+        steps = np.linalg.norm(np.diff(line,axis=0),axis=1)
+        near,cut = np.full(R.shape,9.),np.zeros(R.shape)
+        for i,(a,b) in enumerate(zip(line,line[1:])):
             w = np.clip(((points-a)@(b-a))/((b-a)@(b-a)),0,1)
-            near = np.minimum(near,np.linalg.norm(points-a-w[...,None]*(b-a),axis=-1))
-        R = R-depth*np.exp(-(near/width)**2)
+            far = np.linalg.norm(points-a-w[...,None]*(b-a),axis=-1)
+            # A crease fades out over the last 5 cm.
+            along = steps[:i].sum()+w*steps[i]
+            fade = np.clip((np.minimum(along,steps.sum()-along)+.01)/.05,0,1)
+            near,cut = np.where(far<near,far,near),np.where(far<near,fade,cut)
+        R = R-depth*cut*np.exp(-(near/width)**2)
     points = np.stack([R*np.cos(T),R*np.sin(T),Z],-1)
     n,m = COLUMNS,len(z)
     faces = [(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(m-1) for i in range(n)]
@@ -70,8 +80,8 @@ def covered_unit():
           [tuple(reversed(range(n))),tuple(range((m-1)*n,m*n)),*faces])
     letters = data['letters']
     face = data['faces'][letters['face']]
-    half = letters['width']/2
-    for stroke in letters['strokes']:
+    for stroke,width in zip(letters['strokes'],letters['widths'],strict=True):
+        half = width/2
         for a,b in zip(stroke,stroke[1:]):
             a,b = np.array(a),np.array(b)
             d = (b-a)/np.linalg.norm(b-a)

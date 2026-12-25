@@ -49,10 +49,11 @@ def code(*scripts):
 
 
 def layout(*scripts):
-    """Layout files that this code names, whatever way it puts the path together."""
+    """Layout files that this code names, whatever way it puts the path together: tables and pictures."""
     text = '\n'.join((ROOT/f).read_text() for f in code(*scripts))
-    named = set(re.findall(r"([a-z0-9_]+)\.json", text)) | set(re.findall(r"'([a-z0-9_]+)'", text))
-    return sorted(str(f.relative_to(ROOT)) for f in (ROOT/'layout').rglob('*.json') if f.stem in named and f.parent.name not in ('limbs', 'review', 'rulers'))
+    named = set(re.findall(r"([a-z0-9_]+)\.(?:json|png|jpg)", text)) | set(re.findall(r"'([a-z0-9_]+)'", text))
+    return sorted(str(f.relative_to(ROOT)) for f in (ROOT/'layout').rglob('*.*')
+                  if f.suffix in ('.json', '.png', '.jpg') and f.stem in named and f.parent.name not in ('limbs', 'review', 'rulers'))
 
 
 if __name__ == '__main__':

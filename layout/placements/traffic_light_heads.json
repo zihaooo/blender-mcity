@@ -33,27 +33,25 @@
     "id": 2,
     "kind": "pedestrian",
     "xyz": [
-      -10.23,
-      -34.967,
-      0.942
+      -10.252,
+      -34.928,
+      0.922
     ],
-    "facing_deg": 291.81,
+    "facing_deg": 299.9,
     "views": 10,
-    "prior_loss": 0.4207,
-    "edge_loss": 0.3738
+    "outline_fit": "both"
   },
   {
     "id": 3,
     "kind": "pedestrian",
     "xyz": [
-      -9.9281,
-      -34.2923,
-      0.922
+      -9.879,
+      -34.29,
+      0.915
     ],
-    "facing_deg": 11.1,
+    "facing_deg": 15.8,
     "views": 10,
-    "prior_loss": 0.3775,
-    "edge_loss": 0.3189
+    "outline_fit": "both"
   },
   {
     "id": 4,
@@ -846,14 +844,13 @@
     "id": 57,
     "kind": "pedestrian",
     "xyz": [
-      -23.3184,
-      -23.3208,
-      1.3724
+      -23.341,
+      -23.33,
+      1.354
     ],
-    "facing_deg": 142.1,
+    "facing_deg": 138.5,
     "views": 10,
-    "prior_loss": 0.3372,
-    "edge_loss": 0.2871
+    "outline_fit": "both"
   },
   {
     "id": 58,
@@ -885,14 +882,13 @@
     "id": 60,
     "kind": "pedestrian",
     "xyz": [
-      -6.309,
-      -24.282,
-      1.04
+      -6.303,
+      -24.28,
+      1.038
     ],
-    "facing_deg": 198.22,
+    "facing_deg": 200.9,
     "views": 10,
-    "prior_loss": 0.3724,
-    "edge_loss": 0.3396
+    "outline_fit": "both"
   },
   {
     "id": 61,
@@ -909,11 +905,11 @@
       "edge_loss": 0.2615
     },
     "xyz": [
-      88.612,
-      191.443,
-      7.964
+      88.618,
+      191.425,
+      7.954
     ],
-    "facing_deg": 275.93,
+    "facing_deg": 273.5,
     "views": 4,
     "matched_views": [
       "g02074_cam2",
@@ -932,7 +928,8 @@
       "g05829_cam0",
       "g05829_cam1",
       "g05850_cam3"
-    ]
+    ],
+    "outline_fit": "both"
   },
   {
     "id": 62,

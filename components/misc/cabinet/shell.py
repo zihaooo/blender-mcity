@@ -7,7 +7,7 @@ from math import cos, pi, sin
 import bpy
 from mathutils import Matrix, Vector
 
-DEPTH,WIDTH,LIP = .66,1.116,.052
+DEPTH,WIDTH,LIP,DOOR = .66,1.116,.052,.032     # LIP and DOOR: how far roof and door stand out in front
 EAVES,BACK,FRONT = 1.844,1.921,1.958    # lower edge of the roof, its top at the back and at the front
 _extent = {}
 
@@ -88,24 +88,27 @@ def shell(o, s, margins, paint='aluminium'):
     o.add('roof',paint,v,[(0,1,2,3),(7,6,5,4),*((i+4,(i+1)%4+4,(i+1)%4,i) for i in range(4))])
     # One door over the whole front, on a dark seal. It ends 10 cm above the base.
     x = DEPTH/2
-    o.box('door_seal','rubber',(x+.004,0,s+.967),(.010,WIDTH-.030,1.716))
-    o.box('door',paint,(x+.025,.002,s+.9665),(.034,1.110,1.733))
-    x += .042
-    # Folded pocket above the middle of the door, open at the bottom.
-    o.box('door_pocket',paint,(x+.022,-.010,s+1.268),(.046,.360,.174))
-    o.box('pocket_lid',paint,(x+.024,-.010,s+1.357),(.052,.368,.006))
-    o.box('pocket_mouth','iron',(x+.022,-.010,s+1.180),(.040,.350,.004))
-    # Four columns of pressed louvres.
-    for y in (-.140,-.040,.060,.159):
+    o.box('door_seal','rubber',(x+.003,0,s+.960),(.008,WIDTH-.030,1.702))
+    o.box('door',paint,(x+DOOR/2+.0015,.002,s+.9575),(DOOR-.003,1.110,1.715))
+    x += DOOR
+    # Shallow box with its own lock, above the middle of the door.
+    o.box('door_pocket',paint,(x+.015,.001,s+1.2665),(.032,.369,.181))
+    o.rod('pocket_lock','zinc',(x+.030,-.130,s+1.260),(x+.033,-.130,s+1.260),.008,n=14)
+    # Four columns of pressed louvres and the screw above them.
+    for y in (-.153,-.051,.051,.153):
         for i in range(12):
-            z = s+.200+.0262*i
-            v = [(x-.001,y-.037,z),(x+.010,y-.037,z),(x-.001,y-.037,z+.019),(x-.001,y+.037,z),(x+.010,y+.037,z),(x-.001,y+.037,z+.019)]
+            z = s+.190+.0262*i
+            v = [(x-.001,y-.038,z),(x+.010,y-.038,z),(x-.001,y-.038,z+.019),(x-.001,y+.038,z),(x+.010,y+.038,z),(x-.001,y+.038,z+.019)]
             o.add('louvre',paint,v,[(0,1,2),(5,4,3),(1,4,5,2),(3,4,1,0),(0,2,5,3)])
+    o.rod('door_screw','metal',(x-.002,-.005,s+.555),(x+.003,-.005,s+.555),.007,n=10)
+    # Key lock beside the handle, between two small screws.
+    for d,r in ((-.058,.005),(0,.012),(.058,.005)):
+        o.rod('key_lock','metal',(x-.002,-.420,s+.965+d),(x+.004,-.420,s+.965+d),r,n=12)
     # Handle: a lock plate with two arms and a bar that hangs down in front of it.
     y = -.480
-    o.box('lock_plate','metal',(x+.004,y,s+.900),(.010,.036,.150))
-    o.tube('door_handle','metal',[(x+.005,y,s+.955),(x+.052,y,s+.955),(x+.062,y,s+.945),(x+.062,y,s+.735)],.009,10)
-    o.rod('door_handle','metal',(x+.005,y,s+.858),(x+.062,y,s+.858),.008,n=10)
+    o.box('lock_plate',paint,(x+.004,y,s+.900),(.010,.036,.150))
+    o.tube('door_handle','aluminium',[(x+.005,y,s+.955),(x+.052,y,s+.955),(x+.062,y,s+.945),(x+.062,y,s+.735)],.009,10)
+    o.rod('door_handle','aluminium',(x+.005,y,s+.850),(x+.062,y,s+.850),.005,n=10)
     o.smooth |= {'door_handle','wall_pole','radome','radome_cap','conduit','horn_driver','camera'}
 
 
@@ -269,8 +272,8 @@ def ground_box(o, s, side, x, d, z, size):
 def strut(o, s, side, x, z, width):
     """Channel that holds a conduit off the wall."""
     n = 1 if side=='+' else -1
-    o.box('strut','zinc',(x,n*(WIDTH/2+.012),s+z),(width,.024,.041))
-    o.box('conduit_strap','metal',(x,n*(WIDTH/2+.055),s+z),(.066,.070,.022))
+    o.box('strut','iron',(x,n*(WIDTH/2+.012),s+z),(width,.024,.041))
+    o.box('conduit_strap','iron',(x,n*(WIDTH/2+.055),s+z),(.066,.070,.022))
 
 
 def receiver(o, s, side, x):

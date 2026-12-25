@@ -33,8 +33,8 @@ KERNEL = np.ones((7, 7), 'u1')
 MARGIN = np.ones((13, 13), 'u1')   # keeps colour samples six pixels from a boundary
 REACH = 40.
 CODES = 4096   # one more than the highest number that the passes can hold: three channels of four bits
-# Reflections or shader networks decide the apparent colour of these.
-UNSCORED = {'window', 'window_back', 'pane', 'clear', 'glass_bronze', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
+# Reflections, shader networks or what stands behind them decide the apparent colour of these.
+UNSCORED = {'window', 'window_back', 'pane', 'clear', 'glass_bronze', 'screen_mesh', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
 KINDS = ('asphalt', 'concrete', 'gravel', 'grass', 'foliage', 'marking', 'manufactured', 'wood',
          'masonry', 'glass', 'fabric', 'cladding', 'soil', 'sky', 'occluded')
 # A kind is wrong only against another one of its family. Weeds, sky or a vehicle at
@@ -42,15 +42,15 @@ KINDS = ('asphalt', 'concrete', 'gravel', 'grass', 'foliage', 'marking', 'manufa
 GROUND = {'asphalt', 'concrete', 'gravel', 'grass', 'soil', 'marking'}
 OBJECT = {'manufactured', 'wood', 'masonry', 'glass', 'fabric', 'cladding'}
 ACCEPT = {
-    'asphalt': 'asphalt', 'pad': 'asphalt', 'lane': 'concrete', 'concrete': 'concrete', 'curb': 'concrete',
-    'gravel': 'gravel', 'grass': 'grass', 'soil': 'soil', 'hedge': 'foliage', 'leaf': 'foliage', 'pine': 'foliage',
+    'asphalt': 'asphalt', 'pad': 'asphalt', 'lane': 'concrete', 'concrete': 'concrete', 'walk_concrete': 'concrete', 'curb': 'concrete', 'collar': 'concrete',
+    'gravel': 'gravel', 'grass': 'grass', 'soil': 'soil', 'mulch': 'soil', 'bare_earth': 'soil', 'riprap': 'gravel', 'hedge': 'foliage', 'leaf': 'foliage', 'pine': 'foliage',
     'cloth': 'fabric', 'banner': 'fabric', 'banner_blue': 'fabric',
     'roofing': 'cladding', 'driftwood': 'wood', 'container': 'cladding',
     **{f'bark_{n}': 'wood' for n in ('birch', 'dark', 'lilac', 'pine', 'spruce')},
     'bark': 'wood', 'wood': 'wood', 'ply': 'wood cladding', 'dark_ply': 'wood cladding', 'brick': 'masonry',
     'plinth': 'concrete masonry', 'tactile': 'manufactured concrete', 'fence': 'fabric', 'siding': 'cladding',
     'store': 'cladding manufactured', 'cream': 'cladding manufactured', 'box_white': 'manufactured', 'mint': 'cladding', 'ochre': 'cladding',
-    'trim': 'manufactured cladding wood', 'awning': 'fabric cladding', 'blue': 'marking concrete', 'blue_paint': 'marking', 'marker_base': 'manufactured', 'garage_siding': 'cladding', 'office_siding': 'cladding', 'shop_blue': 'cladding', 'print_cream': 'cladding', 'shingle': 'cladding',
+    'trim': 'manufactured cladding wood', 'awning': 'fabric cladding', 'blue': 'marking concrete', 'blue_paint': 'marking', 'black_paint': 'marking', 'marker_base': 'manufactured', 'garage_siding': 'cladding', 'office_siding': 'cladding', 'shop_blue': 'cladding', 'print_cream': 'cladding', 'shingle': 'cladding',
     'sheathing': 'cladding', 'membrane': 'cladding',
     # Tones of the printed panels on facade_003, the lemon trim of facade_002, and field stones.
     **{f'print_{n}': 'cladding' for n in ('rose', 'blue', 'sky', 'deep', 'haze', 'pale', 'yellow', 'mint', 'door', 'glass',
@@ -59,6 +59,8 @@ ACCEPT = {
     # Skirt of the garage, shaded foot of the office container (as 'oxide'), boards of the office deck, weathered timber.
     'garage_skirt': 'cladding', 'oxide_dark': 'manufactured cladding', 'deck_board': 'wood', 'weathered_wood': 'wood',
     'pale_yellow': 'cladding manufactured', 'boulder': 'concrete masonry',
+    # Corner walls at the shop fronts and their wire screens, read blind on 24 crops; post_yellow is also the trim of facade_002, like gold.
+    'wall_panel': 'cladding', 'screen_mesh': 'glass fabric', 'post_yellow': 'manufactured cladding',
     'window': 'glass', 'window_back': 'glass cladding', 'pane': 'glass', 'clear': 'glass', 'glass_bronze': 'glass', 'logo': 'marking manufactured',
     'bronze': 'manufactured cladding', 'slate': 'manufactured cladding fabric', 'navy': 'manufactured cladding',
     'oxide': 'manufactured cladding', 'vermilion': 'manufactured cladding', 'green_dark': 'manufactured cladding',
@@ -382,7 +384,7 @@ def judge(opts, key, seen_kind, name, show=False):
         # Leaves and needles carry the species in their names: leaf_elm, needle_blue_new.
         plant = k['material'].startswith(('leaf_', 'needle_'))
         accept = ['foliage'] if plant else ACCEPT.get(k['material'], 'manufactured').split()
-        if k['material'] in ('white', 'yellow') and k['assembly'].startswith(('segment', 'intersection', 'highway', 'roundabout')):
+        if k['material'] in ('white', 'yellow', 'yellow_bright', 'yellow_deep') and k['assembly'].startswith(('segment', 'intersection', 'highway', 'roundabout')):
             accept = ['marking']
         # The print on a wrapped cabinet shares colours with the shop fronts. The cabinet is a manufactured object.
         if accept == ['cladding'] and k['assembly'].startswith(('blue_cabinet_', 'cabinet_')):
@@ -417,7 +419,7 @@ def judge(opts, key, seen_kind, name, show=False):
         draws = [estimate([g[i] for n in w for g in [groups[n]] for i in rng.integers(len(g), size=len(g))], w) for _ in range(500)]
         return dict(area_weighted=round(estimate(judged, w), 3), interval_95=np.percentile(draws, [2.5, 97.5]).round(3).tolist(),
                     area_m2=round(sum(w.values())))
-    ground = {'asphalt', 'pad', 'lane', 'concrete', 'curb', 'gravel', 'grass', 'blue', 'tactile'}
+    ground = {'asphalt', 'pad', 'lane', 'concrete', 'walk_concrete', 'curb', 'gravel', 'riprap', 'grass', 'mulch', 'bare_earth', 'blue', 'tactile'}
     summary = dict(points=len(rows), judged=len(judged), occluded=len(rows)-len(judged),
                    right=sum(r['result'] == 'right' for r in judged), all=report(lambda n: True),
                    ground=report(lambda n: n in ground), other=report(lambda n: n not in ground))

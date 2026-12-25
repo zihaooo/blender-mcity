@@ -1,5 +1,6 @@
 """Town walk lights: globe on a slim tapered pole with a cast shoe. `globe_tops` are MAP heights of the globes."""
-from components.street_lamps.pole.foundation import cast_base, grade, pier
+from components.street_lamps.pole.foundation import cast_base, lean, pier
+from components.street_lamps.pole.model import weather_cover
 from mcity.blender.parts import Instance, Matrix, Vector, base, cos, pi, sin, site
 from components.traffic_signs.panel.model import panel
 
@@ -39,23 +40,13 @@ DRUM = [(0,.2),(.006,.205),(.075,.205),(.08,.201),(.1,.199),(.12,.192),(.14,.178
         (.46,.068),(.465,.058)]
 
 
-def lean(o,shift,foot,head):
-    """Move all parts sideways in proportion to their height, by `shift` at the height `head`."""
-    shift = o.inv @ Vector((*shift,0))
-    at = lambda z: shift*max(z-foot,0)/(head-foot)
-    for verts,_ in o.parts.values():
-        verts[:] = [Vector(p)+at(p[2]) for p in verts]
-    for child in o.obj.children:
-        child.location += at(child.location.z)
-
-
 def globes():
     for i,((x,y),top,shift) in enumerate(zip(site['globes'],site['globe_tops'],site['globe_lean'],strict=True),1):
-        o=Instance('globe',base((x,y)),pi/2 if i<=4 else -pi/2)
+        o=Instance('globe',base((x,y)),pi/2 if i in site['north_globes'] else -pi/2)
         z=top-o.start.z-RADIUS
         clear = i in site['clear_globes']
-        h = grade(o)+site['globe_exposure'][i-1]
-        pier(o,h,.215 if clear else .23)
+        h = site['globe_footings'][i-1]-o.start.z
+        pier(o,h,.215 if clear else .23,depth=.3)
         shoe = DRUM if clear else SHOE
         cast_base(o,'shoe','iron',[(h+a,r) for a,r in shoe],48)
         o.smooth.add('shoe')
@@ -64,9 +55,13 @@ def globes():
         for a,b,r,s in [(z-.34,z-.308,.078,.078),(z-.308,z-.256,.075,.113),
                         (z-.256,z-.226,.121,.121)]:
             o.post('cast_iron','iron',0,0,a,b,r,s,24)
-        if not clear:
-            o.box('outlet','iron',(-.091,0,h+.51),(.094,.09,.138))
-            o.box('outlet_cover','slate',(-.139,0,h+.51),(.014,.097,.133))
+        if not clear:   # the socket faces the road; some lamps have a second one on the other side
+            q = h+site['globe_outlets'][i-1]
+            o.box('outlet','iron',(.099,0,q),(.078,.076,.108))
+            o.box('outlet_cover','metal',(.143,0,q),(.014,.08,.115))
+            if str(i) in site['globe_sockets']:
+                z2,colour = site['globe_sockets'][str(i)]
+                weather_cover(o,h+z2,.062,.195,colour)
         path='lighting/luminaire'
         if clear:   # the lamp shows through the glass
             o.post('lamp','trim',0,0,z-.2,z+.02,.045,n=16,path=path)

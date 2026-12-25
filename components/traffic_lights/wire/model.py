@@ -132,6 +132,23 @@ def drip_loop(key, pole, ends, depth):
     o.finish()
 
 
+def traced(pole, rows):
+    """Coils, loops and thin leads of one post as they hang, traced as lines in the photos: kind, radius and MAP points of each."""
+    o = Instance('span_loop',pole)
+    for kind,r,points in rows:
+        ring = kind == 'ring'
+        p = [o.local(q) for q in points]
+        if kind in ('knob','nut'):
+            # Round ends and dark nuts of the hardware on the post.
+            o.rod(kind,{'knob':'zinc','nut':'iron'}[kind],p[0],p[1],r,n=16)
+            continue
+        # The curve closes through the first points of a ring again.
+        run = curve([p[-1],*p,p[0],p[1]])[8:-9] if ring else curve(p)
+        label,mat = {'ring':('coil','wire'),'line':('drip_loop','wire'),'lead':('lead','wire'),'strand':('strand','aluminium')}[kind]
+        tube(o,label,mat,run,r,closed=ring)
+    o.finish()
+
+
 def clamp(o, q, u):
     """Bolted messenger clamp with two horns."""
     side = u.cross(UP)
@@ -248,12 +265,14 @@ def spans(supports, poles, heads, position, top, template, heights, used):
         arches = [(line.at_node[j+1],supports['hangers'][str(n[1])][0]) for j,n in enumerate(nodes)]
         if k == 'cluster_w':
             arches += [(row[1]-moved[0],row[4]) for row in supports['plates']]
-        first,last = [s+inward*(max(.16,c[0]-c[1]*.32) if c else .2) for s,inward,c in zip(ends,(1,-1),coils)]
+        # The bundle ends above the coil; a traced cable goes on from the middle of its ring.
+        first,last = [s+inward*(max(.16,c[0]-(0 if key in supports['traced'] else c[1]*.32)) if c else .2)
+                      for s,inward,c,key in zip(ends,(1,-1),coils,(k,l))]
         for run in bundle(line,first,last,arches,widths):
             tube(o,'signal_cable','wire',[q for q,_ in run],[r for _,r in run])
         for i,(s,inward,c) in enumerate(zip(ends,(1,-1),coils)):
-            if c:
-                key = (k,l)[i]
+            key = (k,l)[i]
+            if c and key not in supports['traced']:
                 end = coil(o,line,shaft[i],s,inward,c,max(.0095,widths[-i]/2*.85),key not in supports['drip_loops'])
                 if end:
                     leaves.setdefault(key,[]).append(([o.start+p for p in end[0]],end[1]))
@@ -276,6 +295,8 @@ def spans(supports, poles, heads, position, top, template, heights, used):
         used.extend(ids)
     for key,ends in leaves.items():
         drip_loop(key,poles[key],ends,supports['drip_loops'][key])
+    for key,rows in supports['traced'].items():
+        traced(poles[key],rows)
 
 
 def camera_on_wire(o, line, s, yaw):

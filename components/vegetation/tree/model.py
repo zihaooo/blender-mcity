@@ -85,13 +85,17 @@ def build_mesh(name, verts, faces, uv, mat):
     return mesh
 
 
+def part_materials(s):
+    return dict(wood=s['bark'], twigs=s.get('twig_bark', s['bark']), leaves=s['foliage'], new_leaves=s['foliage']+'_new',
+                needles=s['foliage'], new_needles=s['foliage']+'_new')
+
+
 def model(kind, seed, name=None, own=None):
     """Meshes of one grown tree, shared by all of its instances. own: fields of a single tree with traced limbs."""
     key = (kind, seed, name)
     if key not in models:
         s = {**SPECIES[kind], **(own or {})}
-        mats = dict(wood=s['bark'], twigs=s.get('twig_bark', s['bark']), leaves=s['foliage'], new_leaves=s['foliage']+'_new',
-                    needles=s['foliage'], new_needles=s['foliage']+'_new')
+        mats = part_materials(s)
         models[key] = {part: build_mesh(f'{name or kind}_{seed}_{part}', *data, mats[part])
                        for part, data in grow(s, seed).items()}
     return models[key]
@@ -153,6 +157,22 @@ def plant_meshes():
     return [m for parts_ in models.values() for m in parts_.values()]
 
 
+def vine(place):
+    """A vine on the fence. It has its own mesh, grown at its place, and is not scaled or turned."""
+    from components.vegetation.tree.vine import drape
+    s = SPECIES[place['kind']]
+    at, parts = drape(s, place, ground)
+    o = Instance('vine', at)
+    o.obj['species'] = o.obj['variant'] = place['kind']
+    o.obj['fence'] = place['fence']
+    mats, own_colour = part_materials(s), tint(s['foliage'], *at[:2])
+    models['vine', o.obj.name, None] = meshes = {part: build_mesh(f'{o.obj.name}_{part}', *data, mats[part]) for part, data in parts.items()}
+    for part, mesh in meshes.items():
+        child = o.attach(part, mesh, layer(o.path, part, False))
+        if part not in ('wood', 'twigs'):
+            child['plant_light'], child['plant_hue'] = map(float, own_colour)
+
+
 def foliage():
     from components.backgrounds.tree_line.model import woodland
     plan = vegetation()
@@ -160,5 +180,7 @@ def foliage():
         plant('tree', row, plan['leaning'])
     for row in plan['shrubs']:
         plant('shrub', row)
+    for place in plan.get('vines', []):
+        vine(place)
     woodland(plan)
     tall_grass()

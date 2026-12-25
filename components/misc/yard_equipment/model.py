@@ -1,9 +1,19 @@
 """Movable and pad-mounted equipment around the site. Dimensions in metres."""
 import json
+from components.misc.cabinet.shell import smooth
+from components.misc.drain_end.model import drain_end
+from components.misc.junction_box.model import junction_box
+from components.misc.turned import turned
 from components.street_lamps.pole.foundation import grade
+from components.traffic_signs.panel.alphabet import legend
+from components.traffic_signs.panel.model import panel
 from mcity.blender.parts import Instance, Matrix, Vector, base, cos, direction, np, pi, placements, sin
+from . import power, yard_gate
+from .fire_equipment import fire_extinguisher, safety_case
+from .meter_stand import meter_stand
+from .pump_trailer import pump_trailer
+from .switch_stand import stand
 
-PANEL = .64      # the control panel is turned off the drawbar
 rows = json.loads((placements/'equipment.json').read_text())
 
 
@@ -26,42 +36,77 @@ def dumpster(o):
         o.box('skid','iron',(x,0,.03),(.1,w,.06))
 
 
-def steel_cabinet(o, w=.96, d=.75, h=1.52):
-    o.box('case','white',(-d/2,0,.04+h/2),(d,w,h))
-    o.box('top','trim',(-d/2,0,h+.055),(d+.03,w+.03,.03))
-    for y in (-w/4,w/4):
-        o.box('door','white',(.008,y,.04+h/2),(.016,w/2-.03,h-.1))
-    for y in (-.06,.06):
-        o.box('handle','metal',(.03,y,.9),(.03,.02,.16))
-    o.box('skid','slate',(-d/2,0,.02),(d-.06,w-.06,.06))
+def steel_cabinet(o, foot, w=.90, d=1.45):
+    """White case with a low hipped lid and four lifting lugs. Local +X is the plain front, foot the MAP height of its lower edge.
+
+    Read on unrolled photos of both drives; the back and the left side are not visible in any of them."""
+    z,h = foot-o.start.z,1.470
+    o.box('case','white',(-d/2,0,z+h/2-.10),(d,w,h+.20))
+    o.box('door_seam','iron',(-.002,-.010,z+.142),(.010,w-.030,.016))
+    for v in (1.170,.490):
+        o.rod('lock','iron',(-.001,-.410,z+v),(.005,-.410,z+v),.011,n=14)
+    # Raised panels in the middle of the right side, with a seam between the upper and the lower one and a lever at the rear.
+    for low,high in ((.012,.285),(.301,1.425)):
+        o.box('side_panel','white',(-.730,w/2+.012,z+(low+high)/2),(.800,.030,high-low))
+    o.box('panel_seam','iron',(-.730,w/2+.006,z+.293),(.794,.016,.020))
+    o.rod('lever_hub','aluminium',(-1.095,w/2+.026,z+.825),(-1.095,w/2+.058,z+.825),.020,n=16)
+    o.box('lever','iron',(-1.095,w/2+.052,z+.625),(.024,.014,.380))
+    x0,x1,y,low,edge = -d-.040,.040,w/2+.040,z+h,z+h+.070
+    o.box('lid','white',((x0+x1)/2,0,(low+edge)/2),(x1-x0,2*y,edge-low))
+    ridge = [(-d/2-.28,0,edge+.026),(-d/2+.28,0,edge+.026)]
+    o.add('lid_top','white',[(x0,-y,edge),(x1,-y,edge),(x1,y,edge),(x0,y,edge),*ridge],[(3,2,1,0),(0,1,5,4),(1,2,5),(2,3,4,5),(3,0,4)])
+    for x in (-.030,-d+.030):
+        for s in (-1,1):
+            o.box('lug','white',(x,s*.395,edge+.030),(.010,.090,.070))
+            o.rod('lug_hole','iron',(x-.0056,s*.395,edge+.040),(x+.0056,s*.395,edge+.040),.010,n=14)
 
 
-def call_post(o, h=2.0):
-    o.box('pad','concrete',(0,0,-.02),(.6,.6,.12))
-    o.box('tower','iron',(0,0,h/2-.08),(.28,.3,h-.2))
-    o.box('beacon','banner_blue',(0,0,h-.11),(.14,.16,.14))
-    o.box('cap','trim',(0,0,h-.02),(.22,.24,.04))
-    o.box('speaker','slate',(.02,.18,1.2),(.24,.06,1.0))
-    text = o.text('EMERGENCY',(.145,0,1.2),.17,'trim')
-    text.rotation_euler = (text.rotation_euler.to_matrix()@Matrix.Rotation(-pi/2,3,'Z')).to_euler()
+def call_post(o, top, slab=None):
+    """Emergency post with the word on its front and the call panel in a niche on its right side. top: MAP height of the black
+    part, below the clear cap with the blue lamp. Sizes from six November views of the one at the yard gate; the other is the same.
+    slab: rear edge, front edge and half width of a concrete slab flush with the lawn, from the middle of the post."""
+    if slab:
+        back,front,half = slab
+        o.box('slab','concrete',((back+front)/2,0,-.09),(front-back,2*half,.21))
+    d,w,niche = .239,.249,.045
+    v = top-o.start.z
+    side = [(-w/2,-.25),(w/2,-.25),(w/2,v-.915),(w/2-niche,v-.885),(w/2-niche,v-.559),(w/2,v-.559),(w/2,v),(-w/2,v)]
+    n = len(side)
+    o.add('tower','iron',[(x,y,z) for x in (d/2,-d/2) for y,z in side],
+          [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
+    wall = w/2-niche
+    o.box('panel','metal',(0,wall+.002,v-.73),(d-.04,.004,.29))
+    o.box('notice','white',(.05,wall+.005,v-.81),(.06,.003,.085))
+    o.rod('button','flasher_red',(-.045,wall+.003,v-.825),(-.045,wall+.02,v-.825),.022,n=16)
+    for i,letter in enumerate('EMERGENCY'):
+        legend(o,letter,d/2+.001,v-.150-.1127*i,.0885,'trim',width=.1,y=-.023)
+    o.post('lamp','wrap',0,0,v,v+.115,.081,.079,24)
+    o.post('lamp','wrap',0,0,v+.115,v+.143,.079,.058,24)
+    # Thick clear cover, open below: its outer and its inner faces.
+    for inset in (0,.012):
+        o.box('cap','clear',(0,0,v+.084-inset/2),(d-2*inset,w-.004-2*inset,.168-inset))
 
 
-def light_bollard(o, top):
-    """Grey round bollard with a half-round dome over a clear ring, in which a bright reflector stands, on a round concrete footing.
+def light_bollard(o, top, east=0., north=0., base=(0.,0.)):
+    """Grey round bollard with a flat dome over a clear ring, on a round concrete footing that stands out of the soil by up to 27 cm.
 
-    `top` is the MAP height of the dome. All are 1.08 m high above the footing, which stands out of the soil by up to 27 cm."""
-    r, h = .09, top-o.start.z
-    seat, ring, neck = h-1.082, h-.268, h-r
-    o.post('footing','concrete',0,0,min(seat,0)-.3,seat-.012,.231,n=48)
-    o.post('footing','concrete',0,0,seat-.012,seat,.231,.219,48)
-    o.post('post','bollard_grey',0,0,seat,ring+.004,r,n=32)
-    o.post('reflector','white',0,0,ring,ring+.075,.076,.034,24)
-    o.post('lamp','white',0,0,ring+.075,neck-.05,.028,n=16)
-    o.post('reflector','white',0,0,neck-.05,neck,.034,.06,24)
-    o.post('lens','clear',0,0,ring,neck,r*.985,n=32)
-    steps = np.linspace(0,pi/2,7)
-    for a,b in zip(steps,steps[1:]):
-        o.post('dome','bollard_grey',0,0,neck+r*sin(a),neck+r*sin(b),r*cos(a),max(r*cos(b),.002),32)
+    x and y of the row are the place of the foot, `top` is the MAP height of the dome; the axis leans by `east` and `north` metres
+    per metre of height. The post does not stand in the middle of its footing: `base` is the way from the post to that middle, to
+    the east and to the north. The front is always 90, so that local X is east.
+    Outline from the mean of 330 rectified strips of both drives."""
+    h = top-o.start.z
+    seat = h-1.08
+    def part(label,mat,profile,n=32):
+        turned(o,label,mat,[(h+z,r) for z,r in profile],seat,(east,north),n)
+    turned(o,'footing','plinth',[(min(seat,0)-.3,.229),(seat-.016,.229),(seat-.005,.225),(seat,.214)],n=48,at=base)
+    part('post','bollard_grey',[(-1.082,.0905),(-.2575,.0905)])
+    # Bright cone on a thin plate, over it the lamp holder that hangs from the dome.
+    part('reflector','white',[(-.2555,.084),(-.2535,.084),(-.2530,.051),(-.225,.0435),(-.195,.0345),(-.165,.0250),(-.146,.0180)])
+    part('lamp_holder','aluminium',[(-.121,.042),(-.0755,.042)])
+    part('lamp_plate','white',[(-.127,.056),(-.121,.056)])
+    part('lens','clear',[(-.2565,.0925),(-.0775,.0925)])
+    steps = [i*pi/16 for i in range(8)]
+    part('dome','bollard_grey',[(-.0765,.0915),*[(-.0755+.0755*sin(a),.0925*cos(a)) for a in steps],(0,.004)])
 
 
 def picnic_table(o):
@@ -78,66 +123,48 @@ def picnic_table(o):
         o.rod('stay','zinc',(0,y,.44),(0,y*.35,.73),.016,n=8)
 
 
-def pump_trailer(o):
-    """Local +X runs along the drawbar towards the coupler."""
-    # Frame, axle and wheels.
-    o.beam('drawbar','zinc',(-.35,0,.42),(1.55,0,.42),.09,.075)
-    o.rod('coupler','metal',(1.5,0,.45),(1.68,0,.45),.055)
-    o.post('jack','zinc',1.22,0,-.05,1.0,.035,n=12)
-    o.box('jack_foot','zinc',(1.22,0,-.05),(.2,.2,.02))
-    o.beam('axle','zinc',(-.4,-.6,.32),(-.4,.6,.32),.07)
-    for y in (-.66,.66):
-        o.rod('tyre','rubber',(-.4,y-.09,.3),(-.4,y+.09,.3),.31,n=28)
-        o.rod('rim','aluminium',(-.4,y-.095,.3),(-.4,y+.095,.3),.17,n=20)
-    # Vertical motor over a yellow pump casing.
-    o.post('casing','gold',-.32,0,.36,.62,.17,n=20)
-    o.post('neck','gold',-.32,0,.62,.88,.13,n=20)
-    o.post('flange','iron',-.32,0,.88,.92,.2,n=20)
-    o.post('motor','aluminium',-.32,0,.92,1.42,.175,n=24)
-    for k in range(12):
-        a = k*pi/6
-        o.box('fin','zinc',(-.32+.18*cos(a),.18*sin(a),1.12),(.02,.02,.34),Matrix.Rotation(a,3,'Z'))
-    o.post('cowl','trim',-.32,0,1.42,1.5,.19,.12,24)
-    o.post('rain_cap','aluminium',-.32,0,1.53,1.55,.19,n=24)
-    # Control panel with two rows of buttons.
-    turn = Matrix.Rotation(PANEL,3,'Z')
-    def at(x,y,z):
-        return turn@Vector((x,y,0))+Vector((.095,0,z))
-    o.box('stand','zinc',at(-.23,0,.62),(.05,.5,.5),turn)
-    o.box('control_panel','aluminium',at(-.11,0,.94),(.2,.54,.7),turn)
-    o.box('panel_door','trim',at(-.004,0,.94),(.012,.52,.68),turn)
-    for row,z in enumerate((.94,.84)):
-        for y in (-.16,-.06,.04,.14):
-            o.rod('button','vermilion' if row==0 else 'iron',at(.002,y,z),at(.02,y,z),.02,n=12)
-    o.rod('isolator','vermilion',at(.002,-.2,1.12),at(.03,-.2,1.12),.035,n=12)
-    # Coiled supply hose hung beside the panel.
-    points = [Vector((.02+.015*(k//24),-.47-.012*(k%5),.68))+Vector((.2*cos(k*pi/12),0,.36*sin(k*pi/12))) for k in range(73)]
-    for p,q in zip(points,points[1:]):
-        o.rod('hose','wire',p,q,.025,n=8)
-    o.rod('hanger','zinc',(.02,-.1,1.0),(.02,-.46,1.0),.018)
+def pole_box(o, w, d, h, low):
+    """Plain steel case of the south gate on two round posts, below it five conduits that sweep aside into the ground.
 
-
-def pole_box(o, w, d, h, z, pipes=0):
-    """Weather box between two channel posts. pipes conduits leave the case downwards, else a single one."""
-    for y in (-w/2-.05,w/2+.05):
-        o.box('channel','zinc',(0,y,(z+h)/2+.05),(.045,.045,z+h+.1))
-    for v in (z+.1,z+h-.1):
-        o.beam('rail','zinc',(-.03,-w/2-.12,v),(-.03,w/2+.12,v),.041)
-    o.box('case','zinc',(.02+d/2,0,z+h/2),(d,w,h))
-    o.box('door','aluminium',(.03+d,0,z+h/2),(.02,w-.06,h-.08))
-    o.box('hood','aluminium',(.02+d/2,0,z+h+.015),(d+.06,w+.05,.03))
-    o.box('latch','iron',(.05+d,w/2-.09,z+h/2),(.03,.03,.12))
-    if not pipes:
-        o.post('conduit','metal',.02+d/2,0,-.05,z,.028,n=10)
-        return
-    o.box('window','iron',(.02+d*.55,w/2,z+h*.8),(d*.45,.012,h*.18))
-    for y in np.linspace(-w*.25,w*.08,pipes):
-        # The conduits sweep aside together before they enter the ground.
-        o.tube('conduit','metal',[(.02+d/2,y+.2*u*u,z*(1-u)-.12*u) for u in np.linspace(0,1,7)],.019,10)
+    low is the MAP height of the lower edge of the case. The front is one cover with rounded edges, hinged on the left
+    and held by four screws; there is no lid, no latch and no handle. Read on unrolled photos of both drives."""
+    z = low-o.start.z
+    x0,x1 = .025,.025+d
+    pipe,grip = .024,.031
+    for y,top in ((-.567,.980),(.547,1.030)):
+        o.post('post','zinc',0,y,-.35,z+top,pipe,n=20)
+        o.post('cap','zinc',0,y,z+top,z+top+.015,pipe,.012,20)
+        # Tee fittings hold the two pipes that carry the case.
+        for a,b in ((.845,.935),(-.035,.06)):
+            o.post('tee','metal',0,y,z+a,z+b,grip,n=20)
+    for v in (.905,.018):
+        o.rod('rail','zinc',(0,-.567,z+v),(0,.547,z+v),.021,n=16)
+    o.box('case','case_white',((x0+x1-.040)/2,0,z+h/2),(x1-.040-x0,w-.006,h-.006))
+    # Cover: its bent edges are rounded.
+    rings = [(x1-.040,0),(x1-.012,0),(x1-.0035,.0035),(x1,.012)]
+    v = [(x,a*(w/2-e),z+h/2+b*(h/2-e)) for x,e in rings for a,b in ((-1,-1),(1,-1),(1,1),(-1,1))]
+    f = [(3,2,1,0),(12,13,14,15)]+[(4*j+i,4*j+(i+1)%4,4*j+4+(i+1)%4,4*j+4+i) for j in range(3) for i in range(4)]
+    o.add('cover','case_white',v,f)
+    for y,v in ((0,.855),(.402,.778),(.402,.128),(0,.058)):
+        o.rod('cover_screw','metal',(x1-.002,y,z+v),(x1+.005,y,z+v),.011,n=12)
+    # Dark pane in the side beside the screws.
+    o.box('pane_frame','rubber',(x0+.170,w/2,z+.790),(.178,.006,.182))
+    o.box('pane','iron',(x0+.170,w/2+.002,z+.790),(.160,.008,.164))
+    # Conduits, strapped to a slotted channel between the posts.
+    o.box('channel','zinc',(.045,-.010,z-.245),(.041,1.114,.041))
+    for x,path in ((.092,[(-.417,0),(-.417,-.35),(-.417,-1)]),
+                   (.092,[(-.330,0),(-.330,-.30),(-.326,-.46),(-.285,-.66),(-.250,-.80),(-.23,-1)]),
+                   (.092,[(-.252,0),(-.252,-.28),(-.240,-.42),(-.175,-.58),(-.085,-.72),(.02,-.84),(.09,-1)]),
+                   (.115,[(-.175,0),(-.175,-.20),(-.155,-.34),(-.085,-.49),(.005,-.64),(.08,-.78),(.13,-1)]),
+                   (.075,[(-.097,0),(-.097,-.28),(-.080,-.44),(-.030,-.60),(.035,-.74),(.09,-.86),(.12,-1)])):
+        y = path[0][0]
+        o.tube('conduit','aluminium',smooth([(.092 if v>-.2 else x,u,z+v) for u,v in path]),.0185,12)
+        o.box('strap','metal',(.092,y,z-.245),(.044,.046,.022))
+    o.smooth |= {'post','rail','conduit','tee','cover'}
 
 
 def pad_cabinet(o, w, d, h, top, kind='cabinet'):
-    """Closed cabinet on its own slab, or a dry transformer on feet. h counts from the bottom of the case at height top."""
+    """Closed cabinet on its own slab or a dry transformer on feet. h counts from the bottom of the case at height top."""
     z = top-o.obj.location.z
     if kind=='transformer':
         return transformer(o,w,d,h,z)
@@ -236,13 +263,53 @@ def hose_block(o):
         o.box('core','slate',(0,-.1055,z),(.12,.004,.13))
 
 
-def pipe_frame(o, w=1.1, h=1.3):
-    for y in (-w/2,w/2):
-        o.post('leg','bronze',0,y,-.2,h,.03,n=12)
-    for z in (.3,.92,h):
-        o.rod('rail','bronze',(0,-w/2,z),(0,w/2,z),.026,n=12)
-    o.post('stile','bronze',0,0,-.1,h,.022,n=12)
-    o.box('plate','aluminium',(.03,0,1.13),(.01,.18,.28))
+def strut(o, a, b, out):
+    """Slotted steel channel, 41 mm square, open on the side out. a and b lie in the middle of the open side."""
+    a,b = Vector(a),Vector(b)
+    along = (b-a).normalized()
+    n = (Vector(out)-along*along.dot(Vector(out))).normalized()
+    turn = Matrix((n,along.cross(n),along)).transposed()
+    length = (b-a).length
+    slots = [[(-.0055,s),(.0055,s),(.0055,s+.021),(-.0055,s+.021)] for s in np.arange(.015,length-.04,.0508)]
+    panel(o,'strut','zinc',-.041,0,[(-.0205,0),(.0205,0),(.0205,length),(-.0205,length)],depth=.0025,holes=slots,rotation=turn,origin=a)
+    for s in (-1,1):
+        o.box('strut','zinc',a+turn@Vector((-.0193,s*.01925,length/2)),(.0386,.0025,length),turn)
+        o.box('strut','zinc',a+turn@Vector((-.00125,s*.0145,length/2)),(.0025,.007,length),turn)
+
+
+def pipe_frame(o, top):
+    """Leaning frame of slotted channels that carries a cable box, with a white pipe from the box into the ground.
+    top is the MAP height of its upper edge in the middle. Local +X is the open side of the channels, +Y reads right from there."""
+    h = top-o.start.z
+    ground = -.02
+    # Outer edge of the two legs at the ground and at the top: x, y. The rails rise to the right.
+    feet,heads = ((.048,-.467),(.0235,.4905)),((-.003,-.487),(-.001,.4895))
+    rise = lambda y: .0184*(y/.489)
+    def edge(side, z):
+        (x0,y0),(x1,y1) = feet[side],heads[side]
+        t = (z-ground)/(h-ground)
+        return Vector((x0+(x1-x0)*t,y0+(y1-y0)*t-(-1,1)[side]*.0205,z))
+    for side in (0,1):
+        strut(o,edge(side,-.30),edge(side,h+(-1,1)[side]*.0184),(1,0,0))
+    for z in (h-.0205,h-.400,h-1.012):
+        a,b = (edge(side,z+(-1,1)[side]*.0184) for side in (0,1))
+        d = (b-a).normalized()
+        strut(o,a+d*.0205,b-d*.0205,(1,0,0))
+        # Plate and four bolts at each end.
+        for side,p,q in ((0,a,d),(1,b,-d)):
+            o.beam('strut_plate','zinc',p+Vector((.0015,0,0))-q*.018,p+Vector((.0015,0,0))+q*.105,.003,.038)
+            low = Vector((.0015,0,-.075 if z>h-.1 else -.055))
+            o.box('strut_plate','zinc',p+low,(.0028,.038,.11 if z>h-.1 else .15))
+            for w in (Vector((.003,0,0)),q*.045+Vector((.003,0,0)),q*.088+Vector((.003,0,0)),Vector((.003,0,-.055))):
+                o.rod('strut_bolt','rust',p+w,p+w+Vector((.007,0,0)),.0105,n=6)
+    # Cable box behind the upper rails, its cables on the left side, and the pipe below it.
+    o.box('cable_box','radio_grey',(-.095,-.040,h-.200),(.100,.175,.355))
+    o.box('cable_box_lid','radio_grey',(-.043,-.040,h-.200),(.004,.183,.363))
+    for y,z,k in ((-.155,h-.055,.030),(-.143,h-.100,.026)):
+        o.box('cable_plug','iron',(-.080,y,z),(.030,.028,k))
+    o.tube('box_cable','wire',[(-.080,-.160,h-.060),(-.080,-.156,h-.110),(-.082,-.143,h-.200),(-.082,-.146,h-.290),(-.085,-.136,h-.345),(-.090,-.120,h-.372)],.0045,8)
+    o.tube('conduit','white',[(-.128,-.018,h-.370),(-.105,-.004,h-.90),(-.078,.012,ground),(-.066,.018,-.30)],.0225,16)
+    o.tube('box_cable','wire',[(-.105,-.062,h-.370),(-.102,-.052,h-.50),(-.088,-.040,h-.95),(-.070,-.016,ground),(-.066,-.010,-.10)],.002,6)
 
 
 def bike_rack(o, length=3.05):
@@ -396,10 +463,69 @@ def timber(o, top, length, width, rise=0):
     o.box('timber','driftwood',(0,0,z-.21),(width,length,.42),Matrix.Rotation(np.arctan2(rise,length),3,'X'))
 
 
+def footing(o, top, radius, bolts=(), stub=None):
+    """Round concrete footing that carries nothing. top is its MAP height, bolts and stub are places from its axis along the
+    MAP axes: two anchor bolts and the cut end of the conduit (with its radius)."""
+    z = top-o.start.z
+    o.post('footing','concrete',0,0,min(z,0)-.35,z-.012,radius,n=48)
+    o.post('footing','concrete',0,0,z-.012,z,radius,radius-.012,48)
+    for x,y in bolts:
+        o.post('bolt','iron',x,y,z-.02,z+.045,.011,n=12)
+        o.post('nut','iron',x,y,z,z+.018,.021,n=6)
+    if stub:
+        x,y,r = stub
+        o.post('stub','metal',x,y,z-.02,z+.022,r,n=20)
+    o.smooth |= {'footing','stub'}
+
+
+def loose_block(o, top, length, width, height):
+    """Concrete block that lies loose on the ground; top is the MAP height of its upper face."""
+    z = top-o.start.z
+    o.box('block','concrete',(0,0,z-height/2),(length,width,height))
+
+
+def equipment_slab(o, top, length, width):
+    """Level concrete slab under free-standing equipment. top is its MAP height, the length runs along local Y."""
+    z,edge = top-o.start.z,.012
+    v = [(x*(width/2-c),y*(length/2-c),h) for c,h in ((0,z-.45),(0,z-edge),(edge,z)) for x,y in ((-1,-1),(1,-1),(1,1),(-1,1))]
+    f = [(3,2,1,0),(8,9,10,11)]+[(k+i,k+(i+1)%4,k+4+(i+1)%4,k+4+i) for k in (0,4) for i in range(4)]
+    o.add('slab','plinth',v,f)
+
+
+def pipe_post(o, top, lean, r):
+    """Bare steel pipe that leans towards local +X by lean metres per metre, with a light bent strip on its tip.
+    top is the MAP height of the tip."""
+    z = top-o.start.z
+    end = z-.170
+    o.rod('pipe','zinc',(-.35*lean,0,-.35),(end*lean,0,end),r,n=24)
+    o.tube('tip','trim',smooth([(end*lean,0,end-.02),(end*lean+.016,0,end+.07),(end*lean+.045,0,end+.135),(end*lean+.085,0,z)]),.014,10)
+    o.smooth |= {'pipe'}
+
+
+def gate_sensor(o, low, high, eye):
+    """Light barrier of the sliding gate: white housing on a cast box over a conduit, with an arm to the end post of the fence.
+    Local +X runs along the fence to the gate, +Y to the road; low and high are the MAP heights of the housing. The conduit
+    stands at the origin. eye is the MAP height of the round black part on the mesh below the housing."""
+    low,high,eye = (v-o.start.z for v in (low,high,eye))
+    mid = (low+high)/2
+    o.post('conduit','zinc',0,0,-.25,low-.02,.015,n=12)
+    o.box('cast_box','zinc',(0,0,low+.045),(.055,.055,.17))
+    o.beam('arm','zinc',(0,0,mid+.005),(.13,-.16,mid+.005),.032)
+    o.box('neck','zinc',(-.03,-.04,mid-.02),(.05,.05,.05))
+    o.box('housing','white',(-.091,-.08,mid),(.145,.08,high-low))
+    o.rod('eye','iron',(-.108,-.155,eye),(-.108,-.125,eye),.055)
+
+
+STANDS = {'stand':stand,'meters':meter_stand}
 BUILD = {'dumpster':dumpster,'steel_cabinet':steel_cabinet,'call_post':call_post,'light_bollard':light_bollard,
          'picnic_table':picnic_table,'pump_trailer':pump_trailer,'pole_box':pole_box,'pad_cabinet':pad_cabinet,
          'gate_panel':gate_panel,'keypad':keypad,'guard_post':guard_post,'hose_block':hose_block,'pipe_frame':pipe_frame,'looper_cone':looper_cone,
-         'bike_rack':bike_rack,'bar_box':bar_box,'mailbox':mailbox,'timber':timber}
+         'bike_rack':bike_rack,'bar_box':bar_box,'mailbox':mailbox,'timber':timber,
+         'pad_transformer':lambda o,make,*size: {'cooler':power.cooler_transformer,'bricks':yard_gate.brick_transformer}[make](o,*size),
+         'footing':footing,'loose_block':loose_block,'equipment_slab':equipment_slab,'pipe_post':pipe_post,
+         'fire_extinguisher':fire_extinguisher,'safety_case':safety_case,'gate_sensor':gate_sensor,'drain_end':drain_end,'junction_box':junction_box,
+         **power.BUILD,**yard_gate.BUILD,
+         'switch_rack':lambda o,form,*row: STANDS[form](o,*row) if form in STANDS else power.switch_rack(o,form,*row)}
 
 
 def yard_equipment():

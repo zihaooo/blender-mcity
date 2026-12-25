@@ -12,8 +12,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = 'AGENTS.md', 'pyproject.toml', 'uv.lock', 'components', 'layout', 'scripts', 'src', 'workflow'
-DERIVED = 'work/site.npz', 'work/foundations.npy', 'work/lawn.npz', 'work/s_iter.json'
-KINDS = '.py', '.md', '.json', '.csv', '.toml', '.lock', '.yaml', '.html', ''
+DERIVED = 'work/site.npz', 'work/foundations.npy', 'work/feet.npy', 'work/lawn.npz', 'work/road_details.npz', 'work/covers.json', 'work/s_iter.json'
+KINDS = '.py', '.md', '.json', '.csv', '.toml', '.lock', '.yaml', '.html', '.png', '.jpg', ''
 
 
 def digest(path):

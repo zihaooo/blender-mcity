@@ -14,7 +14,7 @@ def pavilion():
     for k in (-1,1):
         for u in ROWS:
             o.post('pier','concrete',u,k*HALF,-.3,.78,.3,n=28)
-            o.box('post','bronze',(u,k*HALF,1.87),(.16,.16,2.2))
+            o.box('post','bronze',(u,k*HALF,1.87),(.11,.11,2.2))
             o.beam('knee','wood',(u,k*HALF,2.35),(u,k*2.02,3.08),.1)
         o.box('plate','bronze',(0,k*HALF,2.98),(5.0,.14,.2))
         o.box('roof','roofing',(0,run*k/2,(eave+ridge)/2-.05),(5.35,run*(1+slope*slope)**.5+.05,.09),

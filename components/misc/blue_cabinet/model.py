@@ -3,7 +3,7 @@
 The body is the one of the bare controllers. Positions on a wall are given to the right of its middle and up from
 the concrete base; they were read on unrolled photos of the three cabinets in both drives."""
 from math import cos, pi, sin
-from components.misc.cabinet.shell import BACK, DEPTH, EAVES, WIDTH, Sheet, fit, leaned, legend, shell
+from components.misc.cabinet.shell import BACK, DEPTH, DOOR, EAVES, WIDTH, Sheet, fit, leaned, legend, shell
 from components.traffic_signs.overhead.lettering import letters
 from components.traffic_signs.panel.model import panel
 from mcity.blender.parts import Instance, base, direction, site
@@ -50,10 +50,10 @@ def band(sheet, s, half, lo, hi):
 
 
 def front(o, s, turn):
-    wall = (DEPTH/2+.042,0,0),(1,0,0)
+    wall = (DEPTH/2+DOOR,0,0),(1,0,0)
     sheet = Sheet()
     band(sheet,s,.553,.685,1.062)
-    printed(sheet,s,0,'board','white',rect(-.551,.555,1.442,1.830))
+    printed(sheet,s,0,'board','white',rect(-.551,.555,1.442,1.813))
     printed(sheet,s,0,'band_line','divider_yellow',rect(-.551,.555,1.430,1.442))
     printed(sheet,s,1,'block_m','divider_yellow',block_m(-.270,-.050,1.575,1.730))
     printed(sheet,s,1,'divider_line','aluminium',rect(-.0115,-.0085,1.580,1.725))

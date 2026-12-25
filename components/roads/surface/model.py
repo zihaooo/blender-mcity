@@ -7,19 +7,23 @@ from mcity.classes import group as group_of
 from components.roads.bridge.model import deck
 from components.roads.sidewalk.model import domes
 from components.roads.sidewalk.profile import height
-from components.terrains.ground.model import cover
+from components.terrains.ground.model import COVERS, cover
 
 
-def mesh_part(parent, label, path, verts, faces, mat, uv):
+def mesh_part(parent, label, path, verts, faces, mat, uv, round=False):
+    """One mesh of a road part. A round one is shaded smooth, along its arcs and across the section of a curb."""
     name = parent.name + '_' + label
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata((verts - np.array(parent.location)).tolist(), [], faces.tolist())
+    mesh.from_pydata((verts - np.array(parent.location)).tolist(), [], [face.tolist() for face in faces])
     if mesh.validate(verbose=True):
         raise ValueError(f"Invalid faces on {name}")
     mesh.update()
     layer = mesh.uv_layers.new(name="Metres")
     layer.data.foreach_set("uv", np.ascontiguousarray(uv.ravel(), np.float32))
     mesh.materials.append(materials[mat])
+    if round:
+        mesh.shade_smooth()
+        mesh.set_sharp_from_angle(angle=np.radians(50))
     obj = bpy.data.objects.new(name, mesh)
     collection(path).objects.link(obj)
     obj.parent = parent
@@ -35,9 +39,9 @@ def build_surfaces():
         select = np.flatnonzero(groups == group)
         first = select[0]
         label = str(data['names'][data['ids'][first]])
-        category = 'terrain' if label in ('grass', 'island','gravel') else label.split('_')[0]
-        mat = cover(label) if category=='terrain' else { 'segment_driveway':'concrete', 'pad_concrete':'concrete', 'segment_concrete':'lane', 'segment_paver':'concrete', 'curb_gutter':'concrete', 'segment_apron':'concrete', 'sidewalk_warning':'tactile', 'sidewalk_pad':'tactile', 'sidewalk_tactile':'tactile', 'sidewalk_cut': 'concrete', 'sidewalk_refuge':'concrete', 'sidewalk': 'concrete', 'curb': 'curb', 'curb_drop': 'curb', 'curb_path': 'curb',
-               'bridge': 'concrete', 'highway_concrete': 'lane', 'crossing': 'pad', 'roundabout_apron': 'concrete', 'roundabout_blue': 'blue'}.get(
+        category = 'terrain' if label in COVERS else label.split('_')[0]
+        mat = cover(label) if category=='terrain' else { 'segment_driveway':'walk_concrete', 'pad_concrete':'walk_concrete', 'segment_concrete':'lane', 'segment_paver':'walk_concrete', 'curb_gutter':'walk_concrete', 'segment_apron':'walk_concrete', 'sidewalk_warning':'tactile', 'sidewalk_pad':'tactile', 'sidewalk_tactile':'tactile', 'sidewalk_cut': 'walk_concrete', 'sidewalk_refuge':'walk_concrete', 'sidewalk': 'walk_concrete', 'curb': 'curb', 'curb_drop': 'curb', 'curb_path': 'curb',
+               'bridge': 'walk_concrete', 'highway_concrete': 'lane', 'crossing': 'pad', 'roundabout_apron': 'walk_concrete', 'roundabout_blue': 'blue'}.get(
                    label, 'pad' if category == 'pad' else 'asphalt')
         indices, faces = np.unique(triangles[select], return_inverse=True)
         coords = xyz[indices]
@@ -53,7 +57,7 @@ def build_surfaces():
         parent['source'] = 'components/terrains/ground/model.py' if category=='terrain' else 'components/roads/surface/model.py'
         collection(home).objects.link(parent)
         faces = faces.reshape(-1, 3)
-        surface=mesh_part(parent,'surface',home,coords,faces,mat,coords[faces,:2])
+        surface=mesh_part(parent,'surface',home,coords,faces,mat,coords[faces,:2],category=='curb')
         if label=='bridge':
             parent['source']='components/roads/bridge/model.py'
             deck(Instance.on_surface(parent,'road/bridge'),surface,coords,faces,data['paint_ids'][select]>=0)
@@ -67,7 +71,8 @@ def build_surfaces():
             ends = sections[:, 1:3].astype(int)
             lower = height(data, sections[:, 3:4], ends)
             upper = height(data, lift, ends)
-            assert np.all(upper > lower)
+            tall = upper > lower
+            assert np.all(tall.any(axis=1) & (upper >= lower).all(axis=1))
             wall[:, :2, 2] += lower
             wall[:, 2:, 2] += upper[:, ::-1]
             uv = np.zeros((len(wall), 4, 2))
@@ -75,8 +80,10 @@ def build_surfaces():
             uv[:, :, 0] = (lengths.cumsum()-lengths)[:, None]
             uv[:, 1:3, 0] += lengths[:, None]
             uv[:, 2:, 1] = (upper - lower)[:, ::-1]
-            mesh_part(parent, 'edge', home, wall.reshape(-1, 3),
-                      np.arange(len(wall)*4).reshape(-1, 4), mat, uv)
+            # A wall that starts at the foot of a curb is a triangle.
+            keep = np.c_[np.ones_like(tall), tall[:, ::-1]]
+            corners, quads = np.unique(wall.reshape(-1, 3), axis=0, return_inverse=True)
+            mesh_part(parent, 'edge', home, corners, [quad[k] for quad, k in zip(quads.reshape(-1, 4), keep)], mat, uv[keep], category=='curb')
         for j, color in enumerate(data['paint_names']):
             mask = data['paint_ids'][select] == j
             if not mask.any():

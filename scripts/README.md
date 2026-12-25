@@ -14,7 +14,7 @@ The steps and their limits are in `workflow/`. Snakemake is installed on its own
 | Folder | What its scripts do | Reads | Writes |
 |---|---|---|---|
 | `measure/` | read the photographs and the SfM points; a person looks at the result | `data/`, `layout/`, `work/` | `layout/fitted/`, `work/` |
-| `build/` | turn the layout into the ground, the grass and the scene | `layout/`, `components/`, `work/` | `work/`, `scene/`, two files in `layout/fitted/` |
+| `build/` | turn the layout into the ground, the grass and the scene | `layout/`, `components/`, `work/` | `work/`, `scene/`, four files in `layout/fitted/` |
 | `check/` | test a saved scene without rendering | `scene/`, `layout/` | nothing, or a list of findings |
 | `score/` | render a scene and compare it with the photographs | `scene/`, `data/`, `layout/rulers/` | `eval/` |
 | `archive/` | tools of versions 1 to 16, no longer used | | |
@@ -23,11 +23,12 @@ Code that several scripts share lies in `src/mcity/`, code for Blender in `src/m
 
 ## Files in `work/` that a build needs
 
-They are not in Git. Snakemake makes the first three itself.
+They are not in Git. Snakemake makes the first six itself.
 
 | File | Made by |
 |---|---|
-| `site.npz`, `foundations.npy` | `build/mesh.py` |
+| `site.npz`, `foundations.npy`, `feet.npy` | `build/mesh.py` |
+| `road_details.npz`, `covers.json` | `build/road_details.py` |
 | `lawn.npz` | `build/lawn.py` |
 | `ground.npz` | `python -m mcity.ground` |
 | `ref_objects.npz`, `sfm_objects.npz`, `survey_views.json` | `measure/survey.py` |
@@ -44,6 +45,13 @@ They are not in Git. Snakemake makes the first three itself.
 | a new object type | add it to `layout/classes.json`; the build stops at a type it does not know |
 | only the structure of the code | build, then compare with the scene before: `check/same_scene.py` must say THE SAME |
 | a script in `score/` | `check/face_order.py --passes eval/stage1/evaluation_vNN/passes --output work/face_order`: mixed faces must give the same numbers |
+| the place or number of a cover | `measure/cover_ground.py`, then build: the ground around it follows the casting |
+| a colour of a joint or of the paving beside it | the widths in `looks` of `layout/pavement_joints.json` belong to these colours: work them out again |
+| a marking added, moved or removed | `measure/paint_wear.py photos` and `pack`: its mask belongs to its place |
+| cracks seen in the photos | `measure/pavement_maps.py` (an hour), `measure/pavement_cracks.py`, `measure/pavement_sealer.py`, then build |
+| joints seen in the photos | `measure/joints.py`, then build; for the highway also `measure/groove_dirt.py` |
+| outlines or heights of paving | `measure/pavement_tone.py ground` and `picture` on the new `work/site.npz`, then build |
+| `riprap.json` or the ground at the south drain | `measure/riprap_top.py`, then build |
 | the height grid | see section 4.1 of `AGENTS.md` for the order of the fits |
 
 `verify.py` runs all checks and reports everything. Findings that are accepted stand in `layout/known_findings.json` with their reason.

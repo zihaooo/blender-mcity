@@ -6,13 +6,12 @@ the outlines of the paint, so every colour is part of the shell and nothing lies
 import json
 from math import cos, pi, radians, sin
 
-import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.geometry import delaunay_2d_cdt
+from components.traffic_lights.wire.model import tube
 from mcity.blender.parts import Instance, base, placements, site
 
-FONT_CAP = .7273      # height of a capital in Blender's own font, for size 1
 WIDE = 8.4*pi/180     # metres per degree at the widest place
 
 
@@ -25,41 +24,64 @@ def shell(profile):
     return r, z, np.r_[0, np.cumsum(np.hypot(np.diff(r), np.diff(z)))]
 
 
-def letters(words):
-    """Closed outlines (bearing, height) of all letters."""
+def band(line, pen, thin):
+    """Outline of a pen stroke along a line: full width on upright parts, thinner on level ones."""
+    p = np.array(line, float)
+    way = np.gradient(p, axis=0)
+    way /= np.hypot(*way.T)[:, None]
+    half = (thin+(pen-thin)*np.abs(way[:, 1:]))/2
+    side = np.c_[-way[:, 1], way[:, 0]]*half
+    return np.r_[p+side, (p-side)[::-1]]
+
+
+def bow(centre, wide, high, first, last, n=12):
+    """Part of an ellipse; angles in degrees, 0 to the right and 90 up."""
+    t = np.radians(np.linspace(first, last, n))
+    return np.c_[centre[0]+wide*np.cos(t), centre[1]+high*np.sin(t)]
+
+
+def strokes(letter, w, h, x, pen, thin):
+    """The pen strokes of a letter as closed outlines, in metres from its lower left corner. w is its width, h its height and x
+    the height of the small letters."""
+    e = pen/2
+    if letter == 'A':
+        foot, top, y = pen*1.1, pen*.72, h*.345
+        inner = lambda at: w/2-(w/2-foot*.7)*(1-at/h)
+        return [np.array([(0, 0), (foot, 0), (w/2+top*.45, h), (w/2-top, h)]), np.array([(w-foot, 0), (w, 0), (w/2+top, h), (w/2-top*.45, h)]),
+                np.array([(inner(y), y-thin/2), (w-inner(y), y-thin/2), (w-inner(y), y+thin/2), (inner(y), y+thin/2)])]
+    stem = lambda top: np.array([(0, 0), (pen, 0), (pen, top), (0, top)])
+    if letter == 'n':
+        top, knee = h-thin/2, h*.66
+        crest = e+(w-pen)*.58
+        return [stem(h), band([*bow((crest, h*.7), crest-e, top-h*.7, 180, 90), *bow((crest, knee), w-e-crest, top-knee, 90, 0)[1:], (w-e, knee*.5), (w-e, 0)], pen, thin)]
+    if letter == 'r':
+        return [stem(h), band(bow((w*1.08, h*.6), w*1.08-e, h-thin/2-h*.6, 180, 96), pen, thin)]
+    ring = lambda left, high: [band(bow(((left+w)/2, high/2), (w-left)/2-e, high/2-thin/2, a-4, a+184, 26), pen, thin) for a in (90, -90)]
+    if letter == 'b':
+        return [stem(h), *ring(0, x)]
+    if letter == 'o':
+        return ring(0, h)
+    raise ValueError(letter)
+
+
+def letters(words, along):
+    """Closed outlines (bearing, length along the shell) of all pen strokes. A stroke may cross others: the paint is their union."""
+    pen, thin = words['pen']
     out = []
-    high = words['top']-words['bottom']
-    for glyph in words['letters']:
-        font = bpy.data.curves.new('water_tower_letter', 'FONT')
-        font.body, font.resolution_u, font.fill_mode = glyph['letter'], 5, 'NONE'
-        font.offset = -words['thinner']*FONT_CAP/high
-        obj = bpy.data.objects.new('water_tower_letter', font)
-        mesh = bpy.data.meshes.new_from_object(obj)
-        near = {}
-        for edge in mesh.edges:
-            a, b = edge.vertices
-            near.setdefault(a, []).append(b)
-            near.setdefault(b, []).append(a)
-        pts = np.array([v.co[:2] for v in mesh.vertices])
-        x0, x1 = pts[:, 0].min(), pts[:, 0].max()
-        left, right = glyph['left'], glyph['right']
-        place = np.c_[left+(right-left)*(pts[:, 0]-x0)/(x1-x0), words['bottom']+high*pts[:, 1]/FONT_CAP]
-        seen = set()
-        for first in near:
-            loop, at = [], first
-            while at is not None:
-                seen.add(at)
-                loop.append(at)
-                at = next((n for n in near[at] if n not in seen), None)
-            if len(loop) > 2:
-                out += [place[loop]+[turn, 0] for turn in words['turns']]
-        for data, store in ((obj, bpy.data.objects), (mesh, bpy.data.meshes), (font, bpy.data.curves)):
-            store.remove(data)
+    for again, (common, lift) in enumerate(words['turns']):
+        for g in words['letters']:
+            # A letter of the second word that stands apart from the common angle has its own.
+            turn = g.get('second', common) if again else common
+            low, high = along(g['bottom']+lift), along(g['top']+lift)
+            x = along(g['bowl']+lift)-low if 'bowl' in g else 0
+            for loop in strokes(g['letter'], (g['left']-g['right'])*WIDE, high-low, x, pen, thin):
+                # Bearings fall towards the right of the reader.
+                out.append(np.c_[g['left']+turn-loop[:, 0]/WIDE, low+loop[:, 1]])
     return out
 
 
 def inside(points, loops):
-    """Even-odd test, so the holes of the letters stay open."""
+    """Even-odd test, so a hollow outline stays open."""
     x, y = points.T
     odd = np.zeros(len(points), bool)
     for loop in loops:
@@ -75,7 +97,7 @@ def cut(profile, plan):
     along = lambda h: np.interp(h, z, s)
     flat = lambda loop: np.c_[np.asarray(loop, float)[:, 0], along(np.asarray(loop, float)[:, 1])]
     paint = {'tower_cloud': [flat(c) for c in plan['clouds']], 'tower_shade': [flat(c) for c in plan['strokes']],
-             'sign_ink': [flat(c) for c in letters(plan['words'])]}
+             'sign_ink': letters(plan['words'], along)}
     # The same outline once more on both sides, so that one crossing north is whole.
     paint = {k: [loop+[turn, 0] for loop in v for turn in (-360, 0, 360)] for k, v in paint.items()}
     paint = {k: [p for p in v if p[:, 0].max() > 0 and p[:, 0].min() < 360] for k, v in paint.items()}
@@ -124,7 +146,8 @@ def cut(profile, plan):
         colour[inside(mid, [loop])] = 'tower_cloud'
     for loop in paint['tower_shade']:
         colour[inside(mid, [loop]) & (colour == 'tower_cloud')] = 'tower_shade'
-    colour[inside(mid, paint['sign_ink'])] = 'sign_ink'
+    for loop in paint['sign_ink']:
+        colour[inside(mid, [loop])] = 'sign_ink'
 
     turn = np.radians(np.where(verts[:, 0] > 360*WIDE-1e-4, 0, verts[:, 0]/WIDE))
     radius = np.interp(verts[:, 1], s, r)
@@ -159,19 +182,42 @@ def water_tower():
         o.add(label, mat, [Vector(v) for v in solid[used]], [tuple(int(i) for i in f) for f in new.reshape(-1, 3)])
         o.smooth.add(label)
 
-    # Crown: hatch, low rail and white antennas.
+    # Crown: hatch, ring rail with cables and radio units, white antennas on their masts.
+    roof = plan['roof']
     crown_r, crown_z = plan['profile'][-1]
     o.post('hatch', 'tower_blue', 0, 0, crown_z-.05+down, crown_z+.22+down, crown_r+.03, crown_r+.03, 24)
-    rail_r, rail_z = plan['roof']['ring']
     skin = lambda radius: float(np.interp(-radius, [-p[0] for p in plan['profile'][-22:]], [p[1] for p in plan['profile'][-22:]]))
-    ring = [around(b, rail_r, rail_z+down) for b in range(0, 360, 15)]
-    for a, b in zip(ring, ring[1:]+ring[:1]):
-        o.rod('roof_rail', 'zinc', a, b, .025, n=6)
-    for b in range(0, 360, 45):
-        o.rod('roof_rail', 'zinc', around(b, rail_r, skin(rail_r)-.03+down), around(b, rail_r, rail_z+down), .022, n=6)
-    for p in plan['roof']['panels']:
+    ring = roof['ring']
+    circle = lambda radius, z: [around(b, radius, z+down) for b in range(0, 360, 6)]
+    for z in ring['rails']:
+        tube(o, 'roof_rail', 'tower_blue', circle(ring['radius'], z), .032, 8, closed=True)
+    for b in ring['posts']:
+        o.rod('roof_rail', 'tower_blue', around(b, ring['radius'], skin(ring['radius'])-.03+down), around(b, ring['radius'], ring['rails'][0]+down), .03, n=8)
+    tray = roof['cables']
+    tube(o, 'cables', 'slate', circle(tray['radius'], tray['z']), tray['thick'], 8, closed=True)
+    for p in roof['panels']:
         (b, radius), (z0, z1), (wide, deep) = p['at'], p['z'], p['size']
-        o.box('antenna', 'box_white', around(b, radius, (z0+z1)/2+down), (wide, deep, z1-z0), Matrix.Rotation(-radians(b), 3, 'Z'))
+        face = around(p['faces'], 1)
+        middle = around(b, radius, down)
+        o.box('antenna', 'box_white', middle+Vector((0, 0, (z0+z1)/2)), (wide, deep, z1-z0), Matrix.Rotation(-radians(p['faces']), 3, 'Z'))
+        # Mast behind the antenna, and two arms from it to the ring.
+        back = middle-face*(deep/2+.07)
+        o.rod('antenna_mast', 'zinc', back+Vector((0, 0, skin(min(radius, 3.4))-.05)), back+Vector((0, 0, z0+(z1-z0)*.72)), .045, n=12)
+        for z in (z0+.18, z0+(z1-z0)*.62):
+            o.rod('antenna_mount', 'slate', back+Vector((0, 0, z)), middle-face*(deep/2-.01)+Vector((0, 0, z)), .035, n=8)
+        for z in ring['rails']:
+            o.rod('antenna_mount', 'slate', back+Vector((0, 0, z)), around(b, ring['radius'], z+down), .03, n=8)
+    for p in roof['rods']:
+        (b, radius), (z0, z1) = p['at'], p['z']
+        o.rod('rod_antenna', 'box_white', around(b, radius, z0+.35+down), around(b, radius, z1+down), p['radius'], n=12)
+        o.rod('antenna_mast', 'zinc', around(b, radius, skin(radius)-.05+down), around(b, radius, z0+.6+down), .03, n=10)
+        o.rod('antenna_mount', 'slate', around(b, ring['radius'], ring['rails'][0]+down), around(b, radius, ring['rails'][0]+down), .025, n=8)
+    for p in roof['units']:
+        (b, radius), (z0, z1), (wide, deep) = p['at'], p['z'], p['size']
+        turn = Matrix.Rotation(-radians(b), 3, 'Z')
+        o.box('radio_unit', p['paint'], around(b, radius, (z0+z1)/2+down), (wide, deep, z1-z0), turn)
+        for k in (-.3, 0, .3):
+            o.box('radio_unit', p['paint'], around(b, radius+deep/2+.02, (z0+z1)/2+down)+turn@Vector((k*wide, 0, 0)), (.02, .045, (z1-z0)*.86), turn)
 
     # Antenna frames on the stem: straight rails, held off the stem by two arms each.
     stem = 1.5

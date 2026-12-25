@@ -15,6 +15,7 @@ VARIATION = {
     'leaf_': dict(each=.15, each_hue=.18, patch=.18, patch_hue=.21, patch_size=1.3, most_green=.18, under=.3, dry=.045, patch_dry=1.),
     'leaf_cottonwood': dict(under=.6), 'leaf_willow': dict(under=.6), 'leaf_olive': dict(under=.6),
     'leaf_lilac': dict(dry=0., most_yellow=.1),         # the photos of the lilacs show no tan leaves
+    'leaf_vine': dict(dry=0., most_yellow=.1),          # nor do those of the vines
     'leaf_light': dict(dry=.075), 'leaf_undergrowth': dict(dry=.075), 'leaf_withered': dict(dry=.105), 'leaf_sapling': dict(dry=.105),
     'needle_': dict(each=.12, each_hue=.15, patch=.18, patch_hue=.15, patch_size=1.3, most_green=.18, dry=.015, patch_dry=1.),
 }

@@ -4,7 +4,7 @@ from mathutils import Matrix
 from components.traffic_signs.panel.model import fillet, panel
 from mcity.blender.parts import Instance, base, direction, site
 from .crossing import crossing_cabinet
-from .shell import fit, shell, smooth
+from .shell import fit, leaned, shell, smooth
 
 
 def rack(o,s):
@@ -67,11 +67,13 @@ def rack(o,s):
 
 
 def controller(o,row):
-    """Bare controller cabinet. Its sill, the top of the concrete base, was measured in MAP height."""
+    """Bare controller cabinet. Its sill, the top of the concrete base, was measured in MAP height. slope: how much the base
+    rises towards the door and towards +Y, in metres per metre; the cabinet leans with it."""
     s = row['sill']-o.start.z
     shell(o,s,row.get('base',(.071,.024,.053,.053)))
     fit(o,s,row.get('fittings',()))
     o.obj['variant'] = 'controller'
+    return leaned(row['slope']) if 'slope' in row else None
 
 
 def cabinets():
@@ -82,7 +84,7 @@ def cabinets():
         row = site['controllers'][str(i)]
         o = Instance('cabinet',base((x,y)),direction(row['face']))
         if i==8:
-            rack(o,row['sill']-o.start.z)
+            turn = rack(o,row['sill']-o.start.z)
         else:
-            controller(o,row)
-        o.finish()
+            turn = controller(o,row)
+        o.finish(turn)

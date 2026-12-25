@@ -9,8 +9,10 @@
 
 A job waits until its memory, graphics memory, threads and share of the GPU are free, then runs in the foreground with
 its output unchanged, and returns its exit code. The free amounts are measured, so programs outside of this queue count
-too. A job that takes clearly more memory than it asked for is stopped alone, before the machine runs out of memory.
-Smaller jobs may pass a waiting big one for PATIENCE seconds; after that the big one is next.
+too. No job starts while the processor is overloaded, whoever causes it. A job that takes clearly more memory than it
+asked for is stopped alone, before the machine runs out of memory.
+Smaller jobs may pass a waiting big one for PATIENCE seconds; after that the big one is next. A job with --priority 1 or
+higher is never passed by a lower one, and the overload does not stop it: for a new version, its page and its evaluation.
 
 There is no server: the waiting processes agree through files in work/jobs/. Needs only Python and systemd.
 """
@@ -30,6 +32,7 @@ FOLDER = Path(__file__).resolve().parents[1]/'work/jobs'
 SPARE = dict(ram=12, vram=6, cpu=4, gpu=0)      # always left for the desktops, the services and the other user
 PATIENCE = 600
 GPU_BOOKED = 120    # percent: renders leave the GPU idle between frames; two fine ones kept it 48 % busy on 2026-12-24
+BRAKE = 25          # percent of the time in which some work waits for a free thread: 3 to 11 in normal use, 19 with 31 threads busy, 27 far above
 FIELDS = 'ended', 'name', 'kind', 'code', 'waited_s', 'ran_s', 'ram', 'ram_used', 'vram', 'vram_used', 'cpu', 'cpu_used', 'gpu', 'command'
 
 # GB of memory, GB of graphics memory, threads, percent of the GPU
@@ -42,7 +45,7 @@ KINDS = {
     'distance': dict(ram=36, vram=0, cpu=6, gpu=0, note='completeness_distance.py'),
     'build': dict(ram=10, vram=6, cpu=4, gpu=10, note='a scene with its checks. 32 test builds of v24 used at most 5 GB and 3.9 threads'),
     'evaluation': dict(ram=70, vram=30, cpu=20, gpu=40, note='renders side by side. v24: 35 minutes, 66 GB, 25 GB graphics: not faster than evaluation_slow, prefer that one'),
-    'evaluation_slow': dict(ram=45, vram=7, cpu=10, gpu=5, note='evaluate_stage1.py --one-by-one --jobs 10. v23: 34 minutes, 32 GB, 6.5 GB graphics'),
+    'evaluation_slow': dict(ram=48, vram=8, cpu=10, gpu=5, note='evaluate_stage1.py --one-by-one --jobs 10. v23: 34 minutes, 32 GB; v25: 36 minutes, 39 GB, 7.6 GB graphics'),
 }
 
 
@@ -90,6 +93,11 @@ def machine():
         if size.strip().isdigit():
             graphics[int(pid)] = int(size)/1024
     return dict(ram=ram, vram=vram), graphics
+
+
+def pressure():
+    """Percent of the last 10 seconds in which some work had to wait for a free thread."""
+    return float(Path('/proc/pressure/cpu').read_text().split('avg10=')[1].split()[0])
 
 
 class Lock:
@@ -142,6 +150,8 @@ def lacking(job, free):
 def turn(job, everyone):
     """Why this job has to wait, or None when it can start."""
     running, waiting = [j for j in everyone if j['begun']], [j for j in everyone if not j['begun']]
+    if running and job['priority'] < 1 and (now := pressure()) > BRAKE:
+        return f'the processor is overloaded, {now:.0f} % (at most {BRAKE})'
     free = room(running)
     for other in waiting:
         if other['id'] == job['id']:
@@ -150,6 +160,8 @@ def turn(job, everyone):
             return f'"{other["name"]}" starts first'
         if time.time()-other['submitted'] > PATIENCE:
             return f'"{other["name"]}" has waited long and is next'
+        if other['priority'] > max(0, job['priority']):
+            return f'"{other["name"]}" goes before everything else'
     return ', '.join(lacking(job, free)) or None
 
 
@@ -179,7 +191,8 @@ def run(opts):
         said = None
         while True:
             with Lock():
-                why = turn(job, jobs())
+                everyone = jobs()
+                why = turn(job, everyone)
                 if why is None:
                     job['begun'] = time.time()
                     write(job)
@@ -187,7 +200,7 @@ def run(opts):
             if why != said and (said is None or time.time()-told > 30):
                 print(f'[jobs] waiting: {why}', file=sys.stderr, flush=True)
                 said, told = why, time.time()
-            time.sleep(1.5)
+            time.sleep(max(1.5, len(everyone)/10))     # each look takes about 0.05 s and only one job looks at a time
         limit = job['ram']+max(2, job['ram']/4)
         # Maths libraries start one thread per core unless told otherwise. A script that sets its own number keeps it.
         few = {f'{k}_NUM_THREADS': str(max(1, int(job['cpu']))) for k in ('OPENBLAS', 'OMP', 'MKL', 'NUMEXPR')}
@@ -241,7 +254,8 @@ def status(_):
         everyone = jobs()
     free, graphics = machine()
     load = lines(['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'])[0]
-    print(f'Free now: {free["ram"]:.0f} GB memory, {free["vram"]:.0f} GB graphics memory. GPU {load} % busy, load {os.getloadavg()[0]:.1f} of {os.cpu_count()} threads.')
+    print(f'Free now: {free["ram"]:.0f} GB memory, {free["vram"]:.0f} GB graphics memory. GPU {load} % busy, load {os.getloadavg()[0]:.1f} of {os.cpu_count()} threads, '
+          f'overload {pressure():.0f} % (no new job above {BRAKE}).')
     can = room([j for j in everyone if j['begun']])
     print('A new job may take: '+', '.join(f'{k} {max(0, v):.0f}' for k, v in can.items()))
     for job in everyone:
@@ -280,7 +294,7 @@ def main():
     one.add_argument('--cpu', type=float, help='threads kept busy')
     one.add_argument('--gpu', type=float, help='percent of the GPU kept busy')
     one.add_argument('--name', help='what it is and whose, for the others')
-    one.add_argument('--priority', type=int, default=0, help='higher goes first; leave it at 0 unless the user waits for the result')
+    one.add_argument('--priority', type=int, default=0, help='higher goes first; 1 or more holds back all lower jobs until this one has started: only for a new version and its evaluation')
     one.add_argument('command', nargs='+', help='after --')
     one.set_defaults(do=run)
     for name, do in (('status', status), ('kinds', kinds), ('history', history)):

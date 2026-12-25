@@ -11,8 +11,9 @@ from mcity.blender.parts import ROOT, ground, materials
 
 BARS = 48                       # along the road, .101 apart
 CELL = .094                     # between the cross bars
-JOINTS = (158.02,160.69,165.40,170.17,174.63)       # MAP y between two panels
-PLATES = (158.02,170.17)        # joints under a flat strip
+JOINTS = (158.37,160.68,165.37,170.04,174.60)       # MAP y between two panels
+PAINTED = ((157.94,158.09),(170.13,170.27))         # MAP y of the lane lines across the grid: their paint lies on the bars
+PAINT = .012                    # height of the paint on a bar; below it the sides are bare in the photos
 DEPTH, FLOOR = .05, .065        # bars, dark ground below their tops
 
 
@@ -56,12 +57,22 @@ def deck(o, surface, coords, faces, painted):
         across=a[:,1-axis]+t*(b[:,1-axis]-a[:,1-axis])
         return (across.min(),across.max()) if len(across) else (0.,0.)
 
-    def rib(label,a,b,width,drop,height=DEPTH,mat='zinc'):
-        """Bar whose top follows the road. Crossing bars differ by a millimetre in height."""
-        n=max(1,int(np.ceil(np.linalg.norm(np.subtract(b,a))/.55)))
-        points=[o.local((x,y,ground(x,y)+.004-drop-height/2)) for x,y in np.linspace(a,b,n+1)]
-        for p,q in zip(points,points[1:]):
-            o.beam(label,mat,p,q,width,height)
+    def rib(label,a,b,width,drop):
+        """Bar whose top follows the road, with white paint on its top where a lane line crosses it. Crossing bars differ by a millimetre in height."""
+        a,b=np.array(a,float),np.array(b,float)
+        rise=b[1]-a[1]
+        cuts=[(y-a[1])/rise for line in PAINTED for y in line] if abs(rise)>1.e-6 else []
+        cuts=[0.,*sorted(t for t in cuts if 0<t<1),1.]
+        for start,end in zip(cuts,cuts[1:]):
+            middle=a[1]+(start+end)/2*rise
+            white=PAINT if any(low<middle<high for low,high in PAINTED) else 0.
+            n=max(1,int(np.ceil((end-start)*np.linalg.norm(b-a)/.55)))
+            line=a+np.linspace(start,end,n+1)[:,None]*(b-a)
+            for mat,top,height in (('white',0.,white),('zinc',white,DEPTH-white)):
+                points=[o.local((x,y,ground(x,y)+.004-drop-top-height/2)) for x,y in line]
+                if height:
+                    for p,q in zip(points,points[1:]):
+                        o.beam(label,mat,p,q,width,height)
 
     xs=np.linspace(x0+.007,x1-.007,BARS)
     ends=[span(0,x) for x in xs]
@@ -91,7 +102,4 @@ def deck(o, surface, coords, faces, painted):
                     if len(run)>1:
                         rib('diagonal',run[0],run[-1],.007,.002)
                     run=[]
-    for y in PLATES:
-        a,b=span(1,y)
-        rib('joint',(max(a,x0),y),(min(b,x1),y),.12,-.004,.008,'aluminium')
     o.finish()

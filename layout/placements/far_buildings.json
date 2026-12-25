@@ -1,0 +1,39 @@
+{
+ "note": "Buildings beyond the fence, fitted to roof corners and wall ends in both drives. MAP metres. at and yaw: one corner of the roof and the direction (radians) of the local X along the building; local Y points away from the site. All local lengths in metres, all z are MAP heights. foot: the walls reach down to here; the ground outside the fence is not measured. guessed: parts that no photo shows.",
+ "fields": {
+  "brick": "ends: x of both roof ends. roof: y, z of the short eave, the upper end of the short slope, the crest and the long eave. walls: y of the south and the north wall. windows, end_windows: centres of the brown panels on the south wall (x) and on the ends (y). panel_top: their upper end on the ends. porch: x, x, y of the front, top. east_roof: x, z of the eave; x, z of the upper end; y, y",
+  "office": "floor: ground at the walls. roof: length, depth, z of the lower and the upper edge. wall: x, x, y, y. porch: x of the south end of the glazed hall, sill: z below its panes. gate, jamb, door: x, x, top on the west wall. vent, mast, tripod, lamp: x, y, top",
+  "laboratory": "upper: louvred room on the roof, x, x, y, y, z, z. block: white block, x, x, y, y, top. step: from this x on the top is higher. panel: x, x, z, z on the east wall. band: glass on the north side, y, y from the east wall, visible lower edge, top. rear: low room behind the upper one, x, x, y, y, top"
+ },
+ "brick": {
+  "at": [145.069, 416.833], "yaw": 0.021, "foot": 9.0,
+  "blocks": [
+   {"ends": [-0.2, 21.47], "roof": [[0.0, 19.8], [4.27, 21.82], [3.79, 23.42], [11.55, 19.85]],
+    "walls": [0.9, 10.65], "windows": [2.53, 5.93, 9.28, 12.03, 15.42, 18.82], "end_windows": [2.4, 4.75, 7.0, 9.25]},
+   {"ends": [-3.94, 19.3], "roof": [[29.07, 19.96], [23.69, 22.32], [25.08, 23.47], [17.27, 19.89]],
+    "walls": [18.17, 27.5], "windows": [-1.45], "end_windows": [18.9, 21.2, 23.45, 25.8]}],
+  "porch": [8.1, 13.5, -3.17, 14.46],
+  "east_roof": [22.4, 19.9, 15.0, 23.3, 29.0, 39.0],
+  "panel_top": 20.0,
+  "guessed": "the panels on the east ends, east end of the rear block (hidden, at most x = 19.5), the crossing roof behind it (only its falling edge is seen, in one place), everything below 14.4 m, the north sides, the space between the blocks"
+ },
+ "office": {
+  "at": [175.609, 216.183], "yaw": -1.098, "foot": 6.3, "floor": 6.97,
+  "roof": [28.04, 14.05, 9.97, 11.16],
+  "wall": [1.7, 23.62, 1.8, 12.6],
+  "porch": 26.35, "sill": 8.65,
+  "gate": [2.35, 4.95, 9.75], "jamb": [4.95, 5.3], "door": [5.65, 6.75, 9.2],
+  "vent": [12.45, 4.95, 12.2], "mast": [1.0, 4.6, 12.8], "tripod": [0.97, 0.63, 12.45], "lamp": [3.9, 0.1, 11.45],
+  "guessed": "the east side and the inside of the glazed south end"
+ },
+ "laboratory": {
+  "at": [-230.614, -75.331], "yaw": 1.574, "foot": -3.0,
+  "upper": [0.0, 19.68, 0.0, 36.9, 16.45, 23.81],
+  "block": [-3.05, 19.47, -0.27, 60.0, 16.6],
+  "step": [15.45, 17.0],
+  "panel": [5.3, 9.5, 7.7, 11.7],
+  "band": [7.0, 58.0, 8.0, 14.1],
+  "rear": [1.5, 18.0, 38.0, 58.0, 18.4],
+  "guessed": "the west end (45 m or more from the front), the south side, everything below about 3 m"
+ }
+}

@@ -5,6 +5,7 @@
   {"check": "shared", "object": "stop_sign_005_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_006_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_009_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
+  {"check": "shared", "object": "stop_sign_010_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_spencer_sign_001_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_street_sign_001_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "clearance", "object": "cone_004", "reason": "Cones 004 and 005 stand 32 cm apart, so their feet touch. To be compared with the photographs."}

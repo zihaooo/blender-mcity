@@ -1,8 +1,8 @@
 """Square walk and highway columns, including their monitoring equipment."""
-from .foundation import anchor, grade, pier
+from .foundation import anchor, lean, pier
 from mcity.blender.parts import Instance, Matrix, Vector, atan2, base, cos, direction, ground, pi, sin, site
 from components.street_lamps.arm.model import long_mount, mount
-from components.street_lamps.luminaire.model import area_light, roadway_light
+from components.street_lamps.luminaire.model import area_light, roadway_light, tip
 from components.misc.pole_hardware.model import guy, weatherhead
 
 
@@ -11,6 +11,8 @@ from components.misc.pole_hardware.model import guy, weatherhead
 SIDE = .119
 ROUND = (.1,.044)
 RADIO = (.155,.099)
+# Half side of the cover over the foot of the square and of the round columns.
+COVER = (.1445,.165)
 # Radius of the timber pole that carries radio 32, at the ground and at the top.
 TIMBER = (.138,.089)
 
@@ -21,6 +23,49 @@ def column_top(i):
     return site['lamp_tops'][i-1]-ground(x,y)-.031
 
 
+def axis(i,z):
+    """MAP x and y of the axis of column i at the MAP height z. It stands on its footing and leans to lamp_lean at its top."""
+    x,y,_ = site['street_lamps'][i-1]
+    foot,top = site['lamp_footings'][i-1] or ground(x,y),site['lamp_tops'][i-1]
+    share = max(z-foot,0)/(top-foot)
+    dx,dy = site['lamp_lean'][i-1]
+    return Vector((x+dx*share,y+dy*share))
+
+
+def plumb(i,x,y,parts):
+    """Device rows of devices.json, given from an upright column at (x,y), as they belong on the measured axis of column i.
+
+    A body keeps its distance from the column, because a bracket sets it, and its measured place across that direction.
+    The cameras of a pair keep their measured places. follow() then moves the finished parts onto the leaning column."""
+    out = []
+    for kind,dx,dy,z,*opts in parts:
+        opts = dict(opts[0]) if opts else {}
+        shift = axis(i,z)-Vector((x,y))
+        if kind == 'cameras':       # bands and mounts stand on the axis itself
+            opts['cameras'] = [[q[0]-shift.x,q[1]-shift.y,*q[2:]] for q in opts['cameras']]
+        else:
+            yaw = direction(opts['bearing']) if 'bearing' in opts else atan2(dy,dx)
+            way = Vector((cos(yaw),sin(yaw)))
+            side = shift-way*shift.dot(way)
+            dx,dy = dx-side.x,dy-side.y
+            for key in ('cable','foot'):
+                if key in opts:
+                    opts[key] = [opts[key][0]-side.x,opts[key][1]-side.y,*opts[key][2:]]
+            if 'bends' in opts:
+                opts['bends'] = [[q[0]-side.x,q[1]-side.y,*q[2:]] for q in opts['bends']]
+        out.append([kind,dx,dy,z,opts])
+    return out
+
+
+def follow(o,i):
+    """Move the parts on column i from the upright column at the origin of o to the leaning one."""
+    at = lambda z: Vector((*(axis(i,z+o.start.z)-o.start.xy),0))
+    for verts,_ in o.parts.values():
+        verts[:] = [Vector(p)+at(p[2]) for p in verts]
+    for child in o.obj.children:
+        child.location += at(child.location.z)
+
+
 def half_width(i,z,top):
     """Distance from the axis to the face of column i at height z."""
     if i not in site['round_lamps']:
@@ -29,26 +74,28 @@ def half_width(i,z,top):
     return a+(b-a)*min(max(z/top,0),1)
 
 
-def pedestal(o,h,exposed,round_shaft):
-    pier(o,h,.305)
+def pedestal(o,h,exposed,round_shaft,radius):
+    pier(o,h,radius,depth=.3)
     o.obj['base_style'] = 'open' if exposed else 'cover'
     if exposed:
-        o.box('plate','metal',(0,0,h+.064),(.305,.305,.034))
-        for x in (-.121,.121):
-            for y in (-.121,.121):
-                anchor(o,x,y,h,h+.081,.012)
-        o.box('weld','iron',(0,0,h+.089),(.136,.136,.016))
-        return h+.081
+        # Painted plate on four bolts, read from its corners and bolts in close views of lamps 4, 7 and 15.
+        o.box('plate','iron',(0,0,h+.075),(.258,.258,.02))
+        for x in (-.1,.1):
+            for y in (-.1,.1):
+                anchor(o,x,y,h,h+.085,.01,plate=.02,end=.04)
+        o.box('weld','iron',(0,0,h+.09),(.133,.133,.01))
+        return h+.085
     # Folded cover with a narrow top bevel, corner seam and retaining screws.
-    o.box('shoe','iron',(0,0,h+.069),(.289,.289,.138))
-    corners = [(s*r,t*r,h+z) for z,r in ((.138,.1445),(.155,.126))
+    half = COVER[round_shaft]
+    o.box('shoe','iron',(0,0,h+.069),(2*half,2*half,.138))
+    corners = [(s*r,t*r,h+z) for z,r in ((.138,half),(.155,half-.0185))
                for s,t in ((1,1),(-1,1),(-1,-1),(1,-1))]
     o.add('shoulder','iron',corners,[(3,2,1,0),(4,5,6,7)]+
           [(i,(i+1)%4,4+(i+1)%4,4+i) for i in range(4)])
     for s in (-1,1):
-        o.box('joint','slate',(s*.145,0,h+.069),(.002,.003,.136))
+        o.box('joint','slate',(s*(half+.0005),0,h+.069),(.002,.003,.136))
         for t in (-1,1):
-            o.rod('rivet','metal',(s*.144,.102*t,h+.105),(s*.148,.102*t,h+.105),.004,n=8)
+            o.rod('rivet','metal',(s*(half-.0005),.7*half*t,h+.105),(s*(half+.0035),.7*half*t,h+.105),.004,n=8)
     if round_shaft:
         o.post('socket','iron',0,0,h+.155,h+.174,.112,n=24)
     return h+.154
@@ -62,7 +109,7 @@ def conduit(o,top):
     """Riser pipe on the tall radio pole, with its bands. All other equipment is placed in devices.json."""
     yaw = direction(268)-direction(site['street_lamps'][23][2])
     way = Vector((cos(yaw),sin(yaw),0))
-    for a,b,r in ((-.05,1.77,.039),(1.75,7.9,.032)):
+    for a,b,r in ((-.05,1.77,.039),(1.75,8.12,.032)):
         p,q = (way*(half_width(24,z,top)+r+.002)+Vector((0,0,z)) for z in (a,b))
         o.rod('conduit','zinc',p,q,r,n=20)
     for z in (1.1,1.92,3.15,5.1,6.2,7.85):
@@ -92,21 +139,48 @@ def timber(o,row):
     guy(o,row)
 
 
+def weather_cover(o,z,face,reach,mat='metal',half=.072,wide=.092):
+    """Socket on the rear side (-x) under a deep cover that also closes over a plug. face, reach: from the axis to its back and front."""
+    seam = face+.4*(reach-face)
+    for name,colour,start,end,h,w,cut in (('rear_socket','slate',face-.012,seam+.004,.78*half,.85*wide,0),('rear_cover',mat,seam,reach,half,wide,.45*half)):
+        side = [(start,-h+cut/3),(start+cut/3,-h),(end-cut,-h),(end,-h+cut),(end,h-cut),(end-cut,h),(start+cut/3,h),(start,h-cut/3)] if cut else \
+               [(start,-h),(end,-h),(end,h),(start,h)]
+        n = len(side)
+        o.add(name,colour,[(-x,y,z+q) for y in (-w/2,w/2) for x,q in side],
+              [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
+
+
+def handhole(o,z,face,size,bearing):
+    """Oval plate over the hand hole of the column. bearing: side of the column, in radians from the side of the light."""
+    d = Vector((cos(bearing),sin(bearing),0))
+    ring = [(size[0]/2*cos(a),size[1]/2*sin(a)) for a in (k*pi/12 for k in range(24))]
+    side = Vector((-d.y,d.x,0))
+    verts = [d*x+side*u*q+Vector((0,0,z+v*q)) for x,q in ((face-.012,1),(face+.006,1),(face+.011,.88)) for u,v in ring]
+    n = len(ring)
+    o.add('handhole','iron',verts,[tuple(reversed(range(n))),tuple(range(2*n,3*n)),
+          *[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(2) for i in range(n)]])
+
+
+# Heights above the footing: front socket below the light, socket on the rear side, hand hole. Other ones stand in site.json.
+FRONT, REAR, HANDHOLE = .425, .62, .43
+
+
 def lamps():
     for i,(x,y,az) in enumerate(site['street_lamps'],1):
         o=Instance('lamp',base((x,y)),direction(az))
-        h=site['lamp_exposure'][i-1]+grade(o)
         long_arm=i in LONG_ARMS
         o.obj['variant']='radio' if i==24 else 'long_arm' if long_arm else 'cutoff'
         circular = i in site['round_lamps']
         top = column_top(i)
         if i==32:
             # The utility timber and riser are embedded directly in the verge.
-            o.post('shaft','wood',0,0,-.21,top,*TIMBER,20)
-            timber(o,site['timber_pole'])
+            o.post('shaft','wood',0,0,-.35,top,*TIMBER,20)
+            lean(o,site['lamp_lean'][i-1],0,top)
+            timber(o,site['timber_pole'])      # its parts stand at places read in the photos
             o.obj['base_style']='embedded'
         else:
-            bottom = pedestal(o,h,i in site['open_shoe_lamps'],circular)
+            h = site['lamp_footings'][i-1]-o.start.z
+            bottom = pedestal(o,h,i in site['open_shoe_lamps'],circular,site['lamp_footing_radius'].get(str(i),.305))
             if circular:
                 o.post('shaft','zinc' if i==24 else 'iron',0,0,bottom,top,*(RADIO if i==24 else ROUND),n=32)
             else:
@@ -115,19 +189,26 @@ def lamps():
                 o.post('cap','slate',0,0,top-.002,top+.031,half_width(i,top,top)+.006,n=32)
             else:
                 o.box('cap','slate',(0,0,top+.015),(SIDE+.004,SIDE+.004,.032))
-            q = h+site['lamp_outlets'].get(str(i),.532)
+            q = h+site['lamp_outlets'].get(str(i),FRONT)
             dx = half_width(i,q,top)
-            o.box('handhole','slate',(dx,0,q),(.015,.079,.184))
-            o.box('outlet','metal',(dx+.024,0,q+.001),(.048,.079,.127))
-            o.box('cover','cast_alloy',(dx+.051,0,q+.001),(.012,.083,.131))
-            for z in (q-.078,q+.08):
-                o.rod('screw','zinc',(dx+.006,0,z),(dx+.011,0,z),.005,n=6)
+            # [front box, its lid, cover of the rear socket]. The rear ones are smoked plastic, dark in the shade.
+            box,lid,rear = site['lamp_socket_colours'].get(str(i),('metal','zinc','slate'))
+            o.box('outlet',box,(dx+.02,0,q),(.052,.079,.127))
+            o.box('outlet_lid',lid,(dx+.052,0,q),(.014,.06,.092))
+            if circular and i!=24:
+                handhole(o,h+.5,half_width(i,h+.5,top),(.13,.19),-pi/2)
+            if not circular:
+                handhole(o,h+HANDHOLE,SIDE/2,(.09,.14),pi)
+                weather_cover(o,h+site['lamp_sockets'].get(str(i),REAR),SIDE/2,.2,rear)
         if i not in (24,32):
             if long_arm:
                 long_mount(o,top,cable=i!=2)
                 area_light(o,top)
             else:
                 roadway_light(o,mount(o,top,half_width(i,top-.12,top),circular),top)
+            tip(o,site['lamp_tilt'][i-1],(.075,0,top-.127),('lighting/arm','lighting/luminaire'))
         if i==24:
             conduit(o,top)
+        if i!=32:
+            lean(o,site['lamp_lean'][i-1],h,top)
         o.finish()

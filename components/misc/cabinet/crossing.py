@@ -21,20 +21,31 @@ def crossing_cabinet(x,y,cfg):
     face = d/2
     if cfg['door']:
         o.obj['variant'] = 'crossing_vented'
-        o.box('seal','rubber',(face,0,start+.622),(.016,w-.031,1.086))
-        o.box('door','zinc',(face+.016,0,start+.622),(.025,w-.046,1.08))
-        for side in (-1,1):
-            for i in range(8):
-                o.box('vent','aluminium',(face+.036,.12*side,start+.211+.027*i),(.022,.093,.014))
-        o.box('access','aluminium',(face+.042,0,start+.919),(.049,.339,.161))
-        o.box('lock','iron',(face+.071,-.132,start+.919),(.014,.027,.054))
+        o.box('seal','rubber',(face-.007,0,start+.602),(.004,w-.034,1.004))
+        o.box('door','aluminium',(face+.0115,0,start+.602),(.034,w-.026,1.000))
+        # Louvres and the shallow box with its lock slot, read on unrolled photos of cabinets 1 and 2.
+        for y in (-.085,.125):
+            for i in range(9):
+                o.box('vent','aluminium',(face+.036,y,start+.216+.0275*i),(.022,.090,.014))
+        o.box('access','aluminium',(face+.050,.010,start+.963),(.043,.350,.161))
+        o.box('lock','iron',(face+.0715,-.145,start+.955),(.004,.030,.062))
         o.rod('pivot','metal',(face+.028,-.259,start+.603),(face+.079,-.259,start+.603),.033)
-        o.post('handle','iron',face+.079,-.259,start+.443,start+.607,.012)
+        o.post('handle','metal',face+.079,-.259,start+.443,start+.607,.012)
     else:
         o.obj['variant'] = 'crossing_strapped'
-        o.box('strap','cast_alloy',(face,0,start+.651),(.022,.123,1.294))
-        for h0 in (start+.045,start+h-.072):
-            o.box('hasp','zinc',(face+.025,0,h0),(.052,.144,.102))
-            for s in (-1,1):
-                o.rod('bolt','metal',(face+.051,.05*s,h0),(face+.066,.05*s,h0),.009,n=6)
+        # Pale patch where a sticker or strap was, with two bolt holes at its lower end.
+        x = d/2-.0075
+        v = [(x+c,y,start+z) for c in (.0008,-.003) for y,z in ((-.055,.020),(.105,.020),(.055,1.205),(-.070,1.205))]
+        o.add('patch','case_white',v,[(0,1,2,3),(7,6,5,4),*((i+4,(i+1)%4+4,(i+1)%4,i) for i in range(4))])
+        for y in (-.020,.070):
+            o.rod('hole','iron',(x,y,start+.067),(x+.0016,y,start+.067),.007,n=12)
+        # Upright channel bolted to the edge of the lid; it stands 3 cm above it.
+        x,low,high = d/2+.010,start+1.186,start+1.342
+        o.box('bracket','cast_alloy',(x+.003,-.004,(low+high)/2),(.006,.184,high-low))
+        for y in (-.096,.088):
+            o.box('bracket','cast_alloy',(x+.026,y,(low+high)/2),(.052,.005,high-low))
+        for y in (-.052,.044):
+            o.rod('bracket_bolt','iron',(x+.006,y,start+1.212),(x+.018,y,start+1.212),.013,n=6)
+            o.rod('hole','iron',(x+.005,y+.004,start+1.246),(x+.0068,y+.004,start+1.246),.007,n=12)
+            o.box('hole','iron',(x+.0058,y,start+1.326),(.002,.030,.008))
     o.finish()

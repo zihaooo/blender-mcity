@@ -1,6 +1,7 @@
-"""Galvanized W beam, W6x9 steel posts and hollow plastic blockouts along surveyed runs. Dimensions in metres."""
+"""Galvanized W beam, W6x9 steel posts and plastic offset blocks along surveyed runs. Dimensions in metres."""
 from math import cos, pi, sin
 import numpy as np
+from . import block
 from .layout import PITCH, centreline, post_stations
 from mathutils import Matrix, Vector
 from mcity.blender.parts import Instance, angle, base, site
@@ -10,8 +11,8 @@ UP = Vector((0,0,1))
 FACE,DEPTH,SHEET = .318,.0826,.0027
 CREST_Z,CREST_R,VALLEY_R = .0587,.026,.024
 BLOCK = .19         # back of the beam to the post flange, median of 78 splices in both drives
-POST = (.150,.100)  # depth and flange width
-POST_TOP = .037     # above the rail top
+POST,PLATE = .150,.0055     # depth of the post, thickness of its flanges
+GAUGE = .0285       # the bolt sits this far beside the web
 LAP = .16           # half length of a splice
 
 
@@ -94,13 +95,22 @@ def beam(run, a, b):
     loft(run.o,'w_beam','zinc',[run.ring(s,outline) for s in np.linspace(a,b,count+1)],True)
 
 
+def dome(o, label, p, axis, r, height, sides=12):
+    """Round bolt head on p."""
+    q = axis.to_track_quat('Z','Y')
+    ring = lambda k,z: [p+q @ Vector((k*r*cos(2*pi*i/sides),k*r*sin(2*pi*i/sides),z*height)) for i in range(sides)]
+    verts = ring(1,-.4)+ring(1,.25)+ring(.78,.72)+ring(.4,.95)+[p+height*axis]
+    faces = [(j+i,j+(i+1)%sides,j+sides+(i+1)%sides,j+sides+i) for j in range(0,3*sides,sides) for i in range(sides)]
+    faces += [(3*sides+i,3*sides+(i+1)%sides,4*sides) for i in range(sides)]+[tuple(range(sides-1,-1,-1))]
+    o.add(label,'metal',verts,faces)
+
+
 def splice_bolts(o, q, t, n):
-    """Eight low bolt heads: two columns on each of the four sloped webs."""
+    """Eight round bolt heads: two columns on each of the four sloped webs."""
     for x in (-.108,.108):
         for u,z,up in ((.043,.0215,1),(.041,FACE-.2135,-1),(.041,.2135,1),(.043,FACE-.0215,-1)):
             axis = .5*n+up*.866*UP
-            p = q+x*t+u*n-z*UP+.003*axis
-            o.rod('splice_bolt','metal',p-.012*axis,p+.006*axis,.0165,.0125,14)
+            dome(o,'splice_bolt',q+x*t+u*n-z*UP+.003*axis,axis,.0165,.0125)
 
 
 def splice(run, s, downstream):
@@ -160,59 +170,51 @@ def terminal(run, s, out, rise=0., above=.05, below=.038):
     splice_bolts(run.o,q,t,n)
 
 
-def blockout(run, s):
-    """Hollow plastic spacer, 7 1/2 in deep. The top falls from the post to the beam, with a pocket beside the post.
-    Its front fits the hollows behind the two crests."""
-    o = run.o
-    q,t,n = run.frame(s)
-    half,wall = .044,.01
-    lobe = [(-.001,.001),(-.001,.014),(.03,.044),(.045,.0587),(.03,.074),(-.001,.108)]
-    face = lobe+[(u,FACE-z) for u,z in lobe[:0:-1]]+[(-.001,FACE-.006)]
-    outline = face+[(-BLOCK,FACE+.008),(-BLOCK,-.036)]
-    slope = .037/(BLOCK-.001)
-    height = lambda u: .001+(u+.001)*slope      # below the rail top
-    ring = lambda line,y: [q+u*n+y*t-z*UP for u,z in line]
-    for side in (-1,1):
-        loft(o,'blockout','slate',[ring(outline,side*half),ring(outline,side*(half-wall))])
-    inner = half-wall-.0002
-    low = FACE-.012
-    pocket = -.105
-    for line in ([(-BLOCK+.0002,height(-BLOCK)+.0004),(-BLOCK+.0002,low),(-BLOCK+wall,low),(-BLOCK+wall,height(-BLOCK+wall)+.0004)],
-                 [(pocket,height(pocket)+.004),(pocket,low),(pocket+wall,low),(pocket+wall,height(pocket)+.022),(-.0012,height(0)+.02),(-.0012,height(0)+.004)]):
-        loft(o,'blockout','slate',[ring(line,-inner),ring(line,inner)])
+BLOCKS = {'hollow':block.hollow(),'plain':block.hollow(False),'solid':block.solid()}
 
 
-def support(run, s, downstream, plate=False):
-    """W6x9 post behind the blockout, with one bolt beside the web. On a deck it stands on a welded plate."""
+def support(run, s, kind, bolt, slot=0., top=block.TOP, lift=None, high_holes=False, plate=False, lapped=False):
+    """Plumb W6x9 post with its offset block and one bolt beside the web. On a deck it stands on a welded plate.
+    bolt is the side of the web that holds the bolt, along the run. slot is the place of the slot in the beam beside the
+    post, top the post top above the rail top.
+    lift is the height of a block that does not hang on the post by its hook."""
     o = run.o
-    blockout(run,s)
     q,t,n = run.frame(s)
-    depth,width = POST
-    middle = -BLOCK-.0005-depth/2
-    world = o.start+o.inv.transposed() @ (q+middle*n)
+    x = n.cross(UP)
+    def place(points, lift=0.):
+        return [q+a*x+(u-BLOCK)*n+(z+lift)*UP for a,u,z in points]
+    verts,faces = BLOCKS[kind]
+    o.add('blockout','slate',place(verts,top-block.TOP if lift is None else lift),faces)     # it hangs on the post
+    middle = q-(BLOCK+POST/2)*n
+    world = o.start+o.inv.transposed() @ middle
     foot = world.z-base(world.xy).z+(-.0155 if plate else .08)
-    centre = q+middle*n+(POST_TOP-foot)/2*UP
-    height = POST_TOP+foot
-    for side in (-1,1):
-        a = centre+side*(depth-.0055)/2*n
-        o.beam('flange','metal',a-width/2*t,a+width/2*t,.0055,height)
-    o.beam('web','metal',centre-(depth/2-.0055)*n,centre+(depth/2-.0055)*n,.0045,height)
+    # Holes at the bolt and 20 cm below. The posts in the crushed stone have two more near the top.
+    rows = [z for z in (-.36,-FACE/2,-.026) if z>.05-foot and (z<-.1 or high_holes)]
+    for front in (0,PLATE-POST):
+        verts,faces = block.flange(-foot,top,rows,front,front-PLATE)
+        o.add('flange','metal',place(verts),faces)
+    o.box('web','metal',middle+(top-foot)/2*UP,(POST-2*PLATE,.0045,top+foot),Matrix((n,x,UP)).transposed())
     if plate:
-        o.box('base_plate','metal',q+middle*n-(foot+.006)*UP,(width+.06,depth+.05,.0118),Matrix((t,n,t.cross(n))).transposed())
-    # The bolt sits in the slot of the beam, on the upstream side of the web.
-    p = q-.028*downstream*t-FACE/2*UP
+        o.box('base_plate','metal',middle-(foot+.006)*UP,(.16,POST+.05,.0118),Matrix((x,n,UP)).transposed())
+    p = q+bolt*GAUGE*t-FACE/2*UP
     o.rod('through_bolt','metal',p-(BLOCK+.03)*n,p+.006*n,.008)
     o.rod('nut','metal',p-(BLOCK+.022)*n,p-(BLOCK+.007)*n,.016,n=6)
-    o.rod('button','metal',p+(SHEET-.001)*n,p+(SHEET+.009)*n,.018,.012,16)
-    o.box('slot','iron',p+(SHEET+.0002)*n-.022*downstream*t,(.03,.012,.018),Matrix((t,n,t.cross(n))).transposed())
+    skin = SHEET+(.003 if lapped else 0.)
+    dome(o,'button',p+skin*n,n,.0167,.011)
+    # The post is driven where the slot of the beam allows the bolt, so the slot sticks out on one side of the button.
+    line = [(side*(.0225+.0095*cos(a)),side*.0095*sin(a)) for side in (1,-1) for a in np.linspace(-pi/2,pi/2,6)]
+    ring = lambda u: [q+(slot+a)*t+u*n+(b-FACE/2)*UP for a,b in line]
+    loft(o,'slot','iron',[ring(skin-.002),ring(skin+.0007)])
+
 
 
 def guardrails():
     for idx,knots in enumerate(site['guardrails'],1):
         spec = site['guardrail_profiles'][str(idx)]
         run = Run(knots,spec)
-        run.o.smooth |= {'w_beam','lap','end_return'}
+        run.o.smooth |= {'w_beam','lap','end_return','blockout','splice_bolt','button'}
         posts = post_stations(knots,spec)
+        tops,bolts,slots = (spec.get(k) or [v]*len(posts) for k,v in (('post_top_mm',block.TOP*1000),('bolt_side',-spec['traffic_side']),('slot_mm',0)))
         # Traffic keeps the rail on its right. The end of each lap points away from the approaching cars.
         downstream = spec['traffic_side']
         first,last = posts[0],posts[-1]
@@ -226,7 +228,9 @@ def guardrails():
         beam(run,first-.1,last+.1)
         for j,s in enumerate(posts):
             if j not in spec.get('no_post',()):
-                support(run,s,downstream,j in spec.get('base_plate',()))
+                plain = spec.get('plain_block',{}).get(str(j))
+                kind = 'solid' if j in spec.get('solid_block',()) else spec.get('block','hollow') if plain is None else 'plain'
+                support(run,s,kind,bolts[j],slots[j]*.001,tops[j]*.001,plain and plain*.001,spec.get('high_holes',False),j in spec.get('base_plate',()),j%2==0 and 0<j<len(posts)-1)
             if j%2==0 and 0<j<len(posts)-1:
                 splice(run,s-.028*downstream+.01*shift[j//2-1],downstream)
         run.o.finish()

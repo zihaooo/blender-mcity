@@ -15,7 +15,7 @@ CELL = .2            # photocell, from the back
 # Half of a cross-section, bottom to top, as shares of the half width and of the height.
 SECTION = (.86,0), (1,.14), (1,.5), (.86,.84), (.5,1)
 
-# The area light: length, width, height, distance of its back from the axis of the column, upward tilt in degrees.
+# The area light: length, width, height, distance of its back from the axis of the column, tilt against its arm in degrees.
 AREA = .65, .34, .08, .6, 2.
 
 
@@ -35,6 +35,14 @@ def plate(o,label,mat,outline,z,depth):
     # panel() draws the outline as (its -y, height); this turn lays it flat.
     turn = Matrix(((0,0,1),(0,1,0),(-1,0,0)))
     panel(o,label,mat,0,0,[(y,x) for x,y in outline],depth=depth,path=PATH,rotation=turn,origin=(0,0,z))
+
+
+def tip(o,tilt,pivot,paths=(PATH,)):
+    """Turn the finished parts of these collections up by tilt degrees about the pivot."""
+    turn, pivot = Matrix.Rotation(-tilt*pi/180,3,'Y'), Vector(pivot)
+    for key,(verts,_) in o.parts.items():
+        if key[0] in paths:
+            verts[:] = [pivot+turn @ (Vector(p)-pivot) for p in verts]
 
 
 def roadway_light(o,x,top):
@@ -75,7 +83,4 @@ def area_light(o,top):
     for s in (-1,1):
         o.box('label','white',(back+.36,s*(width/2+.0005),z+.046),(.1,.003,.055),path=PATH)
     o.box('label','white',(back+length-.004,0,z+.02),(.012,.1,.03),path=PATH)
-    turn, pivot = Matrix.Rotation(-tilt*pi/180,3,'Y'), Vector((back,0,z))
-    for key,(verts,_) in o.parts.items():
-        if key[0]==PATH:
-            verts[:] = [pivot+turn @ (Vector(p)-pivot) for p in verts]
+    tip(o,tilt,(back,0,z))

@@ -51,6 +51,12 @@ SPECIES = {
                       profile=[(0, .6), (.12, .9), (.4, 1), (.7, .88), (.9, .6), (1, .3)],
                       clumps=85, clump=.13, gap=.7, flat=.7, shoots=3600, shoot=.27, leaves=11, leaf=(.085, .055), blade='plain', droop=.4, level=.7, outward=.4,
                       lobes=.22, rise=.6, balance=.3, tip=.004, fresh=.3, core=(1600, .24, .17, (.2, .8)), foliage='leaf_yard_pear', bark='bark_crabapple', twig_bark='twig_crabapple'),
+    # The two cone-shaped trees in the yard east of the crossing, at MAP (179, 230.5) and (182.6, 232.5): bare in November, a straight leader,
+    # upswept limbs above a clean trunk, and a dense pointed crown. The outline was read in g00616_cam2 and n24_g06913_cam2.
+    'linden': dict(habit='broadleaf', height=8.1, width=6., base=.15, trunk=.13, leader=.97, sway=.012, least=.004,
+                   profile=[(0, .7), (.12, .93), (.28, 1), (.42, .92), (.56, .75), (.75, .5), (.89, .26), (1, .05)],
+                   clumps=280, clump=.085, gap=.75, flat=.85, shoots=5500, shoot=.3, leaves=10, leaf=(.115, .09), blade='plain', droop=.5, level=.6, outward=.4,
+                   lobes=.06, rise=1., balance=.3, tip=.004, fresh=.2, core=(3600, .34, .25, (.2, .88)), foliage='leaf_yard_pear', bark='bark_crabapple', twig_bark='twig_crabapple'),
     # Cottonwood saplings: a pointed leader, upright limbs and large shiny leaves down to the grass.
     'cottonwood': dict(habit='broadleaf', height=6.8, width=4.2, base=.03, trunk=.07, stems=3, splay=.13, leader=.96, least=.0032,
                        profile=[(0, .82), (.12, 1), (.32, .92), (.55, .7), (.78, .46), (.93, .24), (1, .06)],

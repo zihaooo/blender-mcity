@@ -16,11 +16,16 @@ MOST = .08                  # share of the feet of a clump that may stand in a b
 TRIES = [(1, 0)]+[(size, way) for size in (1, .7, .5) for way in (.1, .2, .3, .4)]+[(.7, 0), (.5, 0)]    # width, metres to the side
 
 
-def bodies(ground):
-    """Faces of all objects near the ground, without the ground itself and without plants."""
+def is_soil(o, soil):
+    """The lawn ground, and pieces of it that belong to an object, like the edge round a sunk cover."""
+    return bool(o.material_slots) and all(s.material == soil for s in o.material_slots)
+
+
+def bodies(ground, soil):
+    """Faces of all objects near the ground, without the ground itself and without plants. soil: material of the lawn ground."""
     v, f = [], []
     for o in bpy.context.scene.objects:
-        if o.type != 'MESH' or o.parent is None or not o.data.polygons:
+        if o.type != 'MESH' or o.parent is None or not o.data.polygons or is_soil(o, soil):
             continue
         kind = CLASSES[family(o.parent.name)]
         if kind.get('ground') or kind.get('background') or kind['group'].startswith(('vegetation', 'terrain/ground')):
@@ -42,9 +47,10 @@ def within(tree, foot, reach):
 
 
 def clear_stands(tree, lawn, ground):
-    """Moves clumps out of bodies. lawn: the grass ground, that a clump must not leave when it moves."""
+    """Moves clumps out of bodies. lawn: the grass ground, that a clump must not leave when it moves.
+    Plants in cracks and joints of the paving stay where they are."""
     feet, moved, gone = {}, 0, 0
-    for o in [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.parent and family(o.parent.name) == 'tall_grass']:
+    for o in [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.parent and family(o.parent.name) == 'tall_grass' and not o.parent.get('in_paving')]:
         if o.data.name not in feet:
             v = np.empty(3*len(o.data.vertices), 'f')
             o.data.vertices.foreach_get('co', v)

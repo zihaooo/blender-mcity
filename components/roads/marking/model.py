@@ -2,76 +2,107 @@
 import json
 import numpy as np
 import shapely as sh
-from components.roads.surface.layout import curve, LAYOUT
-from components.roads.marking.stencils import place
+import shapely.affinity
+from shapely.ops import substring
+from components.roads.surface.layout import curve
+from components.roads.marking.stencils import place, stencil
 from mcity import ROOT
 
 MARKINGS = json.loads((ROOT/'layout/markings.json').read_text())
 
 
-def paint(layers):
-    white, maize = [], []
-    def stripe(coords, width=.13, color=white, dash=None):
+def bar(line, width):
+    return line.buffer(width/2, cap_style='flat')
+
+
+def strokes():
+    """Every painted shape before it is cut at the curbs, as (name, colour, centreline, width, shape). The name says where the shape stands
+    in layout/markings.json. Letters and symbols get the middle line of their box, in the direction of travel."""
+    def stripe(name, colour, coords, width=.13, dash=None):
         line = curve(coords)
-        if dash:
-            from shapely.ops import substring
-            # Either a regular period or the measured start of every dash.
-            on, period = dash
-            for s in period if np.ndim(period) else np.arange(0, line.length-.15, period):
-                color.append(substring(line, s, min(s+on, line.length)).buffer(width/2, cap_style='flat'))
-        else:
-            color.append(line.buffer(width/2, cap_style='flat'))
+        if not dash:
+            yield name, colour, line, width, bar(line, width)
+            return
+        for n, (start, end) in enumerate(dash):
+            part = substring(line, start, min(end, line.length))
+            yield f'{name}/{n}', colour, part, width, bar(part, width)
 
-    # The outer lane opens onto three approaches. The perimeter between
-    # the gores is not concentric with the inner lanes.
-    rings = LAYOUT['rings']
-    def arc(radius, start, end, width, colour, centre=rings['centre']):
-        t = np.radians(np.linspace(start,end,max(5,1+int((end-start)/.64))))
-        xy = centre + radius*np.c_[np.cos(t),np.sin(t)]
-        colour.append(sh.LineString(xy).buffer(width/2, cap_style='flat'))
+    def symbol(name, colour, kind, x, y, bearing):
+        x0, y0, x1, y1 = stencil(kind).bounds
+        c, s = np.cos(np.radians(bearing)), np.sin(np.radians(bearing))
+        middle = sh.LineString([(c*(x0+x1)/2+s*v+x, -s*(x0+x1)/2+c*v+y) for v in (y0, y1)])
+        yield name, colour, middle, x1-x0, place(kind, x, y, bearing)
 
-    inner, skip, centreline, divider, outer = rings['radii']
-    arc(inner,0,360,.30,white)
-    arc(centreline,0,360,.13,maize)
-    for radius, count, phase, span, width in [
-            (skip,25,4.65,7.3,.296), (divider,28,-2.1,8.85,.115)]:
-        for angle in phase + np.arange(count)*360/count:
-            arc(radius,angle,angle+span,width,white)
-    for start,end in [(78.85,104.8),(158.8,215.5),(256.1,301.65),(321.9,401.9)]:
-        arc(outer,start,end,.129,white,rings['outer_centre'])
-    white.extend(place(*row) for row in MARKINGS['stencils'])
-
-    # Measured outline of the symmetrical block M within the blue disk.
-    half = [(-9.45,6.83),(-3.85,6.83),(0,1.3),(0,-4.48),(-3.55,.2),
-            (-3.55,-2.7),(-2.2,-2.7),(-2.2,-6.83),(-9.45,-6.83),
-            (-9.45,-2.7),(-8,-2.7),(-8,2.7),(-9.45,2.7)]
-    centre = LAYOUT['roundabouts']['south']['centre']
-    left = sh.Polygon(centre + np.array(half))
-    right = sh.Polygon(centre + np.array(half)*[-1,1])
-    logo = left.union(right)
+    # The circles of the north roundabout, each with its own middle. arcs: start and end in degrees from +X; how far a dash lies outside its circle.
+    for name, (colour, width, centre, radius, arcs) in MARKINGS['rings'].items():
+        for n, (start, end, *out) in enumerate(arcs):
+            t = np.radians(np.linspace(start, end, max(5, 1+int((end-start)/.64))))
+            line = sh.LineString(centre + (radius+sum(out))*np.c_[np.cos(t), np.sin(t)])
+            yield f'ring/{name}/{n}' if len(arcs) > 1 else f'ring/{name}', colour, line, width, bar(line, width)
+    for n, row in enumerate(MARKINGS['stencils']):
+        yield from symbol(f'stencils/{n}', 'white', *row)
 
     # Bars are square to the row unless their own direction is given,
-    # in degrees from +X. Some rows cross the road at a slant.
-    for a, b, count, length, width, *turn in MARKINGS['crosswalks']:
+    # in degrees from +X. Some rows cross the road at a slant. moved: bars out of step, metres along the row.
+    for n, (a, b, count, length, width, *turn) in enumerate(MARKINGS['crosswalks']):
+        moved = turn.pop() if turn and isinstance(turn[-1], dict) else {}
         step = np.subtract(b, a)
         angle = np.radians(turn[0]) if turn else np.arctan2(step[0], -step[1])
         axis = .5*length*np.array([np.cos(angle), np.sin(angle)])
-        for p in np.linspace(a, b, count):
-            stripe([p-axis, p+axis], width)
+        for i, p in enumerate(np.linspace(a, b, count)):
+            p = p+step/np.linalg.norm(step)*moved.get(str(i), 0.)
+            yield from stripe(f'crosswalks/{n}/{i}', 'white', [p-axis, p+axis], width)
     # Light blue: the two lines of the accessible stall and its symbol.
-    blue = [place(*row) for row in MARKINGS['blue_stencils']]
-    for colour, name in ((white, 'white'), (maize, 'yellow'), (blue, 'blue')):
-        for width, points, *pattern in MARKINGS[name]:
-            stripe(points, width, colour, *pattern)
+    for n, row in enumerate(MARKINGS['blue_stencils']):
+        yield from symbol(f'blue_stencils/{n}', 'blue_paint', *row)
+    for colour in ('white', 'yellow', 'blue'):
+        for n, (width, points, *pattern) in enumerate(MARKINGS[colour]):
+            yield from stripe(f'{colour}/{n}', 'blue_paint' if colour == 'blue' else colour, points, width, *pattern)
+    # Dark borders beside white paint.
+    for n, (width, points, *aside) in enumerate(MARKINGS['black']):
+        line = curve(points).offset_curve(sum(aside))
+        yield f'black/{n}', 'black_paint', line, width, bar(line, width)
     # Hatched bays: parallel bars clipped at the outline of the bay.
-    for corners, start, pitch, slope, width, count, *colour in MARKINGS['hatches']:
+    for n, (corners, start, pitch, slope, width, count, *colour) in enumerate(MARKINGS['hatches']):
         bay = sh.Polygon(corners)
         for i in range(count):
             x, y = start[0] + i*pitch, start[1]
             axis = sh.LineString([(x-4,y-4*slope),(x+4,y+4*slope)])
-            (maize if colour == ['yellow'] else white).append(axis.buffer(width/2).intersection(bay))
+            yield f'hatches/{n}/{i}', *(colour or ['white']), axis, width, bar(axis, width).intersection(bay)
+
+    # The symmetrical block M on the blue disk.
+    plan = MARKINGS['logo']
+    half = sh.Polygon(plan['half'])
+    logo = sh.affinity.rotate(half.union(sh.affinity.scale(half, -1, 1, origin=(0, 0))), plan['turn_deg'], origin=(0, 0))
+    logo = sh.affinity.translate(logo, *plan['centre'])
+    x0, y0, x1, y1 = logo.bounds
+    yield 'logo', 'logo', sh.LineString([((x0+x1)/2, y0), ((x0+x1)/2, y1)]), x1-x0, logo
+
+
+def tones():
+    """Tone of each yellow row and the box where it holds, None for the whole row."""
+    out = {}
+    for tone, rows in MARKINGS['yellow_tones'].items():
+        for row in rows if tone != 'note' else ():
+            row, box = (row[0], sh.box(*row[1:])) if isinstance(row, list) else (row, None)
+            out[f'yellow/{row}'] = tone, box
+    return out
+
+
+def paint(layers):
+    """Painted areas by colour. Yellow lines have three tones, listed in layout/markings.json."""
     keep = layers['segment'].difference(sh.union_all([
         v for k,v in layers.items() if k.startswith('sidewalk') or k in ('curb','island')]))
-    white = sh.union_all(white).intersection(keep)
-    return dict(white=white, yellow=sh.union_all(maize).intersection(keep), logo=logo,
-                blue_paint=sh.union_all(blue).intersection(keep).difference(white))
+    shapes, toned = {}, tones()
+    for name, colour, _, _, shape in strokes():
+        tone, box = toned.get('/'.join(name.split('/')[:2]), (colour, None))
+        if box is not None:
+            shapes.setdefault(colour, []).append(shape.difference(box))
+            shape = shape.intersection(box)
+        shapes.setdefault(tone, []).append(shape)
+    whole = {colour: sh.union_all(shapes[colour])
+             for colour in ('white', 'yellow', 'yellow_bright', 'yellow_deep', 'logo', 'blue_paint', 'black_paint')}
+    out = {colour: shape if colour == 'logo' else shape.intersection(keep) for colour, shape in whole.items()}
+    for colour in ('blue_paint', 'black_paint'):
+        out[colour] = out[colour].difference(out['white'])
+    return out

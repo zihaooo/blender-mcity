@@ -8,7 +8,7 @@ from functools import lru_cache
 
 import numpy as np
 import shapely as sh
-from shapely.affinity import affine_transform, translate
+from shapely.affinity import affine_transform, rotate, scale, translate
 
 from components.roads.surface.layout import perimeter
 
@@ -43,48 +43,51 @@ def word(text):
     full = sh.union_all([translate(glyphs[c],x) for c,x in zip(text,offsets[text],strict=True)])
     # The field stencils are assembled from four strips.
     cuts = [sh.box(-.1,y-.014,2.4,y+.014) for y in (.608,1.218,1.827)]
-    return translate(full.difference(sh.union_all(cuts)), -full.bounds[2]/2, -1.2192)
+    middle = translate(full.difference(sh.union_all(cuts)), -full.bounds[2]/2, -1.2192)
+    # Six words YIELD and two words ONLY are 1.1 % (0.6 to 1.9) shorter than 8 ft, the same in both drives. ONLY is 1.8 % narrower than these offsets.
+    return scale(middle, .982 if text == 'ONLY' else 1, .989, origin=(0, 0))
 
 
-def through(length, axis=0):
+def through(length, axis=0, head=1.42, wide=.55):
     h = length/2
-    return translate(sh.Polygon([(-.152,-h),(.152,-h),(.152,h-1.42),
-                      (.55,h-1.524),(0,h),(-.55,h-1.524),(-.152,h-1.42)]),axis)
+    return translate(sh.Polygon([(-.152,-h),(.152,-h),(.152,h-head),
+                      (wide,h-head-.104),(0,h),(-wide,h-head-.104),(-.152,h-head)]),axis)
+
+
+# The heads of the turn arrows are stencils of their own. The crew laid them by hand, so they sit a little askew on the shaft.
+# Read on the overhead maps of both drives: tip (x, y), half width, length from tip to wings, notch in the base, turn in degrees.
+HEADS = dict(left=(-.92, .689, .71, .675, .08, -8.), left_long=(-.925, .66, .72, .89, .02, -1.),
+             right=(-.99, .352, .91, .865, .245, -11.), combined=(-1.115, -.331, .855, .83, .16, -4.6),
+             combined_town=(-1.145, -.50, .855, .83, .16, -3.7))
+SHAFTS = dict(right=(.78, -.595), combined=(.60, -1.226), combined_town=(.60, -1.346))      # start of the bend: x of the shaft, y; all others (.78, -.235)
 
 
 def turn(kind):
-    # Straight shaft, tangent quarter bend and a separate, notched head.
-    # The pad uses a broad head with a longer spur than the town arrows.
-    compound = kind == 'combined'
-    broad = compound or kind == 'right'
-    x, y = (.60,-1.33) if compound else (.78,-.235)
+    """Arrow to the left with a tangent quarter bend. Right turns are its mirror image; right_town has the head of left."""
+    x, y = SHAFTS.get(kind, (.78, -.235))
     r = .89
     theta = np.linspace(0,np.pi/2,19)
     unit = np.c_[np.cos(theta),np.sin(theta)]
     start = [x-r,y]
-    top = y+r
     arc = sh.Polygon(np.vstack([start+unit*[r+.152,r+.242],
                                 start+unit[::-1]*[r-.152,r-.242]]))
-    base = x - (1.045 if broad else 1.12)
-    wing = base + (.17 if broad else .066)
-    w = .90 if broad else .626
-    tip = x - (1.84 if broad else 1.716)
-    head = sh.Polygon([(x-r+.02,top-.242),(base,top-.242),(wing,top-w),
-                       (tip,top),(wing,top+w),(base,top+.242),(x-r+.02,top+.242)])
-    if compound:
+    if kind == 'combined':
         stem = through(3.90,x)
+    elif kind == 'combined_town':       # a shorter head on a longer shaft
+        stem = translate(through(4.08,x,1.32,.53),0,.09)
     else:
-        stem = sh.box(x-.152,-1.02,x+.152,y+.005)
-    tool = sh.union_all([arc,stem,head]).simplify(.0001)
-    if broad and not compound:
-        tool = translate(tool,0,-.36)
-    if kind.startswith('right'):
-        tool = affine_transform(tool,[-1,0,0,1,0,0])
-    return tool
+        stem = sh.box(x-.152,y-.785,x+.152,y+.005)
+    tip, across, wide, length, notch, askew = HEADS.get(kind, HEADS['left'])
+    head = sh.Polygon([(0,0),(length,wide),(length-notch,0),(length,-wide)])
+    head = translate(rotate(head,askew,origin=(.6*length,0)),tip,across)
+    base = translate(rotate(sh.Point(length-notch,0),askew,origin=(.6*length,0)),tip,across)
+    neck = sh.Polygon([(x-r+.02,y+r-.242),(x-r+.02,y+r+.242),(base.x-.05,base.y+.242),(base.x-.05,base.y-.242)])
+    tool = sh.union_all([arc,stem,neck,head]).simplify(.0001)
+    return scale(tool,-1,1,origin=(0,0)) if kind.startswith('right') else tool
 
 
-def railway():
-    # Bars have flat ends across the lane. Both R's face approaching traffic.
+def railway(ahead=0.):
+    # Bars have flat ends across the lane. Both R's face approaching traffic. ahead: how far they stand in front of the middle.
     def crossing(sign):
         a,b = sign*.998,sign*1.018
         return sh.Polygon([(a-.186,-3.015),(a+.186,-3.015),(-b+.186,3.015),(-b-.186,3.015)])
@@ -95,7 +98,7 @@ def railway():
     hole = perimeter([[-.065,.66],[-.004,.66],[.065,.66,.065,.403],
                       [.065,.125,-.004,.125],[-.065,.125]])
     r = bowl.difference(hole)
-    return sh.union_all([crossing(-1),crossing(1),translate(r,-1.03),translate(r,1.03)])
+    return sh.union_all([crossing(-1),crossing(1),translate(r,-1.03,ahead),translate(r,1.03,ahead)])
 
 
 def target():
@@ -127,15 +130,17 @@ def stencil(kind):
     if kind == 'target':
         return target()
     if kind == 'ONLY_narrow':
-        return affine_transform(word('ONLY'),[.80,0,0,1,0,0])
+        return affine_transform(word('ONLY'),[.815,0,0,1,0,0])
     if kind in ('ONLY','YIELD'):
         return word(kind)
     if kind == 'through':
         return through(2.90)
-    if kind in ('left','right','right_town','combined'):
+    if kind in ('left','left_long','right','right_town','combined','combined_town'):
         return turn(kind)
     if kind == 'rail':
         return railway()
+    if kind == 'rail_ahead':
+        return railway(.28)
     if kind == 'accessible':
         return accessible()
     raise ValueError(kind)

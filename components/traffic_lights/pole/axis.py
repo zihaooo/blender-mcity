@@ -33,9 +33,7 @@ def timber(key):
 
 def taper(key):
     """Radius of a post at its foot and at its top."""
-    if key in ('local_46','local_66','local_67','local_68'):
-        return .054,.054
-    if key in ('local_02','local_12','local_13','local_19','local_53','local_59','local_61'):
+    if key in supports['pedestals']:
         return .057,.057
     if key in supports['taper']:
         return supports['taper'][key]

@@ -391,6 +391,20 @@ def leaf_lines(path, scored, fine):
             f"| Base colour with each leaf kind as one material (not averaged) | {good+kinds.count('yes')} of {len(other)+len(kinds)} ({(good+kinds.count('yes'))/(len(other)+len(kinds)):.0%}) | {len(other)} materials and {len(kinds)} leaf kinds |"]
 
 
+def brightness_lines(path):
+    """Brightness of level surfaces against the photographs. It enters no score; brightness.md beside the table has the details."""
+    with path.open() as file:
+        rows = list(csv.DictReader(file))
+    text = ['', '## Brightness, for information only', '',
+            'Not in any score or average. Sunlit asphalt beside the surface = 1; the last two columns are model / photograph, against asphalt and against the concrete lane.', '',
+            '| Surface | Photographs | Model | Against asphalt | Against the lane | Mark |', '|'+'---|'*6]
+    for r in rows:
+        photo = r['photo'] if r['photo'] != 'inf' else 'overexposed'
+        text.append(f"| {r['surface']} | {photo} ({r['photos']} photos) | {r['model']}{'' if r['source'] == 'render' else ' *'} | {r['times']} | {r['times_lane']} | {r['mark']} |")
+    marked = [f"{r['surface']} ({r['mark']})" for r in rows if r['mark'].startswith('too')]
+    return text+['', '\\* estimated from the base colours, too few stills of the same views.', '', f"Marked: {', '.join(marked) or 'none'}."]
+
+
 def left_out_line(files):
     """Objects that the measurement passes did not see. All passes must have left out the same ones."""
     hidden = {str(f): json.loads(f.read_text()).get('hidden', []) for f in files}
@@ -415,6 +429,7 @@ def main():
     ap.add_argument('--materials', type=Path, required=True, help='Output folder of material_check.py')
     ap.add_argument('--completeness', type=Path, required=True, help='metrics.json of the completeness check')
     ap.add_argument('--leaves', type=Path, help='Summary of leaf_colour.py; adds lines of its own, outside the average')
+    ap.add_argument('--brightness', type=Path, help='brightness.csv from brightness.py; adds a table below the scores, outside the average')
     ap.add_argument('--pass-settings', type=Path, nargs='+', default=[], help='settings.json of the measurement passes, to list the objects they left out')
     ap.add_argument('--version', required=True, help='Scene version, as named in the completeness file')
     ap.add_argument('--output', type=Path, required=True)
@@ -471,6 +486,8 @@ def main():
     scores |= {f'Facing: {name.lower()}': s['facing']['within'] for name, s in summary.items() if 'facing' in s}
     text += averages(opts, scores, summary, basis(opts, summary, kinds, scored, tables[0]))
     text += left_out_line(opts.pass_settings)
+    if opts.brightness:
+        text += brightness_lines(opts.brightness)
     (opts.output/'scorecard.md').write_text('\n'.join(text)+'\n')
     print('\n'.join(text))
     print(len(lines), 'line runs over', 2*opts.limit, 'm;', len(objects), 'objects off')

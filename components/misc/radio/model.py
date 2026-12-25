@@ -1,6 +1,6 @@
 """Radios, cameras and sensors hung on existing poles. Dimensions in metres."""
 import json
-from components.street_lamps.pole.model import TIMBER, column_top, half_width
+from components.street_lamps.pole.model import TIMBER, column_top, follow, half_width, plumb
 from components.misc.cabinet import strapped
 from components.traffic_lights.pole.axis import FEET, offset, radius, timber
 from components.traffic_lights.wire.model import curve, tube
@@ -140,25 +140,25 @@ def face(o, support, p):
     return Vector((q.x,q.y,p.z))+way*radius(support,p.z+o.start.z),way
 
 
-def turret(o, p, yaw, support, mount=(0,0)):
+def turret(o, p, yaw, support, mount=(0,0), heights=(-.035,.035)):
     """Dome camera: a white drum at the end of a wall arm, with a small dark dome below its outer half.
 
     The post it hangs on gives the direction of the arm; the dome looks along the yaw.
     """
     if support in FEET:
         q,way = face(o,support,p)
-        straps(o,support,p.z,(-.035,.035))
+        straps(o,support,p.z,heights)
     else:
         way = Vector((*(p.xy-Vector(mount)),0)).normalized()
         q = Vector((*mount,p.z))
     turn = Matrix.Rotation(atan2(way.y,way.x),3,'Z')
     reach = (p-q).dot(way)
-    loft(o,'arm','white',q,turn,[(-.012,.1,.1,.012),(.012,.1,.1,.012),(.02,.088,.09,.014),(reach*.6,.105,.084,.016,.002),(reach,.126,.08,.018,.003)])
+    loft(o,'arm','white',q,turn,[(-.012,.1,.107,.012,-.03),(.012,.1,.107,.012,-.03),(.02,.092,.099,.014,-.028),(reach*.35,.098,.1,.016,-.02),(reach*.65,.11,.092,.016,-.007),(reach,.126,.08,.018,.003)])
     o.smooth.add('housing')
     for z0,z1,r0,r1 in ((-.036,-.03,.06,.065),(-.03,.034,.065,.065),(.034,.043,.065,.057),(.043,.046,.057,.046)):
         o.post('housing','white',p.x,p.y,p.z+z0,p.z+z1,r0,r1,28)
     look = Vector((cos(yaw),sin(yaw),0))
-    bowl(o,'dome','iron',p+look*.018-Vector((0,0,.034)),.037,.034)
+    bowl(o,'dome','iron',p+look*.012-Vector((0,0,.034)),.043,.044)
 
 
 def small_camera(o, p, yaw, support, opts):
@@ -316,19 +316,22 @@ def access_point(o, p, yaw, shaft, opts):
     """Grey outdoor access point on two bands: a rounded case whose lower front edge stands out as a lip."""
     turn = Matrix.Rotation(yaw,3,'Z')@Matrix.Rotation(-opts.get('tilt',5)*pi/180,3,'Y')
     at = lambda x,y,z: p+turn@Vector((x,y,z))
-    bands(o,shaft,p.z,(-.065,.065))
+    bands(o,shaft,p.z,(-.065,.065),.011)
     skin = p.xy.normalized()*shaft[0](p.z)
-    loft(o,'access_point','radio_grey',p,turn,[(-.052,.13,.2,.024),(-.04,.15,.232,.026),(.018,.165,.245,.028),(.036,.16,.24,.032),(.046,.13,.206,.03)])
-    loft(o,'lip','radio_grey',at(0,0,-.118),turn,[(-.005,.125,.03,.012),(.045,.14,.036,.014,-.004),(.062,.13,.028,.012,-.008)])
-    o.box('clamp','iron',at(-.058,0,0),(.022,.07,.17),turn)
+    loft(o,'access_point','radio_grey',p,turn,[(-.072,.14,.204,.024),(-.055,.161,.236,.026),(.025,.177,.25,.028),(.05,.172,.245,.032),(.064,.14,.21,.03)])
+    loft(o,'lip','radio_grey',at(0,0,-.12),turn,[(-.005,.134,.03,.012),(.056,.15,.036,.014,-.004),(.068,.14,.028,.012,-.008)])
+    # The underside with its connectors is dark.
+    o.box('underside','iron',at(.004,0,-.141),(.112,.13,.008),turn)
+    o.box('clamp','iron',at(-.077,0,0),(.022,.07,.17),turn)
     for dz in (-.065,.065):
-        o.beam('bracket','iron',(*skin*.8,p.z+dz),(*at(-.06,0,dz).xy,p.z+dz*.95),.045,.03)
+        o.beam('bracket','iron',(*skin*.8,p.z+dz),(*at(-.078,0,dz).xy,p.z+dz*.95),.045,.03)
     # Round joint at the foot of the bracket and the cable gland beside the lip.
-    o.rod('joint','iron',at(-.045,-.035,-.105),at(-.045,.035,-.105),.034,n=16)
-    o.rod('gland','iron',at(.012,.045,-.12),at(.012,.045,-.155),.013,n=10)
+    o.rod('joint','iron',at(-.06,-.035,-.105),at(-.06,.035,-.105),.034,n=16)
+    side = opts.get('gland',.045)
+    o.rod('gland','iron',at(.012,side,-.12),at(.012,side,-.155),.013,n=10)
     if 'cable' in opts:
         x,y,z = opts['cable']
-        flex(o,at(.012,.045,-.15),Vector((x,y,z-o.start.z)),.03,'wire',.004,Vector((*p.xy.normalized()*.03,0)))
+        flex(o,at(.012,side,-.15),Vector((x,y,z-o.start.z)),.03,'steel',.003,Vector((*p.xy.normalized()*.03,0)))
 
 
 def cameras(o, p, yaw, shaft, opts):
@@ -377,22 +380,42 @@ def sight(o, p, yaw, shaft):
 
 
 def sector_panel(o, p, yaw, shaft, opts):
-    """Large antenna panel on one arm, with cable loops back to the column."""
+    """Antenna panel in three shells on arms that taper towards it, with two thin leads that hang to the column."""
     depth,width,height = opts['size']
-    turn = Matrix.Rotation(yaw,3,'Z')
-    axis = Vector(opts.get('mount',(0,0)))
-    back = p-turn@Vector((depth/2,0,0))
-    o.box('radio_panel','trim',p,(depth,width,height),turn)
-    o.box('face','white',p+turn@Vector((depth/2+.005,0,0)),(.01,width-.014,height-.014),turn)
-    o.box('rail','iron',back-turn@Vector((.014,0,0)),(.028,.06,height*.62),turn)
-    o.beam('arm','metal',(*axis,p.z-.06),back-Vector((0,0,.05)),.06,.06)
-    o.box('swivel','iron',back-turn@Vector((.045,0,.05)),(.05,.1,.12),turn)
-    way = (p.xy-axis).normalized()
-    foot = Vector((*(axis+way*(shaft[0](p.z)+.02)),p.z-height/2-.14))
-    for y in (-width*.25,width*.25):
-        a = p+turn@Vector((0,y,-height/2))
-        o.rod('gland','iron',a+Vector((0,0,.002)),a-Vector((0,0,.05)),.014,n=10)
-        flex(o,a-Vector((0,0,.04)),foot+turn@Vector((0,y*.5,0)),.12,'wire',.008,Vector((0,0,0)),10)
+    turn = Matrix.Rotation(yaw,3,'Z')@Matrix.Rotation(opts.get('tilt',0)*pi/180,3,'Y')
+    at = lambda x,y,z: p+turn@Vector((x,y,z))
+    place = lambda q: Vector((q[0],q[1],q[2]-o.start.z))
+    # The shells meet at narrow seams, behind which the core shows.
+    o.box('core','radio_grey',p,(depth-.012,width-.012,height-.012),turn)
+    seams = [-.5,*opts.get('seams',(-.25,.17)),.5]
+    for low,high in zip(seams,seams[1:]):
+        lo,hi = low*height+(.0025 if low > -.5 else 0),high*height-(.0025 if high < .5 else 0)
+        o.box('radio_panel','trim',at(0,0,(lo+hi)/2),(depth,width,hi-lo),turn)
+    o.box('foot','iron',at(0,0,-height/2-.004),(depth*.8,width*.86,.012),turn)
+    if 'back' in opts:
+        # Dark steel back that carries the shells.
+        o.box('back',opts['back'],at(-depth/2-.012,0,0),(.024,width+.004,height*.98),turn)
+    for root,end,deep in opts['arms']:
+        a,b = place(root),place(end)
+        way = (b-a).normalized()
+        frame = way.to_track_quat('X','Z').to_matrix()
+        reach = (b-a).length
+        loft(o,'arm','iron',a,frame,[(0,.06,deep,.012),(reach*.55,.055,deep*.72,.012),(reach,.05,min(deep*.45,.07),.012)])
+        # Knuckle between the arm and the rail on the back of the panel.
+        o.rod('knuckle','iron',b-turn@Vector((0,.045,0)),b+turn@Vector((0,.045,0)),.026,n=14)
+        rail = turn.transposed()@(b-p)
+        o.box('rail','iron',at(-depth/2-.012,0,rail.z),(.028,.07,.13),turn)
+        o.beam('clevis','iron',b,at(-depth/2-.01,0,rail.z),.04,.05)
+    for y,drop,z in ((-width*.27,.15,opts.get('leads',(11.93,12.05))[0]),(width*.27,.055,opts.get('leads',(11.93,12.05))[1])):
+        a = at(.01,y,-height/2)
+        o.rod('gland','iron',a,a-Vector((0,0,.035)),.012,n=10)
+        end = Vector((0,0,z-o.start.z))
+        way = Vector((*(a.xy-end.xy).normalized(),0))
+        end += way*(shaft[0](end.z)+.01)
+        gap = a-end
+        low = a.z-.035-drop
+        run = [a-Vector((0,0,.03)),a-way*.012-Vector((0,0,.035+drop*.45)),end+Vector((*gap.xy*.62,low+.006-end.z)),end+Vector((*gap.xy*.33,(low-end.z)*.75)),end]
+        tube(o,'cable','wire',curve(run,6),.0045,6)
 
 
 def tapered(o, label, mat, p, turn, x0, x1, width, height, inset):
@@ -409,11 +432,12 @@ def pole_face(shaft, z, yaw):
     return Vector((cos(yaw)*r,sin(yaw)*r,z))
 
 
-def cabinet_shell(o, p, turn, size, mat='box_white', plugs=0):
+def cabinet_shell(o, p, turn, size, mat='box_white', plugs=0, hinges=()):
     """Cream plastic cabinet; the lid faces along x.
 
     Seen from the front it has hinges on the left and two latches on the right, a raised square on each side and
-    black cable boots on top. With `plugs` the latches sit on the left, beside a column of black cable plugs.
+    black cable boots on top. With `plugs` (their number, or their heights against the middle) the latches sit on the left,
+    beside a column of black cable plugs. `hinges` are the heights of two large hinges on the right side.
     Returns the x of the middle of its body.
     """
     depth,width,height = size
@@ -435,10 +459,13 @@ def cabinet_shell(o, p, turn, size, mat='box_white', plugs=0):
     o.box('hasp','aluminium',at(rim,side*(width/2+.004),0),(.018,.01,.02),turn)
     n = 9
     for k in range(n):
-        o.box('hinge',mat,at(rim-.002,-side*(width/2+.003),(height-.04)*(k/(n-1)-.5)),(.024,.008,.02),turn)
-    for k in range(plugs):
-        z = height*.29-k*height*.15
-        tube(o,'cable_plug','rubber',[at(middle-.02,-width/2+.01,z),at(middle-.02,-width/2-.026,z)],.0125)
+        o.box('hinge',mat,at(rim-.002,-side*(width/2+.0005),(height-.04)*(k/(n-1)-.5)),(.024,.005,.02),turn)
+    for z in hinges:
+        o.box('hinge',mat,at(rim-.016,-side*(width/2+.01),z),(.034,.022,.044),turn)
+        o.box('hinge_pin','slate',at(rim+.003,-side*(width/2+.01),z),(.006,.014,.05),turn)
+    # Each plug is the boot of a cable and its first stiff centimetres.
+    for z in plugs if isinstance(plugs,list) else [height*((.29-k*.15) if small else (.2625-k*.19)) for k in range(plugs)]:
+        tube(o,'cable_plug','rubber',[at(middle-.02,-width/2+.01,z),at(middle-.02,-width/2-.032,z),at(middle-.02,-width/2-.034,z),at(middle-.02,-width/2-.066,z)],[.0125,.0125,.009,.009])
     top = height/2-.006
     if small:
         for x in (-.035,.012):
@@ -458,20 +485,25 @@ def post_cabinet(o, p, yaw, support, opts):
     depth,width,height = size = opts['size']
     turn = Matrix.Rotation(yaw,3,'Z')
     at = lambda x,y,z: p+turn@Vector((x,y,z))
-    middle = cabinet_shell(o,p,turn,size,'cabinet_cream',opts.get('plugs',0))
-    loft(o,'label','gold',at(depth/2,width*.27,-height*.36),turn,[(-.002,.05,.05,.024),(.001,.05,.05,.024)],6)
+    middle = cabinet_shell(o,p,turn,size,'cabinet_cream',opts.get('plugs',0),opts.get('hinges',(.27*height,-.34*height) if 'plugs' in opts else ()))
+    # Sticker at the lower right of the lid, a pale field and a larger orange one; or a small blue sign at its lower left.
+    signs = {'orange':(('pale_yellow',.04,-.405,.045,.028),('warning_yellow',.28,-.385,.072,.05)),'blue':(('zinc',-.375,-.305,.042,.026),)}
+    for mat,y,z,wide,high in signs.get(opts.get('label'),()):
+        loft(o,'label',mat,at(depth/2,width*y,height*z),turn,[(-.002,wide,high,.01),(.001,wide,high,.01)])
     q,_ = face(o,support,p)
     o.box('plate','iron',at(-depth/2-.012,0,0),(.018,width*.9,height*.96),turn)
     o.beam('plate_mount','iron',q-(p-q).normalized()*.03,at(-depth/2-.012,0,0),.09,height*.8)
-    straps(o,support,p.z,(-height*.33,height*.33))
-    # Two cables leave through the gland and swing back to the post.
+    straps(o,support,p.z,opts.get('straps',(-height*.33,height*.33)))
+    # Two black glands across the bottom. Cables leave there and swing back to the post.
     low = at(middle,0,-height/2)
-    o.post('gland','cabinet_cream',low.x,low.y,low.z-.022,low.z+.012,.019,n=14)
+    for y in (-.066,.088):
+        q = at(middle-.02,y,-height/2)
+        o.post('gland','rubber',q.x,q.y,q.z-.026,q.z+.005,.011,n=12)
     if opts.get('loops'):
-        for k,(side,fall) in enumerate(((.02,.17),(-.02,.1))):
-            a = low+turn@Vector((0,side*.4,0))
-            end,out = face(o,support,at(-depth/2-.05,side*2.2,-height/2-.03-.05*k))
-            tube(o,'cable','wire',curve([a,a+turn@Vector((.012,side,-fall*.6)),a.lerp(end,.45)-Vector((0,0,fall)),a.lerp(end,.85)-Vector((0,0,fall*.62)),end+out*.004]),.0065)
+        for y,fall in ((-.066,.13),(.088,.08)):
+            a = at(middle-.02,y,-height/2-.02)
+            end,out = face(o,support,at(-depth/2-.05,y*.5,-height/2-.05))
+            tube(o,'cable','wire',curve([a,a-Vector((0,0,fall*.65)),a.lerp(end,.45)-Vector((0,0,fall)),a.lerp(end,.85)-Vector((0,0,fall*.6)),end+out*.004]),.0045)
 
 
 def cabinet(o, p, yaw, shaft, opts):
@@ -518,7 +550,7 @@ def device(o, kind, p, opts, shaft=None):
     turn = Matrix.Rotation(yaw,3,'Z')
     support = opts.get('support')
     if kind == 'turret':
-        turret(o,p,yaw,support,mount)
+        turret(o,p,yaw,support,mount,opts.get('straps',(-.035,.035)))
     elif kind == 'small_camera':
         small_camera(o,p,yaw,support,opts)
     elif kind in ('switch','small','enclosure'):
@@ -635,15 +667,46 @@ def device(o, kind, p, opts, shaft=None):
         o.rod('banner_rod','aluminium',way*half+Vector((0,0,p.z)),p,.012,n=12)
         o.rod('cap','iron',p,p+way*.018,.016,n=12)
     elif kind == 'cross_tube':
-        way = turn@Vector((opts['length']/2,0,0))
-        o.rod('tube','iron',p-way,p+way,.03,n=16)
-        o.beam('saddle','iron',(*opts.get('mount',(0,0)),p.z),p,.09,.07)
+        # Tube across the column: from the listed end to the other, clamped where it passes.
+        q = Vector(opts['end'])-Vector((0,0,o.start.z))
+        way = (q-p).normalized()
+        o.rod('tube','iron',p,q,opts.get('radius',.028),n=16)
+        for e,s in ((p,-1),(q,1)):
+            o.rod('tube_cap','iron',e,e+way*s*.006,.031,n=16)
+        middle = (p+q)/2
+        o.beam('saddle','iron',middle-way*.05,middle+way*.05,shaft[0](p.z)*1.7,.08)
     elif kind == 'bundle':
-        # Feeder cables that come together on the column.
-        for k in range(10):
-            a = k*pi/5
-            r = shaft[0](p.z)+.014
-            o.post('feeder','wire',p.x+r*cos(a),p.y+r*sin(a),p.z-opts['length']/2*(1-.12*(k%3)),p.z+opts['length']/2,.012,n=8)
+        # Feeders spread from the column below the arms and close on it further down.
+        low,high = (z-o.start.z for z in opts['ends'])
+        first,last = opts['sector']
+        for k in range(opts.get('count',11)):
+            b = direction(first+(last-first)*k/(opts.get('count',11)-1))
+            way = Vector((cos(b),sin(b),0))
+            wide = opts['spread']-.012*(k%2)
+            foot = shaft[0](low)+.013
+            run = [way*(foot+(wide-foot)*u)+Vector((0,0,low+(high-low)*t)) for t,u in ((0,0),(.25,.25),(.6,.85),(1,1))]
+            tube(o,'feeder','wire',curve(run,5),.015,8)
+    elif kind == 'loops':
+        # Loose thin leads, each a smooth line through its points.
+        for r,mat,run in opts['runs']:
+            tube(o,'cable',mat,curve([Vector((x,y,z-o.start.z)) for x,y,z in run]),r,8)
+    elif kind == 'stand_pipe':
+        # Leaning pipe beside the column, held by short clamps.
+        q = Vector(opts['end'])-Vector((0,0,o.start.z))
+        o.rod('mast','zinc',p,q,.025,n=16)
+        for z in opts['clamps']:
+            c = p+(q-p)*((z-o.start.z-p.z)/(q.z-p.z))
+            way = Vector((*c.xy.normalized(),0))
+            o.beam('clamp','iron',way*shaft[0](c.z)*.8+Vector((0,0,c.z)),c+way*.02,.06,.05)
+    elif kind == 'plate':
+        # Thin cover plate held off the column by two short brackets.
+        depth,width,height = opts['size']
+        o.box('plate','trim',p,(depth,width,height),turn)
+        o.box('hem','radio_grey',p+turn@Vector((0,0,height/2+.004)),(depth+.006,width,.014),turn)
+        o.rod('screw','iron',p+turn@Vector((depth/2,0,height*.24)),p+turn@Vector((depth/2+.003,0,height*.24)),.012,n=12)
+        for z in (-height*.42,height*.4):
+            root = pole_face(shaft,p.z+z,yaw)
+            o.beam('bracket','iron',root-turn@Vector((.02,0,0)),p+turn@Vector((-depth/2,0,z)),.05,.028)
     elif kind == 'box':
         depth,width,height = opts.get('size',(.17,.25,.33))
         if opts.get('bands'):
@@ -679,9 +742,12 @@ def device(o, kind, p, opts, shaft=None):
             # Thin leads from the bottom, through further points down the post.
             for k,run in enumerate(opts['leads']):
                 a = p+turn@Vector((0,(k-(len(opts['leads'])-1)/2)*.05,-height/2))
-                tube(o,'cable',('wire','navy')[k%2],curve([a,*[Vector((x,y,z-o.start.z)) for x,y,z in run]]),.0055)
+                tube(o,'cable',('wire','navy')[k%2],curve([a,*[Vector((x,y,z-o.start.z)) for x,y,z in run]]),
+                     opts.get('lead_radii',(.0055,.0055))[k])
         else:
-            o.post('gland','iron',p.x,p.y,p.z-height/2-.065,p.z-height/2,.018,n=8)
+            for y in opts.get('glands',(0,)):
+                q = p+turn@Vector((0,y,-height/2))
+                o.post('gland','iron',q.x,q.y,q.z-.045 if 'glands' in opts else q.z-.065,q.z,.018,n=8)
     elif kind == 'cabinet':
         cabinet(o,p,yaw,shaft,opts) if shaft else post_cabinet(o,p,yaw,support,opts)
     elif kind == 'service_box':
@@ -759,20 +825,22 @@ def device(o, kind, p, opts, shaft=None):
         aim = turn@Matrix.Rotation(pitch,3,'Y')
         axis = aim@Vector((1,0,0))
         reach = opts.get('reach',.34)
-        o.box('plate','white',p,(.024,.115,.12),turn)
+        o.box('plate','white',p,(.024,*opts.get('plate',(.115,.12))),turn)
         o.rod('standoff','white',(*mount,p.z),p,.03,n=12)
         if support in FEET:
             straps(o,support,p.z,(-.04,.04))
-        o.rod('junction','white',p+turn@Vector((.01,0,0)),p+turn@Vector((.05,0,0)),.053*k,.05*k,24)
-        root = p+turn@Vector((.045,0,0))
-        a,b = root+axis*(reach-.045-.2*k),root+axis*(reach-.045)
+        o.smooth.add('junction')
+        o.rod('junction','white',p+turn@Vector((.01,0,-.012)),p+turn@Vector((.034,0,-.012)),.064*k,.058*k,24)
+        o.rod('junction','white',p+turn@Vector((.034,0,-.012)),p+turn@Vector((.078,0,0)),.058*k,.021*k,24)
+        root = p+turn@Vector((.07,0,0))
+        a,b = root+axis*(reach-.07-.2*k),root+axis*(reach-.07)
         o.rod('neck','white',root,a+axis*.01,.018,n=12)
         o.smooth.add('housing')
-        o.rod('housing','white',a,b-axis*.018*k,.05*k,n=28)
-        o.rod('nose','iron',b-axis*.018*k,b-axis*.004*k,.05*k,n=28)
+        o.rod('housing','white',a,b-axis*.035*k,.05*k,n=28)
+        o.rod('nose','iron',b-axis*.035*k,b-axis*.004*k,.05*k,n=28)
         o.rod('nose','iron',b-axis*.004*k,b,.05*k,.042*k,28)
         o.rod('lens','window',b+axis*.0005,b+axis*.0015,.028*k,n=20)
-        o.box('visor','white',a.lerp(b,.5)+aim@Vector((.004,0,.05*k)),(.2*k,.08*k,.008),aim)
+        o.box('visor','white',a.lerp(b,.42)+aim@Vector((0,0,.05*k)),(.168*k,.08*k,.008),aim)
     elif kind == 'black_camera':
         # Black rounded camera on a short arm from a pipe top, with its lead hanging free.
         foot = Vector((*mount,p.z-.075))
@@ -784,34 +852,53 @@ def device(o, kind, p, opts, shaft=None):
         o.rod('lens','window',p+turn@Vector((.0955,0,0)),p+turn@Vector((.0965,0,0)),.032,n=20)
         tube(o,'cable','wire',curve([p+turn@Vector((-.03,.02,-.06)),p+Vector((0,0,-.13)),p+Vector((0,0,-.2))]),.005)
     elif kind == 'puck':
-        # Antenna with a rounded white front and a ribbed grey back, on a dark mount.
+        # Antenna box on a small foot that one strap holds to the post: rounded white front, grey back with ribs.
         aim = turn@Matrix.Rotation(opts.get('pitch',0)*pi/180,3,'Y')
         axis = aim@Vector((1,0,0))
-        shell = [(.02,.13,.15,.045),(.035,.126,.145,.05),(.05,.11,.124,.048,-.004),(.062,.084,.09,.04,-.01),(.069,.05,.05,.024,-.016)]
-        loft(o,'housing',opts.get('mat','white'),p,aim,shell)
-        loft(o,'back','metal',p,aim,[(-.065,.095,.115,.03),(-.055,.112,.132,.034),(.02,.12,.14,.038)])
+        shell = opts.get('mat','white')
+        loft(o,'housing',shell,p,aim,[(-.006,.118,.142,.01),(.03,.118,.142,.01),(.048,.114,.136,.012),(.058,.104,.124,.014),(.063,.088,.104,.014)])
+        loft(o,'back','aluminium',p,aim,[(-.062,.104,.126,.01),(-.056,.11,.132,.01),(-.008,.11,.132,.01)])
         for y in (-.045,-.015,.015,.045):
-            o.box('rib','metal',p+aim@Vector((-.018,y,0)),(.07,.006,.15),aim)
-        o.beam('mount','iron',(*mount,p.z),p-axis*.05,.05,.075)
+            o.box('rib','aluminium',p+aim@Vector((-.034,y,0)),(.05,.006,.138),aim)
+        held = opts.get('straps',(-.035,))
+        low = held[0]
         if support in FEET:
-            straps(o,support,p.z,(-.03,.03))
+            straps(o,support,p.z,held)
+            foot,_ = face(o,support,p+Vector((0,0,low)))
+        else:
+            foot = Vector((*mount,p.z+low))
+        o.beam('mount','aluminium',foot,p-axis*.04+Vector((0,0,max(low,-.055))),.05,.04)
     elif kind == 'plug':
-        # Yellow cable connector on the skin of the post; the lead goes on down the post to a black plug.
+        # Yellow cable connector on the skin of the post. Its black half points down, the round yellow cap hangs open beside it.
+        # A lead goes on down to a black plug. Two short tabs on a strap hold the cables above it.
+        here = lambda q: Vector((q[0],q[1],q[2]-o.start.z))
         o.smooth.add('connector')
-        side = turn@Vector((0,1,0))
-        low = p+side*.03-Vector((0,0,.11))
-        o.post('connector','barrel_yellow',p.x,p.y,p.z-.05,p.z+.05,.021,n=16)
-        o.post('connector','barrel_yellow',p.x,p.y,p.z+.05,p.z+.07,.021,.011,16)
-        o.rod('connector_plug','barrel_yellow',p-Vector((0,0,.055)),low,.015,.012,14)
-        run = [low]
-        for t in (.3,.65,1):
-            q,way = face(o,support,p-Vector((0,0,opts['drop']*t)))
-            run.append(q+way*(.02 if t < 1 else .03))
-        tube(o,'cable','wire',curve(run),.006)
-        o.post('plug','iron',run[-1].x,run[-1].y,run[-1].z-.1,run[-1].z+.02,.02,n=14)
+        o.post('connector','barrel_yellow',p.x,p.y,p.z-.052,p.z+.045,.021,n=16)
+        o.post('connector','barrel_yellow',p.x,p.y,p.z+.045,p.z+.056,.021,.013,16)
+        o.post('connector_plug','rubber',p.x,p.y,p.z-.115,p.z-.05,.0185,n=16)
+        cap = here(opts['cap'])
+        look = turn@Vector((cos(-1.2),sin(-1.2),0))
+        o.rod('cap','barrel_yellow',cap-look*.012,cap+look*.012,.034,n=20)
+        o.rod('cap_seal','warning_yellow',cap+look*.0125,cap+look*.0135,.02,n=16)
+        o.rod('cap_strap','barrel_yellow',p-Vector((0,0,.045)),cap+Vector((0,0,.03)),.009,n=10)
+        end = here(opts['end'])
+        tube(o,'cable','wire',curve([p-Vector((0,0,.11)),(p-Vector((0,0,.11))).lerp(end,.5),end]),.006)
+        o.post('plug','iron',end.x,end.y,end.z-.02,end.z+.045,.019,n=14)
+        o.post('plug_tip','iron',end.x,end.y,end.z-.06,end.z-.03,.016,n=12)
+        clip = here(opts['clip'])
+        for s in (-1,1):
+            o.box('clip','zinc',clip+turn@Vector((0,s*.02,0)),(.03,.014,.042),turn)
     elif kind == 'coil':
         # Spare cable tied in two turns, or in a loose bundle of more; loose turns hang from one peg.
         side = turn@Vector((0,1,0))
+        if 'rings' in opts:
+            # Loose turns, each measured: dx, dy, MAP z, radius and the bearing it faces.
+            for x,y,z,r,bearing in opts['rings']:
+                a = direction(bearing)
+                across = Vector((-sin(a),cos(a),0))
+                c = Vector((x,y,z-o.start.z))
+                tube(o,'cable','wire',[c+r*(across*cos(t)+Vector((0,0,sin(t)))) for t in np.linspace(0,2*pi,32,endpoint=False)],opts['thick'],closed=True)
+            return
         if 'hang' in opts:
             for n,k in enumerate(opts['hang']):
                 ring = [p+turn@Vector((.004*n,0,-opts['radius']*(k-1)))+opts['radius']*(side*min(k,1.12)*cos(a)+Vector((0,0,k*sin(a)))) for a in np.linspace(0,2*pi,32,endpoint=False)]
@@ -849,6 +936,21 @@ def device(o, kind, p, opts, shaft=None):
         tube(o,'cable','wire',curve(run),r)
     elif kind == 'monitor':
         monitor(o,p,yaw,mount)
+    elif kind == 'globe':
+        # Smoked, shiny globe of a small camera, held out from a black box that one strap ties to the post below it.
+        q,way = face(o,support,p)
+        size = opts.get('radius',.058)
+        flat = Matrix.Rotation(atan2(way.y,way.x),3,'Z')
+        low = Vector((0,0,.035))
+        straps(o,support,p.z,(-.035,))
+        o.box('mount','iron',q+way*.03-low,(.07,.105,.115),flat)
+        o.rod('arm','iron',q+way*.05-low*.5,p-way*size*.6-low*.3,.03,n=16)
+        o.smooth.add('globe')
+        rows = [(cos(a),sin(a)) for a in np.linspace(-.48*pi,.48*pi,13)]
+        n = 28
+        pts = [p+size*Vector((k*cos(t),k*sin(t),h)) for k,h in rows for t in np.linspace(0,2*pi,n,endpoint=False)]
+        o.add('globe','window',pts,[tuple(reversed(range(n))),tuple(range(12*n,13*n)),
+              *[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(12) for j in range(n)]])
     elif kind == 'dome':
         top = p.z+.16
         o.rod('elbow','white',(*mount,top),(p.x,p.y,top),.026,n=12)
@@ -909,11 +1011,16 @@ def pole_devices():
         o = Instance('radio',(x,y,ground(x,y)))
         o.obj['support'] = support
         shaft = lamp_shaft(support)
+        lamp = int(support[5:]) if shaft else 0
+        if lamp:
+            parts = plumb(lamp,x,y,parts)
         for kind,dx,dy,z,*opts in parts:
             # Brackets start at the axis of the post, which leans on timber poles.
             opts = {'mount':tuple(offset(support,z).xy),'support':support,**(opts[0] if opts else {})} if support in FEET else opts[0] if opts else {}
             o.path = device_group(kind,opts.get('class'))
             device(o,kind,Vector((dx,dy,z-o.start.z)),opts,shaft)
+        if lamp:
+            follow(o,lamp)
         o.finish()
 
 

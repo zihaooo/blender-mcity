@@ -6,6 +6,7 @@ from components.traffic_signs.channelizer.model import channelizers
 from components.traffic_signs.channelizer.divider import delineators, divider
 from components.traffic_signs.regulatory.model import markers
 from components.misc.boulder.model import stones
+from components.misc.riprap.model import riprap
 from components.misc.cabinet.model import cabinets
 from components.misc.hydrant.model import hydrants
 from components.misc.planter.model import planters
@@ -42,6 +43,7 @@ def build():
     delineators()
     markers()
     stones()
+    riprap()
     cabinets()
     hydrants()
     planters()

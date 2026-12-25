@@ -7,6 +7,8 @@ layout/placements/, and the lawn colour in the July photos (work/lawn_colour.npz
 Run it after every change of paving, curbs, walks, terrain or tall stands.
 
 points  x, y, share of the full blade height, for each size of tile: big 50 cm, mid 25 cm, tuft 12 cm, straw 15 cm
+stone   x, y, width and height as shares of the full tuft: grass and weeds in the gravel, as much as hides the measured share of the
+        stone (layout/fitted/gravel_plants.json, from scripts/measure/gravel_plants.py). stone_dry: the dry ones
 map     0.25 m cells: direction of the mowing lines/180, their strength, dryness (0.5 = average)
 ground  fingerprint of the ground mesh; the build stops when the ground is another one
 """
@@ -18,6 +20,7 @@ import sys
 import cv2
 import numpy as np
 import shapely as sh
+from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 
 from mcity import ROOT, WORK
@@ -57,7 +60,47 @@ def grid(size, box):
     return x.ravel(), y.ravel()
 
 
-def points(plan, stands, fences, rgb):
+def in_gravel(plants, stands, bare, tan, usual, how):
+    """Tufts in the gravel. They stand in groups, and because they are upright they hide more stone than they cover (how['hides']).
+    plants: gravel_plants.json. bare: function of x, y, true where a tuft may stand."""
+    size, step = plants['cell'], how['spacing']
+    w, h = round((X1-X0)/size), round((Y1-Y0)/size)
+    cover = np.zeros((h, w), 'f4')
+    for x, y, digits in plants['rows']:
+        i, j = round((x-X0)/size), round((y-Y0)/size)
+        cover[j, i:i+len(digits)] = [0 if d == '.' else int(d)/9 for d in digits]
+    spread = cv2.dilate(cover, np.ones((3, 3), 'u1'))           # up to the edge of the gravel
+    cover = np.where(cv2.dilate((cover > 0).astype('u1'), np.ones((3, 3), 'u1')) > 0, np.maximum(cover, .5*spread*(cover == 0)), cover)
+    x, y = grid(step, (X0, Y0, X1, Y1))
+    rng = np.random.default_rng(31)
+    x, y = x+rng.uniform(-.45, .45, len(x))*step, y+rng.uniform(-.45, .45, len(y))*step
+    here = map_coordinates(cover, [(y-Y0)/size-.5, (x-X0)/size-.5], order=1, mode='nearest')
+    k = here > .02
+    x, y, here = x[k], y[k], here[k]
+    k = bare(x, y)
+    for s in stands:                                            # these have their own weeds
+        if 'stone' in s:
+            k &= ~sh.contains_xy(sh.Polygon(s['stone']), x, y)
+    x, y, here = x[k], y[k], here[k]
+    noise = rng.normal(size=(round((Y1-Y0)/.05), round((X1-X0)/.05))).astype('f4')
+    groups = sum(share*(g/g.std()) for share, g in ((.7, gaussian_filter(noise, how['group']/.05)), (.3, gaussian_filter(noise[::-1], 5*how['group']/.05))))
+    groups = groups[((y-Y0)/.05).astype(int).clip(0, noise.shape[0]-1), ((x-X0)/.05).astype(int).clip(0, noise.shape[1]-1)]+.45*rng.normal(size=len(x))
+    level = groups.argsort().argsort()/len(groups)
+    k = level < here**how['hides']
+    x, y, level, here = x[k], y[k], level[k], here[k]
+    full = 1-level/np.maximum(here**how['hides'], 1e-6)         # 0 at the rim of a group, 1 in its middle
+    (low, high), (a, b) = how['height'], how['width']
+    full *= np.clip(.35+here, 0, 1)                             # single sprigs in bare stone are small
+    row = np.c_[x, y, a+(b-a)*full**.5*rng.uniform(.7, 1, len(x)), (low+(high-low)*full**.7)*rng.uniform(.8, 1.2, len(x))]
+    dry = tan[((y-Y0)/PHOTO).astype(int).clip(0, tan.shape[0]-1), ((x-X0)/PHOTO).astype(int).clip(0, tan.shape[1]-1)]
+    share = how['dry'][0]+(how['dry'][1]-how['dry'][0])*np.clip((dry-usual)/.2, 0, 1)
+    for u, v, r, much in how.get('dry_places', []):
+        share = np.where(np.hypot(x-u, y-v) < r, much, share)
+    dry = rng.random(len(x)) < share
+    return dict(stone=row[~dry], stone_dry=row[dry])
+
+
+def points(plan, stands, fences, rgb, plants=None):
     x0, y0, x1, y1 = BOX
     shape = round((y1-y0+2*PAD)/CELL), round((x1-x0+2*PAD)/CELL)
     to = lambda q: np.round((np.asarray(q)-[x0-PAD, y0-PAD])/CELL*16-8).astype('i4')
@@ -144,7 +187,9 @@ def points(plan, stands, fences, rgb):
     # Beside paving the grass is low. Read on the July photos that look across a lawn at its edge.
     low, full = plan['blades']['edge_share'], plan['blades']['full_from']
     rise = lambda x, y: np.c_[x, y, np.clip(low+(1-low)*(at(clear, x, y)-.1)/(full-.1), low, 1)]
-    return dict(big=rise(x[big], y[big]), mid=rise(p[mid], q[mid]), tuft=rise(u[tuft], v[tuft]),
+    other = far(raster(np.zeros(shape, 'u1'), corner[hard & (name != 'gravel')], to=to))
+    weeds = in_gravel(plants, stands, lambda x, y: (at(gravel, x, y) == 0) & (at(other, x, y) > .05), tan, usual, plan['gravel']) if plants else {}
+    return dict(**weeds, big=rise(x[big], y[big]), mid=rise(p[mid], q[mid]), tuft=rise(u[tuft], v[tuft]),
                 straw=rise(np.r_[a[straw], c[k]], np.r_[b[straw], d[k]]))
 
 
@@ -173,11 +218,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--layout', type=Path, default=ROOT/'layout/placements')
     ap.add_argument('--colour', type=Path, default=WORK/'lawn_colour.npz')
+    ap.add_argument('--plants', type=Path, default=ROOT/'layout/fitted/gravel_plants.json', help='share of the gravel hidden by plants')
     ap.add_argument('--output', type=Path, default=WORK/'lawn.npz')
     opts = ap.parse_args()
     read = lambda name: json.loads((opts.layout/f'{name}.json').read_text())
     plan, photo = read('lawn'), np.load(opts.colour)
-    found = points(plan, read('tall_grass')['stands'], read('fences'), photo['rgb'])
+    found = points(plan, read('tall_grass')['stands'], read('fences'), photo['rgb'], json.loads(opts.plants.read_text()) if 'gravel' in plan else None)
     np.savez_compressed(opts.output, ground=ground_key(WORK/'site.npz'), map=colour_map(plan, photo['rgb'], photo['spots'], photo['mask']), **found)
     print({k: len(v) for k, v in found.items()})
 

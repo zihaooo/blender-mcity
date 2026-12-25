@@ -6,12 +6,16 @@ from components.traffic_signs.regulatory.model import buses_only, give_way, keep
 from components.traffic_signs.guide.model import HEIGHT, IN, blade, bracket, cap
 from components.traffic_signs.warning.model import warning, cross_ahead, share
 from .strut import frame, stand, upright
-from .support import bolted, footing, grade, joint, lean, mount, nested, seat, telescoped, width
+from .support import bolted, footing, grade, joint, lean, mount, nested, plate_top, seat, slide, telescoped, width
 
 
 def posted():
     feet = {(x,y):foot for x,y,*foot in site['leaning_posts']}
     backs = {(x,y):h for x,y,h in site['buses_only']}
+    ends = {(x,y):h for x,y,h in site['post_ends']}
+    aside = {(x,y):d for x,y,d in site['plates_aside']}
+    # White inventory labels on the back: right and up from the plate centre, size.
+    labels = {(x,y):q for x,y,*q in site['back_labels']}
     # Empty perforated uprights. top is their height above the bare ground.
     for x,y,az,top,*foot in site['bare_sign_posts']:
         o = Instance('bare_post',base((x,y)),direction(az))
@@ -37,6 +41,7 @@ def posted():
     chevrons = iter(site['chevron_width_in'])
     walkers = iter(site['walk_width_in'])
     parking_types = iter(site['parking_panels'])
+    curves = {(x,y):make for x,y,make in site['curve_makes']}
     warnings = {'chevron','both','walk_left','walk_right','roundabout','left','right','winding','stop_ahead','freeway'}
     for x,y,az,z,kind in site['posted_signs']:
         category = ('stop' if kind.startswith('stop') and kind!='stop_ahead'
@@ -44,20 +49,8 @@ def posted():
                     'info' if kind=='shuttle' else 'regulatory')
         o = Instance(kind+'_sign',base((x,y)),direction(az))
         o.obj['source'] = 'components/traffic_signs/'+category+'/model.py'
-        size = next(chevrons) if kind=='chevron' else next(walkers) if kind.startswith('walk') else None
-        top = {'no_parking':.13, 'one_way_yield':.45, 'one_way':.115, 'parking':.19, 'parking_main':.478, 'cross_ahead':1.36}
+        size = next(chevrons) if kind=='chevron' else next(walkers) if kind.startswith('walk') else curves.get((x,y),'level')
         half = width(x,y)
-        if kind=='children':
-            telescoped(o,z,36,76)
-        else:
-            rise = top.get(kind,.33 if kind=='chevron' and size==24 or (x,y) in backs else
-                           .5 if size=='30s' or [x,y] in site['posts_to_tip'] else .24)
-        if frame(x,y):
-            foot = upright(o,z,rise,frame(x,y))
-        elif joint(x,y):
-            nested(o,z+rise,*joint(x,y)[2:])
-        elif kind!='children':
-            (bolted if [x,y] in site['bolted_posts'] else mount)(o,z+rise,half)
         if kind=='stop' and [x,y]==site['portable_stop']:
             # Freestanding post on the highway shoulder between two bags.
             for angle in (0,pi/2):
@@ -67,17 +60,17 @@ def posted():
         if category=='stop':
             stop(o,z,kind=='stop_reverse')
             if kind=='stop_keep':
-                keep(o,z-.84)
+                keep(o,z-.84,'low')
         elif kind=='one_way':
-            one_way_sign(o,z,1)
+            one_way_sign(o,z)
         elif kind=='cross_ahead':
             cross_ahead(o,z)
         elif 'yield' in kind:
             give_way(o,z,kind=='one_way_yield')
             if kind=='yield_keep':
-                keep(o,z-.945)
+                keep(o,z-.945,'tall')
         elif kind=='keep':
-            keep(o,z)
+            keep(o,z,'slim' if [x,y] in site['slim_keep_right'] else 'broad')
         elif kind in warnings:
             warning(o,z,kind,size)
         elif kind.startswith('speed'):
@@ -96,6 +89,21 @@ def posted():
             share(o,z)
         else:
             raise ValueError(kind)
+        if (x,y) in labels:
+            y0,h,w = labels[x,y]
+            o.box('back_label','white',(.0249,y0,z+h),(.001,w,w))
+        if (x,y) in aside:
+            slide(o,aside[x,y])
+        # The post ends at the upper edge of its highest plate, or as measured on the back of the sign.
+        end = plate_top(o)+ends.get((x,y),-.015)
+        if kind=='children':
+            telescoped(o,z,36,76)
+        elif frame(x,y):
+            foot = upright(o,z,end-z,frame(x,y))
+        elif joint(x,y):
+            nested(o,end,*joint(x,y)[2:])
+        else:
+            (bolted if [x,y] in site['bolted_posts'] else mount)(o,end,half)
         if (x,y) in backs:
             buses_only(o,backs[x,y])
         if kind!='children':
@@ -106,9 +114,10 @@ def posted():
             spence = kind=='stop_spencer'  # Retain the original assembly ID.
             h = .537 if spence else .585
             low = z+h-HEIGHT/2
-            o.box('extension','metal',(0,0,(z+.24+low-.03)/2),(1.75*IN,1.75*IN,low-.27-z),path='traffic_control/sign/post')
+            # Its front lies behind the plate, 19 mm from the axis.
+            o.box('extension','metal',(-.0032,0,(z+.24+low-.03)/2),(1.75*IN,1.75*IN,low-.27-z),path='traffic_control/sign/post')
             cap(o,low)
-            bracket(o,low+.002,Matrix.Rotation(pi/2,3,'Z'))
+            bracket(o,low,Matrix.Rotation(pi/2,3,'Z'))
             blade(o,z+h,'Spence Rd' if spence else 'Carrier & Gable Dr',pi/2)
         if frame(x,y):
             lean(o,z,foot)

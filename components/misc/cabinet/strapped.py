@@ -2,9 +2,11 @@
 
 pole_boxes in site.json, one row per part: support, kind, then dx and dy from the pole axis (m, MAP axes) and
 MAP z. A box has its centre, compass bearing of its front and size (depth, width, height). A channel and a cable
-have their points. A band has its height, and a clamp holds the cable run.
+have their points. A band has its height, and a clamp holds the cable run. A conduit has its upper end under a box,
+the MAP z of its lower end, where it turns into the pole, and the MAP z of the bar that holds it, if there is one.
 """
 from mcity.blender.parts import Instance, Matrix, Vector, direction, np, site
+from components.traffic_lights.pole.axis import offset, radius
 from components.traffic_signs.guide.mast import shaft
 
 
@@ -55,12 +57,25 @@ def box(o, kind, centre, bearing, size):
         part('case','zinc',0,0,0,(d,w,h-.03))
         part('cap','zinc',0,0,0,(d-.014,w-.014,h))
     else:
-        mat = 'store'
+        mat = {'steel':'aluminium','vented':'trim'}.get(kind,'store')
         part('case',mat,-.008,0,0,(d-.016,w,h))
         part('door',mat,d/2-.008,0,0,(.016,w+.008,h+.008))
         for s in (-1,1):
             part('hinge','metal',d/2-.006,w/2+.008,s*h*.3,(.018,.01,.04))
-        part('lock','metal',d/2+.004,-w/2+.03,0,(.008,.02,.05))
+        if kind=='steel':
+            for z in (-.045,0,.045):
+                o.rod('lock','metal',at(d/2-.004,-w/2+.035,z),at(d/2+.006,-w/2+.035,z),.008,n=10)
+        elif kind=='vented':
+            # Louvres: two at the top of the door and one low on the right-hand side.
+            louvre = lambda x,y,z,s,flat: [part('louvre','bronze',x,y,z,(s,.004,.15) if flat else (.004,s,.15)),
+                *[part('slat','store',x+(0 if flat else .003),y-(.003 if flat else 0),z+(i-3)*.02,(s,.005,.006) if flat else (.005,s,.006)) for i in range(7)]]
+            louvre(d/2+.001,-w*.16,h/2-.13,.13,False)
+            louvre(d/2+.001,w*.22,h/2-.13,.13,False)
+            louvre(.02,-w/2-.001,-h/2+.2,.15,True)
+            for z in (-1,1):
+                part('lock','iron',d/2+.004,-w/2+.035,z*h*.4,(.008,.022,.035))
+        else:
+            part('lock','metal',d/2+.004,-w/2+.03,0,(.008,.02,.05))
 
 
 def strapped(k, p, h):
@@ -69,16 +84,34 @@ def strapped(k, p, h):
     if not rows:
         return
     o = Instance('pole_boxes',p)
-    skin = lambda z: shaft(h,z)
+    skin = lambda z: radius(k,z+p.z) if k.startswith('mast') else shaft(h,z)
+    # The post may lean; its axis at a height above its foot.
+    axis = lambda z: offset(k,z+p.z)
     place = lambda q: Vector((q[0],q[1],q[2]-p.z))
     for kind,*row in rows:
         if kind=='band':
             for z in row:
                 z -= p.z
-                o.post('band','aluminium',0,0,z-.007,z+.007,skin(z)+.0025,n=32)
+                o.post('band','aluminium',*axis(z).xy,z-.007,z+.007,skin(z)+.0025,n=32)
         elif kind=='clamp':
             c = place(row)
             o.box('clamp','aluminium',c,(.05,.045,.04),Matrix.Rotation(np.arctan2(c.y,c.x),3,'Z'))
+        elif kind=='conduit':
+            top,low,bar = place(row[0]),row[1]-p.z,row[2:]
+            foot = Vector((top.x,top.y,low))
+            o.rod('conduit','zinc',top,foot+Vector((0,0,.1)),.0135,n=14)
+            o.post('fitting','zinc',foot.x,foot.y,low+.1,low+.125,.02,n=14)
+            to = axis(low)-foot
+            to.z = 0
+            turn = Matrix.Rotation(np.arctan2(to.y,to.x),3,'Z')
+            o.box('fitting','zinc',foot+Vector((0,0,.05)),(.042,.036,.115),turn)
+            o.rod('conduit','zinc',foot+Vector((0,0,.03)),foot+to*(1-(skin(low)-.01)/to.length)+Vector((0,0,.03)),.0135,n=14)
+            for z in bar:
+                z -= p.z
+                c = axis(z)-foot
+                c.z = 0
+                o.beam('bar','zinc',(foot.x,foot.y,z),foot+c*(1-(skin(z)-.004)/c.length)+Vector((0,0,z-low)),.042,.03)
+                o.post('bar_clip','metal',foot.x,foot.y,z-.012,z+.012,.02,n=14)
         elif kind=='channel':
             # Pressed cable cover, open towards the pole.
             a,b = place(row[0]),place(row[1])
@@ -102,10 +135,11 @@ def strapped(k, p, h):
             x,y,z,bearing,size = row
             box(o,kind,place((x,y,z)),bearing,size)
             c = place((x,y,z))
-            back = Vector((x,y,0)).length-size[0]/2-skin(c.z)
-            if kind in ('switch','enclosure','small') and back>.004:
-                u = Vector((c.x,c.y,0)).normalized()
+            u = Vector((c.x,c.y,0))-axis(c.z)
+            back = u.length-size[0]/2-skin(c.z)
+            if kind in ('switch','enclosure','small','steel','vented') and back>.004:
+                u.normalize()
                 q = skin(c.z)-.004
-                o.box('bracket','iron' if kind=='enclosure' else 'zinc',u*(q+back/2+.012)+Vector((0,0,c.z)),
+                o.box('bracket','iron' if kind=='enclosure' else 'zinc',axis(c.z)+u*(q+back/2+.012)+Vector((0,0,c.z)),
                       (back+.032,.06,size[2]*.8),Matrix.Rotation(np.arctan2(u.y,u.x),3,'Z'))
     o.finish()

@@ -1,8 +1,10 @@
 """Traffic lights / pole. Dimensions in metres."""
 from components.misc.cabinet.strapped import box, strapped
-from components.street_lamps.pole.foundation import grade, pedestal, pier
+from components.street_lamps.pole.foundation import grade
 from components.traffic_signs.guide.mast import mast_signs
-from components.traffic_lights.pole.axis import offset, supports as rows, taper, tilt, timber
+from components.traffic_lights.pole import cast_base
+from components.traffic_lights.pole.axis import offset, radius, supports as rows, taper, tilt, timber
+from components.traffic_lights.pole.framing import frame
 from components.traffic_lights.wire.model import curve, tube
 from mcity.blender.parts import Instance, Matrix, Vector, base, cos, direction, np, pi, sin, site
 
@@ -25,23 +27,25 @@ def hardware(heads,supports,poles,position,top,heights,used):
             poles[k] = base(a)
             heights[k] = max(top[i].z for i in ids)+.055
         o = Instance('bracket',poles[k]+offset(k,sum(position[i].z for i in ids)/len(ids)))
+        ends = []
         for i in ids:
-            q = o.local(position[i])
-            kind=next(row['kind'] for row in heads if row['id']==i)
-            reach=top[i].z-position[i].z
-            mat='iron' if kind=='pedestrian' else 'gold'
-            for side in (-1,1):
-                z=q.z+side*(reach+.052)
-                o.rod('arm',mat,(0,0,z),(q.x,q.y,z),.024)
-                o.post('hub',mat,0,0,z-.046,z+.046,.077,n=16)
-                o.post('elbow',mat,q.x,q.y,z-.078,z+.078,.039,n=16)
-                o.post('washer','metal',q.x,q.y,z-.011,z+.011,.047,n=16)
-                if i in (46,66):
-                    yaw=next(direction(r['facing_deg']) for r in heads if r['id']==i)
-                    rot=Matrix.Rotation(yaw,3,'Z')
-                    o.box('relay','zinc',rot@Vector((-.1235,0,q.z+.064)),(.137,.208,.361),rot,'roadside_unit/edge_device')
-                    o.box('cover','aluminium',rot@Vector((-.198,0,q.z+.064)),(.014,.224,.37),rot,'roadside_unit/edge_device')
-                    o.post('conduit','metal',-.109*cos(yaw),-.109*sin(yaw),q.z-.317,q.z-.089,.016)
+            row = next(h for h in heads if h['id']==i)
+            yaw = direction(row['facing_deg'])
+            # The arms meet the housing over its middle.
+            q = o.local(position[i])+.037*Vector((cos(yaw),sin(yaw),0))
+            reach = Vector((0,0,top[i].z-position[i].z-.006))
+            ends.append((q+reach,q-reach))
+            if i in (46,66):
+                rot = Matrix.Rotation(yaw,3,'Z')
+                o.box('relay','zinc',rot@Vector((-.1235,0,q.z+.064)),(.137,.208,.361),rot,'roadside_unit/edge_device')
+                o.box('cover','aluminium',rot@Vector((-.198,0,q.z+.064)),(.014,.224,.37),rot,'roadside_unit/edge_device')
+                o.post('conduit','metal',-.109*cos(yaw),-.109*sin(yaw),q.z-.317,q.z-.089,.016)
+        axis = lambda z: o.inv@(poles[k]+offset(k,z+o.start.z)-o.start)*Vector((1,1,0))+Vector((0,0,z))
+        cast = k in supports['pedestals']
+        end = frame(o,axis,lambda z: radius(k,z+o.start.z),ends,'iron' if row['kind']=='pedestrian' else 'gold',cast,timber(k),
+                    o.local((*riser,o.start.z)) if (riser:=supports['pedestals'].get(k,{}).get('riser')) else None)
+        if cast:
+            heights[k] = o.start.z+end
         o.finish()
         used.extend(ids)
     assert sorted(used)==list(range(73))
@@ -53,7 +57,7 @@ def hardware(heads,supports,poles,position,top,heights,used):
             o.obj.rotation_euler = turn.to_euler()
             o.inv = turn.transposed()
         ht = heights[k]-p.z
-        if k in supports["tops"]:
+        if k in supports["tops"] and k not in supports['pedestals']:
             # MAP z of the top, less the cap of the steel poles.
             ht=supports["tops"][k]-p.z-(0 if timber(k) else .043)
         pole(o,k,ht,p)
@@ -61,6 +65,8 @@ def hardware(heads,supports,poles,position,top,heights,used):
             if post==k:
                 # Most insulators are of one size; a longer one is listed with its length.
                 drop,size = drop if isinstance(drop,list) else (drop,.115)
+                if guard:
+                    guard = [guard[0],guard[1],o.local(guard[2]),*guard[3:]]
                 guy(o,o.local(base(anchor,.05)),high-p.z,guard,drop-p.z,size,*[o.local(q) for q in strut])
         # The street names hang about 8.5 m up; their brackets close round the post there.
         mast_signs(k,p+offset(k,8.5),ht)
@@ -85,11 +91,18 @@ def insulator(o, mid, d, length):
             o.rod('guy','wire',mid+out*t*(r+.002)+d*s*length*.55,mid+d*s*(length*.5+.125),.006,n=8,path=WIRE)
 
 
+GUARD = .0165       # radius of the plastic tube over the lower end of a guy
+
+
 def guy(o, foot, high, guard, drop, size, strut=None):
     """Guy wire with its insulator at the MAP height drop above the foot. The guard covers the lower end, where there is one.
-    A strut carries the wire down almost upright where space is short."""
+    A strut carries the wire down almost upright where space is short. guard: colour, start along the wire, place of the
+    upper end; some are made of two pieces side by side, then the start of the upper and the end of the lower one follow."""
     head = Vector((0,0,high))
     line = [head,strut,foot] if strut else [head,foot]
+    if guard:
+        # Long wires sag a little: the measured top of the guard lies up to 5 cm off the straight line.
+        line.insert(-1,guard[2])
     o.post('guy_band','metal',0,0,high-.03,high+.03,.122,n=24,path=WIRE)
     d = (line[1]-head).normalized()
     # Many of the posts lean, so that MAP heights do not run along their axis.
@@ -102,13 +115,23 @@ def guy(o, foot, high, guard, drop, size, strut=None):
     last = line[-2]
     up = (last-foot).normalized()
     if guard:
-        o.rod('guard',guard,foot+up*.12,foot+up*min(2.6,(last-foot).length-.39 if strut else (last-foot).length*.8),.024,n=12,path=WIRE)
+        paint,low,_,*two = guard
+        tall = (last-foot).length
+        o.rod('guard',paint,foot+up*low,foot+up*(two[1] if two else tall),GUARD,n=14,path=WIRE)
+        if two:
+            side = up.cross(Vector((0,0,1))).normalized()*.017
+            o.rod('guard',paint,foot+up*two[0]+side,last+side,GUARD+.002,n=14,path=WIRE)
     else:
         o.rod('guy_grip','zinc',foot+up*.28,foot+up*.5,.011,n=8,path=WIRE)
-    # The eye of a bare wire stands clear of the ground; a guard hides the other ones.
-    eye = .05 if guard else .15
-    o.rod('anchor','metal',foot-up*.2,foot+up*(eye+.11),.013,n=8,path=WIRE)
-    o.rod('anchor_eye','metal',foot+up*eye,foot+up*(eye+.07),.03,n=10,path=WIRE)
+    if guard:
+        # Socket of the anchor rod under the guard.
+        o.rod('anchor_socket','metal',foot+up*(guard[1]-.125),foot+up*(guard[1]-.03),.011,.017,n=10,path=WIRE)
+        o.rod('anchor_socket','metal',foot+up*(guard[1]-.03),foot+up*guard[1],.017,.012,n=10,path=WIRE)
+    # The eye of a bare wire stands clear of the ground.
+    eye = guard[1]-.1 if guard else .03
+    o.rod('anchor','metal',foot-up*.2,foot+up*(eye+.11),.009 if guard else .013,n=8,path=WIRE)
+    if not guard:
+        o.rod('anchor_eye','metal',foot+up*eye,foot+up*(eye+.09),.022,n=10,path=WIRE)
     if strut:
         out = Vector((*strut.xy,0)).normalized()
         root = Vector((*(out*.1).xy,strut.z))
@@ -127,18 +150,32 @@ def mast_arm(o, row, yaw, heads):
     side = Vector((-level.y,level.x,0))
     turn = Matrix((level,side,Vector((0,0,1)))).transposed()
     radius = lambda d: root+(tip-root)*d/reach
-    o.rod('arm','zinc',axis*.2,end,radius(.2),tip,28)
+    o.rod('arm','zinc',axis*.19,end,radius(.19),tip,28)
     o.rod('arm_cap','metal',end-axis*.012,end+axis*.014,tip+.008,n=20)
-    # Two plates squeeze the pole; the arm is welded to the front one.
-    for d in (.2,-.215):
-        o.box('clamp_plate','zinc',level*d,(.028,.45,.515),turn)
-    o.rod('weld','metal',axis*.212,axis*.23,root+.012,root+.002,28)
+    # Two plates squeeze the pole; the arm is welded to the front one, a little below its middle.
+    lift = Vector((0,0,.029))
+    ahead, behind = .198, -.169
+    for d in (ahead,behind):
+        o.box('clamp_plate','zinc',level*d+lift,(.028,.455,.457),turn)
+    o.rod('weld','metal',axis*(ahead+.012),axis*(ahead+.03),root+.012,root+.002,28)
+    middle, inside = (ahead+behind)/2, ahead-behind-.028
     for s in (-1,1):
-        o.box('clamp_side','zinc',level*-.008+side*s*.158,(.39,.014,.45),turn)
-        for v in (-.218,.218):
-            c = side*s*.193+Vector((0,0,v))
-            o.rod('clamp_bolt','metal',c-level*.275,c+level*.26,.013,n=8)
-            for d in (-.24,.225):
+        # Each side is as high as the plates at its ends and lower between them.
+        o.box('clamp_side','metal',level*middle+side*s*.17+lift,(inside,.014,.395),turn)
+        for e,long in ((-1,.14),(1,.09)):
+            for v in (-1,1):
+                o.box('clamp_side','metal',level*(middle+e*(inside-long)/2)+side*s*.17+lift+Vector((0,0,v*.2125)),(long,.014,.03),turn)
+        # Three upright ribs, and four oval slots near the corners.
+        for d in (-.04,0,.04):
+            o.box('clamp_rib','metal',level*(middle+d)+side*s*.18+lift,(.012,.01,.35),turn)
+        for d in (-.09,.09):
+            for v in (-.145,.145):
+                rim = [level*(middle+d+.045*cos(t))+side*s*.1775+lift+Vector((0,0,v+.022*sin(t))) for t in np.linspace(0,2*pi,16,endpoint=False)]
+                o.add('clamp_slot','iron',rim,[tuple(range(16)) if s < 0 else tuple(reversed(range(16)))])
+        for v in (-.192,.192):
+            c = side*s*.193+lift+Vector((0,0,v))
+            o.rod('clamp_bolt','slate',c+level*(behind-.075),c+level*(ahead+.075),.0135,n=8)
+            for d in (behind-.025,ahead+.025):
                 o.rod('clamp_nut','iron',c+level*(d-.011),c+level*(d+.011),.026,n=6)
     for d in row.get('bands',()):
         o.rod('arm_band','iron',axis*(d-.01),axis*(d+.01),radius(d)+.003,n=28)
@@ -308,29 +345,15 @@ def pole(o,key,h,foot):
         for z in np.arange(.4,h-.55,1.38):
             o.post('band','metal',0,0,z,z+.021,float(r+.005+(crown-r)*z/h),n=20)
         return
-    if key in ('local_46','local_66','local_67','local_68'):
-        o.obj['variant']='breakaway'
-        pier(o,.114,.274)
-        for j in range(8):
-            a = j*pi/4
-            o.rod('edge','plinth',(.219*cos(a),.219*sin(a),.145),
-                  (.186*cos(a),.186*sin(a),.386),.008,.006)
-            o.rod('edge','plinth',(.186*cos(a),.186*sin(a),.386),
-                  (.069*cos(a),.069*sin(a),.474),.006,.004)
-        o.post('base','plinth',0,0,.114,.145,.224,n=8)
-        o.post('housing','store',0,0,.145,.386,.219,.186,n=8)
-        o.post('shoulder','store',0,0,.386,.474,.186,.069,n=8)
-        o.post('neck','zinc',0,0,.474,.505,.079,n=16)
-        o.post('shaft','aluminium',0,0,.505,h,.054,n=20)
-        o.post('cap','gold',0,0,h,h+.048,.067,.051,n=16)
-        return
-    if key in ('local_02','local_12','local_13','local_19','local_53','local_59','local_61'):
-        o.obj['variant']='pedestal'
-        seat = grade(o)+.08
-        pier(o,seat,.285)
-        pedestal(o,seat,'cast_alloy')
-        o.post('shaft','aluminium',0,0,seat+.387,h,.057,n=28)
-        o.post('cap','metal',0,0,h,h+.045,.071,.055,n=20)
+    if key in rows['pedestals']:
+        row = rows['pedestals'][key]
+        o.obj['variant'] = row['base']
+        seat = row['seat']-foot.z
+        x,y,wide,*broken = row['slab']
+        centre = o.local((x,y,foot.z))
+        cast_base.slab(o,seat,centre.x,centre.y,wide,seat+.35,broken)
+        z = getattr(cast_base,row['base'])(o,seat,row['turn']*pi/180)
+        o.post('shaft','aluminium',0,0,z,h,taper(key)[0],n=32)
         return
     mast=key.startswith('mast')
     o.obj['variant']='galvanized'

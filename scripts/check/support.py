@@ -65,7 +65,7 @@ for key,r,ht in [('furniture',.55,.28),('street_lamps',.55,.75),('globes',.5,.75
             check(key,i,[row[:2]],r,ht)
 for key,r,ht in [('gates',.38,.53),('facades',.65,2),('frames',1,5),('guardrails',1,.38),('barriers',1,.4),('crash_cushions',.42,.22)]:
     for i,row in enumerate(site[key]):
-        line(key,i,row[:2] if key in ('facades','crash_cushions','gates') else row,r,ht)
+        line(key,i,[row['post'][:2],row['free'][:2]] if key == 'gates' else row[:2] if key in ('facades','crash_cushions') else row,r,ht)
 for name,run in json.loads((ROOT/'layout/placements/fences.json').read_text()).items():
     if name != 'frame':
         line('fences',name,[p[:2] for p in run['posts']],1.6,1)

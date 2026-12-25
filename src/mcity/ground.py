@@ -140,8 +140,49 @@ def hill():
     return blend
 
 
-def surface(include_n24=True, terrain=True, road=True, hump=True):
-    """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays. hump: with the concrete slab on the south-east pad."""
+def cover_spots():
+    """Places where the ground meets a cover (scripts/measure/cover_ground.py), one row each: number, x, y, radius of the iron, height,
+    slope to the east and north, and the outer radius in 16 directions, from east over north."""
+    path = ROOT/'layout/fitted/cover_ground.json'
+    return np.array(json.loads(path.read_text())['spots'], float) if path.exists() else np.empty((0, 23))
+
+
+def reach(spot, angle):
+    """Radius of the level rim and outer radius of a spot in these directions. Close to paving the rim gets narrow, so that no step arises."""
+    iron, outer = spot[3], np.interp(angle, np.arange(16)*np.pi/8, spot[7:], period=2*np.pi)
+    return np.minimum(np.clip(outer-.3, iron+.02, iron+.08), outer-.1), outer
+
+
+def share(spot, xy):
+    """1 on the level rim of a spot, 0 from its outer radius on."""
+    x, y = xy[..., 0]-spot[1], xy[..., 1]-spot[2]
+    away = np.hypot(x, y)
+    out = np.zeros(away.shape)
+    near = away < spot[7:].max()
+    inner, outer = reach(spot, np.arctan2(y[near], x[near]))
+    t = np.clip((outer-away[near])/(outer-inner), 0, 1)
+    out[near] = t*t*(3-2*t)
+    return out
+
+
+def beside_covers(ground):
+    """The ground, level with the covers that lie in grass or gravel."""
+    spots = cover_spots()
+
+    def blend(xy):
+        xy = np.asarray(xy, float)
+        base = np.array(ground(xy), float)
+        out = base.copy()
+        for spot in spots:
+            _, x, y, _, z, east, north = spot[:7]
+            out += share(spot, xy)*(z+east*(xy[..., 0]-x)+north*(xy[..., 1]-y)-base)
+        return out
+    return blend
+
+
+def surface(include_n24=True, terrain=True, road=True, hump=True, covers=True):
+    """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays. hump: with the concrete slab on the south-east pad.
+    covers: level with the covers that lie in grass or gravel."""
     grid = np.load(WORK / 'ground.npz')['height']
     # At the undriven eastern bend a cluster of elevated SfM features
     # pulls the fitted grade up. Blend the surveyed profiles at the knots.
@@ -199,6 +240,8 @@ def surface(include_n24=True, terrain=True, road=True, hump=True):
         return lambda xy: sum(part(xy) for part in parts)
     rise = hill()
     ground = lambda xy: rise(xy, sum(part(xy) for part in parts))
+    if covers and road:
+        ground = beside_covers(ground)
     return test_slab(ground) if hump else ground
 
 

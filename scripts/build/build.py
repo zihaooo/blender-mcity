@@ -16,12 +16,13 @@ from mcity.blender.library import share
 
 # Stage 1 swatches in display sRGB, with no baked-in reference colours.
 PALETTE = {
-    'divider_yellow': 'f2c557', 'asphalt': '7b716a', 'concrete': 'bcb2a4', 'lane': 'a29787', 'grass': '7a7e58', 'blue': '252938', 'logo': 'edcd85',
+    'divider_yellow': 'f2c557', 'asphalt': '7b716a', 'concrete': '9a9286', 'lane': 'a29787', 'grass': '7a7e58', 'blue': '26364c', 'logo': 'edcd76',
 }
 
 
 # Panes that can be seen through, in renders and in the viewport: the share of the light that each face stops. A pane has two faces.
-ALPHA = {'clear':.16,'glass_bronze':.34}
+ALPHA = {'clear':.16,'glass_bronze':.34,'screen_mesh':.35}
+ROUGHNESS = {'lens_red':.2}      # every other colour has .85
 
 
 def material(name):
@@ -35,7 +36,7 @@ def material(name):
         m.use_nodes = True
     shader = m.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Base Color'].default_value = rgba
-    shader.inputs['Roughness'].default_value = .85
+    shader.inputs['Roughness'].default_value = ROUGHNESS.get(name,.85)
     if name in ALPHA:
         shader.inputs['Alpha'].default_value = ALPHA[name]
         m.diffuse_color = (*rgba[:3],ALPHA[name])
@@ -98,11 +99,12 @@ def main():
     cycles(scene, require_device=False)
     parts.make_collections(scene)
     scene['library'] = opts.label
-    import signals, structures, roadside
+    import details, signals, structures, roadside
     from components.roads.surface.model import build_surfaces
     PALETTE.update(parts.palette)
     parts.materials.update({name: material(name) for name in PALETTE})
     environment(scene, build_surfaces())
+    details.build()
     check_views(scene)
     signals.build()
     structures.build()

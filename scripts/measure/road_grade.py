@@ -27,7 +27,7 @@ from scipy.spatial import cKDTree
 
 import edge_ortho
 from components.roads.sidewalk.layout import ramp_scale
-from components.roads.surface.layout import surfaces
+from components.roads.surface.layout import openings, surfaces
 from mcity import BACKBONE, ROOT, n24
 from mcity.ground import surface
 
@@ -35,7 +35,7 @@ X0, X1, Y0, Y1 = -60, 200, -50, 372
 NX, NY = X1-X0+1, Y1-Y0+1
 TOP = .115                                  # walk top above the gutter joint
 TRIAL = np.arange(-.40, .301, .01)          # heights tried, metres from the present ground
-SOFT = ('grass', 'gravel', 'sidewalk', 'island', 'sidewalk_refuge', 'sidewalk_warning', 'sidewalk_cut',
+SOFT = ('grass', 'gravel', 'mulch', 'bare_earth', 'sidewalk', 'island', 'sidewalk_refuge', 'sidewalk_warning', 'sidewalk_cut',
         'sidewalk_tactile', 'sidewalk_pad', 'curb', 'curb_drop', 'curb_path', 'curb_gutter')
 S = {}
 
@@ -249,7 +249,7 @@ def fit(data, base, stiffness=.1):
 
 def measure(layers, base, opts):
     """Edge posts: x, y, height above the fitted ground, weight."""
-    S['ground'] = base
+    S['ground'], ramps = base, openings()
     for drive, load in (('n24', edge_ortho.november_views), ('fns', edge_ortho.july_views)):
         views, lens = load(opts.gap)
         at = np.array([v['pose'][:3, 3] for v in views])
@@ -260,7 +260,7 @@ def measure(layers, base, opts):
     swept = []
     for post, row in zip(posts, found):
         if row:
-            step = TOP*ramp_scale(np.array([row[:2]]))[0] if post[0] == 'walk' else 0.
+            step = TOP*ramp_scale(np.array([row[:2]]), ramps)[0] if post[0] == 'walk' else 0.
             swept.append((*row[:2], row[2]-step, row[3]*(1. if post[0] == 'gravel' else 2.)))
     return np.array(swept)
 
@@ -292,7 +292,7 @@ def main():
     rows = [np.c_[swept, sure][keep], np.c_[lanes, np.ones(len(lanes))]]
     for area, cell, least, step in ((solid, .5, 5, 0.), (walk, 1.5, 12, TOP)):
         inside = cloud[sh.contains_xy(area, *cloud[:, :2].T)]
-        r = inside[:, 2]-base(inside[:, :2])-(step*ramp_scale(inside[:, :2]) if step else 0.)
+        r = inside[:, 2]-base(inside[:, :2])-(step*ramp_scale(inside[:, :2], openings()) if step else 0.)
         near = np.abs(r) < .4
         found = dense(inside[near, :2], r[near], cell, least)
         if step:                                # plants and posts scatter the points on the walks: only tight groups count

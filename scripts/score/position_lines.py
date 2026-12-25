@@ -175,8 +175,10 @@ def boundaries(path, step):
     fam = np.array([family(s) for s in asm])
     use = np.isin(fam[a], GROUND)
     t, m, a = t[use], m[use], a[use]
-    names = np.append(names, 'gutter')
+    names = np.append(np.where(names == 'walk_concrete', 'concrete', names), 'gutter')     # walks, gutters and slabs have a colour of their own
     m = np.where((names[m] == 'concrete') & (fam[a] == 'curb'), len(names)-1, m)
+    names = np.where(np.isin(names, ('yellow_bright', 'yellow_deep')), 'yellow', names)     # three tones of one paint
+    names = np.where(names == 'riprap', 'gravel', np.where(np.isin(names, ('mulch', 'bare_earth')), 'grass', names))     # stones of a ditch; loose ground
     rank = np.array([RANK.get(n, -1) for n in names])
     rows = dict(xyz=[], normal=[], kind=[], owner=[], length=[], end=[], axis=[])
 
@@ -255,7 +257,7 @@ def boundaries(path, step):
 
     # Paint: outlines of the union of the paint triangles, one polygon per marking.
     for name in ('white', 'yellow', 'logo'):
-        k = np.flatnonzero((m == list(names).index(name)))
+        k = np.flatnonzero(names[m] == name)
         tri = v[t[k]]
         u, w = tri[:, 1, :2]-tri[:, 0, :2], tri[:, 2, :2]-tri[:, 0, :2]
         size = np.abs(u[:, 0]*w[:, 1]-u[:, 1]*w[:, 0])

@@ -63,7 +63,7 @@ def main():
     from components.roads.surface.layout import surfaces
     layers = surfaces()
     wide = layers['gravel'].buffer(-1.3).buffer(1.35)
-    paved = sh.union_all([*(v for k, v in layers.items() if k not in ('grass', 'gravel')), wide])
+    paved = sh.union_all([*(v for k, v in layers.items() if k not in ('grass', 'gravel', 'mulch', 'bare_earth')), wide])
     ground = surface(terrain=False)
     site = json.loads((ROOT/'layout/placements/site.json').read_text())
     fences = json.loads((ROOT/'layout/placements/fences.json').read_text())

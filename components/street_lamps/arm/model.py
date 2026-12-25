@@ -23,11 +23,11 @@ def long_mount(o,top,face=.0595,cable=True):
     o.box('cleat','iron',(face+.012,0,z),(.024,.1,.13),path=PATH)
     o.rod('tenon','iron',(face,0,z),(.44,0,z+.006),.024,n=16,path=PATH)
     o.box('fitter','iron',(.155,0,z+.002),(.11,.07,.062),path=PATH)
-    o.box('fitter','iron',(.315,0,z+.004),(.2,.078,.074),path=PATH)
-    for x in (.13,.18,.26,.36):
+    o.box('fitter','iron',(.335,0,z+.004),(.24,.078,.074),path=PATH)
+    for x in (.13,.18,.26,.41):
         o.rod('bolt','zinc',(x,-.05,z+.004),(x,.05,z+.004),.009,n=6,path=PATH)
-    o.box('knuckle','iron',(.395,0,z-.036),(.05,.05,.05),path=PATH)
-    o.beam('neck','iron',(.4,0,z+.004),(.64,0,z+.072),.07,.06,path=PATH)
+    o.box('knuckle','iron',(.464,0,z-.044),(.05,.05,.064),path=PATH)
+    o.beam('neck','iron',(.45,0,z+.004),(.64,0,z+.072),.07,.06,path=PATH)
     if cable:   # spare cable, wound to a ring below the arm
         for r,x in ((.076,.17),(.066,.185)):
             ring = [(x+.75*r*sin(a),.012*cos(a),z-.03-r+r*cos(a)) for a in (k*pi/9 for k in range(19))]

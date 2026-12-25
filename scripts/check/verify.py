@@ -26,6 +26,10 @@ KNOWN = ROOT/'layout/known_findings.json'
 # Shells and castings that must be closed, and things that stand free of their neighbours.
 CLOSED = ('both_sign', 'chevron_sign', 'construction', 'cone', 'pail', 'drum', 'impact_barrel', 'impact_cushion', 'guardrail', 'bin')
 FREE = CLOSED[:-1]+('bare_post',)
+STANDING = 'cone', 'looper_cone', 'drum', 'impact_barrel'   # stand loose on whatever is below them
+SHEETS = 'crack', 'joint', 'stain'                         # thin sheets on the paving
+PICTURES = 25                                              # MB of road pictures in one scene; more should be linked from a library
+LAMPS = 'lit_red', 'lit_amber', 'lit_green', 'led_off'     # the lamps make their colour themselves
 # Every part of this name is the same product: size of its face in metres.
 SHARED = {'stop_red': (.7239, .7239)}
 CHECKS = []
@@ -149,8 +153,9 @@ def paint(s):
         if max(h[2] for h in hits) > 1e-5:
             yield o.name, f'is up to {max(h[2] for h in hits):.4f} m off the road'
             continue
-        triangles = {tuple(p.vertices) for p in road.data.polygons}
-        if any(tuple(hits[i][1] for i in p.vertices) not in triangles for p in o.data.polygons):
+        turned = lambda t: t[t.index(min(t)):]+t[:t.index(min(t))]   # cutting a hole can change the first corner, not the direction
+        triangles = {turned(tuple(p.vertices)) for p in road.data.polygons}
+        if any(turned(tuple(hits[i][1] for i in p.vertices)) not in triangles for p in o.data.polygons):
             yield o.name, 'does not follow the triangles of the road'
 
 
@@ -219,11 +224,60 @@ def clearance(s):
         if not is_a(o.parent.name, FREE):
             continue
         near = np.flatnonzero((box[:, :3] <= box[i, 3:]).all(1) & (box[:, 3:] >= box[i, :3]).all(1))
-        for other in (solid[j] for j in near):
+        for j in near:
+            other = solid[j]
             pair = tuple(sorted((o.parent.name, other.parent.name)))
+            # A cone, drum or barrel stands on a flush cover, no deeper than the cover is thick.
+            thick = CLASSES[family(other.parent.name)].get('flush')
+            if thick and is_a(o.parent.name, STANDING) and box[i, 2] >= box[j, 5]-thick:
+                continue
             if pair[0] != pair[1] and pair not in found and tree(o).overlap(tree(other)):
                 found.add(pair)
                 yield pair[0], f'cuts into {pair[1]} ({o.name}, {other.name})'
+
+
+@check
+def road_sheets(s):
+    """Cracks, joints and stains lie a few millimetres above the paving, and the passes that measure the paving leave them out.
+    A heap has a height of its own, from layout/pavement_dirt.json: it may rise so far above the paving, and its lumps a tenth more."""
+    sheets = [o for o in s.meshes if o.parent and family(o.parent.name) in SHEETS]
+    if not sheets:
+        return
+    covers = {name for name, c in CLASSES.items() if c['group'] == 'road/cover'}       # a crack may end on the frame of a cover
+    paving = [o for o in s.meshes if o.parent and (family(o.parent.name) in having('ground') and o.name.endswith('_surface') or family(o.parent.name) in covers)]
+    points, faces = [], []
+    for o in paving:
+        faces += [[i+len(points) for i in p.vertices] for p in o.data.polygons]
+        points += [o.matrix_world @ v.co for v in o.data.vertices]
+    below = BVHTree.FromPolygons(points, faces)
+    for o in sheets:
+        if not o.get('hide_in_measurement_passes'):
+            yield o.name, 'is not marked hide_in_measurement_passes'
+        middle, reach = [o.matrix_world @ p.center for p in o.data.polygons], .05+1.1*o.get('height', 0)
+        found = [below.ray_cast(m, Vector((0, 0, -1)), reach)[3] for m in middle[::max(1, len(middle)//500)]]
+        off = sum(d is None or d < .001 for d in found)
+        if off:
+            yield o.name, f'does not lie on the paving at {off} of {len(found)} places'
+
+
+@check
+def colours(s):
+    """Materials have one shader, and where nodes make the colour, its linear average is stored for the colour score."""
+    for m in {slot.material for o in s.meshes for slot in o.material_slots if slot.material}:
+        if m.library or m.name in LAMPS:
+            continue
+        shaders = [n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED']
+        if len(shaders) != 1:
+            yield m.name, f'has {len(shaders)} shaders'
+        elif shaders[0].inputs['Base Color'].is_linked and 'average_base_colour' not in m:
+            yield m.name, 'has no average_base_colour, so the colour score would leave it out'
+    pictures = [i for i in bpy.data.images if i.name.startswith('road_')]
+    for i in pictures:
+        if not i.packed_file:
+            yield i.name, 'is not packed into the scene'
+    size = sum(i.packed_file.size for i in pictures if i.packed_file)/1e6
+    if size > PICTURES:
+        yield 'scene', f'holds {size:.0f} MB of road pictures, more than {PICTURES}'
 
 
 @check
