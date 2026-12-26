@@ -27,6 +27,18 @@ EDGE, CROSSING = .10, .30                     # reach of an edge without sealer 
 COVER = .005                                  # distance to covers and inlets, metres
 
 
+def moved(points, table=json.loads((ROOT/'layout/fitted/crack_shift.json').read_text())):
+    """Points (n, 2 or more) where the photos show them: the traces belong to older heights of the ground, layout/fitted/crack_shift.json brings them onto the present one."""
+    out, shift = np.array(points, float), np.array(table['shift'])/1000
+    if not shift.size:
+        return out
+    at = (out[:, :2]-table['corner'])/table['step']
+    inside = ((at >= 0) & (at < [shift.shape[1]-1, shift.shape[0]-1])).all(1)
+    (i, j), (u, v) = np.floor(at[inside]).astype(int).T, (at[inside] % 1).T[:, :, None]
+    out[inside, :2] += (1-v)*((1-u)*shift[j, i]+u*shift[j, i+1])+v*((1-u)*shift[j+1, i]+u*shift[j+1, i+1])
+    return out
+
+
 def rows():
     """All lines as (kind, points (n, 3): x, y, width) for other components. An open crack that runs in a seam, straight for metres, counts as sealed: it takes the place of
     the seam."""
@@ -62,15 +74,15 @@ def lines():
         shape = sh.LineString(line[:, :2])
         cut, least = (bare, .15) if row['kind'] == 'sealed' else (drop, .05)
         if not shape.intersects(cut):
-            yield line, row
+            yield moved(line), row
             continue
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1))]
         for part in sh.get_parts(shape.difference(cut)):
             if part.length > least:
                 xy = np.asarray(part.coords)
-                yield np.c_[xy, np.interp(sh.line_locate_point(shape, sh.points(xy)), s, line[:, 2])], row
+                yield moved(np.c_[xy, np.interp(sh.line_locate_point(shape, sh.points(xy)), s, line[:, 2])]), row
     for row in hand['add']:
-        yield np.array([[*p[:2], p[2] if len(p) > 2 else row['width']] for p in row['line']], float), row
+        yield moved([[*p[:2], p[2] if len(p) > 2 else row['width']] for p in row['line']]), row
 
 
 def wobble(p):
@@ -125,6 +137,8 @@ def drawn():
     sealer += [strip('sealed', np.array(q)) for q in fitted['strips']]
     no = dropped(sealer=True)
     sealer = [part for q in sealer for part in (sh.get_parts(q.difference(no)) if q.intersects(no) else [q]) if part.geom_type == 'Polygon']
+    sealer = [q if q.is_valid else q.buffer(0) for q in (sh.transform(q, moved) for q in sealer)]
+    sealer = [part for q in sealer for part in sh.get_parts(q) if part.geom_type == 'Polygon']
     cracks = [line for line, row in lines() if row['kind'] == 'open' and not row.get('below_paint')]
     paths, areas = [sh.LineString(q[:, :2]) for q in cracks], sh.STRtree(sealer)
     tree = sh.STRtree(paths)

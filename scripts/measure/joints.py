@@ -10,6 +10,7 @@ The width of a line is the light it has more than the paving beside it, or less,
 
 The maps come from edge_ortho.py --resolution 80 --lift 0 .115, once per drive: the first height is the road, the second curbs and walks.
   joints.py --road JULY.npy NOVEMBER.npy --raised JULY.npy NOVEMBER.npy
+  joints.py --kept NAME ...      only puts these groups with "kept" anew into the fitted file, after a change by hand; needs no maps
 """
 import argparse
 import json
@@ -424,17 +425,42 @@ def measure(hand, maps, track):
     return out, moved
 
 
+def renew(names):
+    """Rows of the fitted file with the named groups as the hand file has them now. A group takes the place of its old rows."""
+    (looks, hand), rows = (json.loads(HAND.read_text())[k] for k in ('looks', 'joints')), json.loads(FITTED.read_text())['joints']
+    for name in names:
+        groups = [g for g in hand if g['name'] == name]
+        if not groups or any('kept' not in g or set(g) & {'axis', 'spokes'} for g in groups):
+            sys.exit(f'{name}: only a group with "kept" and "lines" can be put in without the maps')
+        if any('width' not in g and 'width' not in looks[g['look']] for g in groups):
+            sys.exit(f'{name}: the look "{groups[0]["look"]}" has no width of its own, so the group needs "width"')
+        new = [{'name': name, 'surface': g['surface'], 'look': g['look'], 'seen': g['kept'], **({'width': g['width']} if 'width' in g else {}), 'line': coords(line)}
+               for g in groups for line, *_ in straight(g)]
+        at = next((k for k, row in enumerate(rows) if row['name'] == name), len(rows))
+        rows = rows[:at]+new+[row for row in rows[at:] if row['name'] != name]
+    return rows
+
+
+def write(lines, file):
+    rows = ',\n'.join(' '+json.dumps(line) for line in lines)
+    file.write_text('{"source": "scripts/measure/joints.py from layout/pavement_joints.json", "joints": [\n'+rows+'\n]}\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--road', type=Path, nargs=2, required=True, metavar=DRIVES, help='maps at the height of the road')
-    parser.add_argument('--raised', type=Path, nargs=2, required=True, metavar=DRIVES, help='maps at the height of curbs and walks')
+    parser.add_argument('--road', type=Path, nargs=2, metavar=DRIVES, help='maps at the height of the road')
+    parser.add_argument('--raised', type=Path, nargs=2, metavar=DRIVES, help='maps at the height of curbs and walks')
+    parser.add_argument('--kept', nargs='+', metavar='NAME', help='only put these groups anew into the fitted file')
     parser.add_argument('--output', type=Path, default=FITTED)
     opts = parser.parse_args()
+    if opts.kept:
+        return write(renew(opts.kept), opts.output)
+    if not opts.road or not opts.raised:
+        parser.error('--road and --raised are needed')
     maps = {k: [np.load(f, mmap_mode='r') for f in getattr(opts, k)] for k in ('road', 'raised')}
     track = cKDTree(np.load(BACKBONE/'sfm_full.npz')['world_from_cam0'][:, :2, 3])
     lines, moved = measure(json.loads(HAND.read_text()), maps, track)
-    rows = ',\n'.join(' '+json.dumps(line) for line in lines)
-    opts.output.write_text('{"source": "scripts/measure/joints.py from layout/pavement_joints.json", "joints": [\n'+rows+'\n]}\n')
+    write(lines, opts.output)
     for name in dict.fromkeys(line['name'] for line in lines):
         part = [line for line in lines if line['name'] == name]
         shift = [abs(m[3])*1000 for m in moved if m[0] == name and m[2]]

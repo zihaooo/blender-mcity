@@ -2,16 +2,18 @@
 from mcity.blender.parts import Matrix, Vector, cos, pi, sin
 
 
-def table(o, shape='round', tip=None, radius=.383, high=.7425):
+def table(o, shape='round', tip=None, radius=None, high=.7425, turn=0):
     """Cafe table: steel top with a rolled rim on one post with four cast feet.
-    tip: degrees by which a loose top leans, and the compass bearing of its lower side. radius: of the round top. high: its height."""
-    if shape=='square':     # 71 cm wide, rounded corners
-        h,r = .355,.05
+    tip: degrees by which a loose top leans, and the compass bearing of its lower side. radius: of the round top, or half the width of the square one.
+    high: its height. turn: degrees by which the feet are turned against the top."""
+    radius = radius or (.355 if shape=='square' else .383)
+    if shape=='square':     # rounded corners
+        h,r = radius,.05
         arcs = [(sx*(h-r)+r*cos(a+q),sy*(h-r)+r*sin(a+q)) for sx,sy,a in ((1,1,0),(-1,1,pi/2),(-1,-1,pi),(1,-1,3*pi/2))
                 for q in (0,pi/8,pi/4,3*pi/8,pi/2)]
         n = len(arcs)
-        for label,mat,s,low,high in (('rim','aluminium',1,.712,.74),('top','metal',.965,.735,.7425)):
-            verts = [(s*x,s*y,z) for z in (low,high) for x,y in arcs]
+        for label,mat,s,z0,z1 in (('rim','aluminium',1,high-.0305,high-.0025),('top','metal',.965,high-.0075,high)):
+            verts = [(s*x,s*y,z) for z in (z0,z1) for x,y in arcs]
             o.add(label,mat,verts,[tuple(reversed(range(n))),tuple(range(n,2*n)),*((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))])
     else:
         o.post('rim','aluminium',0,0,high-.0305,high-.0025,radius,n=48)
@@ -20,7 +22,7 @@ def table(o, shape='round', tip=None, radius=.383, high=.7425):
     o.post('stem','aluminium',0,0,.06,high-.0425,.031,n=20)
     o.post('hub','metal',0,0,.028,.095,.05,.036,24)
     for i in range(4):
-        a = i*pi/2
+        a = i*pi/2+turn*pi/180
         path = [(r*cos(a),r*sin(a),z) for r,z in ((.0,.066),(.09,.062),(.18,.045),(.25,.026),(.3,.017))]
         o.tube('foot','metal',path,[.024,.023,.02,.017,.013])
     if tip:

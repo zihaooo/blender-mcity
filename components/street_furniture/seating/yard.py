@@ -19,7 +19,7 @@ def picnic_table(o):
 def bar_box(o):
     """Weathered hollow box of seven boards on four legs, open at the top inside a flat frame. Heights from the pavement."""
     z0 = grade(o)
-    low,high,half,out = z0+.22,z0+1.205,.30,.40
+    low,high,half,out = z0+.22,z0+1.205,.31,.40
     pitch = (high-low)/7
     for k in range(7):
         z = low+(k+.5)*pitch

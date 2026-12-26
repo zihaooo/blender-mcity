@@ -1,5 +1,6 @@
-"""Things that lie loose on the ground: block, board, drain pipes and hoses. Dimensions in metres."""
+"""Things that lie loose on the ground: block, board, bowl, drain pipes and hoses. Dimensions in metres."""
 from components.shared.surface import finished_surface
+from components.shared.turned import turned
 from mcity.blender.parts import Vector, base, np
 
 
@@ -26,6 +27,11 @@ def loose_board(o, stations):
     e = 2*n-2
     faces += [(0,1,2*n+1,2*n),(e+1,e,2*n+e,2*n+e+1)]
     o.add('board','rail',high+low,faces)
+
+
+def bowl(o):
+    """Red plastic bowl on a wide foot, like a drinking bowl for dogs: 16.5 cm wide, 7 cm high."""
+    turned(o,'bowl','hydrant_red',[(0,.080),(.004,.0825),(.066,.071),(.070,.068),(.069,.064),(.020,.054)],n=40)
 
 
 def pipes(o, ends):

@@ -15,7 +15,7 @@ from mcity.layout import LAYOUT, SITE, surfaces, paint, perimeter
 from components.road.sidewalk.layout import path_scale, ramp_folds, ramp_scale, verify_crossings
 from components.road.sidewalk.profile import height as surface_height
 from components.road.surface import rumble
-from components.road.surface.layout import CURB, curb_lines, curb_scale, curb_share, openings, return_scale, rolled_rings, slab_folds, sunk
+from components.road.surface.layout import CURB, curb_lines, curb_scale, curb_share, level_curbs, openings, return_scale, rolled_rings, slab_folds, sunk
 from components.terrain.ground import beds
 
 
@@ -38,8 +38,8 @@ def round_covers(data, segments):
     way = np.c_[np.cos(turn), np.sin(turn)]
     rings = [s[1:3]+way*r[:, None] for s in spots for inner, outer in [reach(s, turn)] for r in (inner, (inner+outer)/2, outer-.02)]
     new = np.concatenate(rings)
-    lines = sh.multilinestrings([sh.linestrings(xy[firm])])
-    new = new[sh.distance(lines, sh.points(new)) > .06]
+    close = sh.STRtree(sh.linestrings(xy[firm])).query(sh.points(new), predicate='dwithin', distance=.06)[0]
+    new = np.delete(new, np.unique(close), axis=0)
     # Free samples inside the circles would come too close to the new points.
     used = np.zeros(len(xy), bool)
     used[firm] = True
@@ -169,7 +169,7 @@ def main():
         assert valid.all(), g[~valid]
         print('N24', asphalt.sum(), 'paved and', (~asphalt & access).sum(), 'gravel')
     concrete = sh.union_all([v for k, v in base.items() if k == 'curb' or k.startswith('sidewalk')])
-    xy, tri, neighbors = triangulate([*base.values(), *markings.values(), sh.box(*LAYOUT['grate']),
+    xy, tri, neighbors = triangulate([*base.values(), *markings.values(), sh.Polygon(LAYOUT['grate']),
                                       rumble.constraints(), *rolled_rings().geoms], base['segment'],
                                      [curb_lines().intersection(base['curb']), *slab_folds(),
                                       *ramp_folds(openings(), perimeter, concrete), *beds.folds(base['mulch'])], corrections())
@@ -211,7 +211,14 @@ def main():
                'sidewalk_warning':.008, 'sidewalk':.115, 'island':.115}
     delta = np.array([nominal.get(k, 0.) for k in names])[ids]
     tall = curb_scale(xy, sh.union_all([v for k, v in base.items() if k.startswith('sidewalk')]))
-    ramp = np.minimum(ramp_scale(xy, openings()), path_scale(xy, perimeter, CURB*tall))
+    ways = openings()
+    ramp = np.minimum(ramp_scale(xy, ways), path_scale(xy, perimeter, CURB*tall))
+    # A curb that was measured at its joints stands on level ground, and all its heights count from the joint with the road.
+    full = lambda q: np.minimum(ramp_scale(q, ways), path_scale(q, perimeter, np.full(len(q), CURB)))
+    firm = np.zeros(len(xy), bool)
+    firm[tri[~np.isin(ids, [names.index(k) for k in ('grass', *beds.KINDS)]) & (delta == 0)]] = True
+    xyz[:, 2] += level_curbs(xy, ground, full, firm)
+    h = xyz[:, 2]
     # Across a curb the height follows its measured section, from nothing at the foot. A curb that is dropped at a ramp starts at nothing too.
     level = curb_share(xy)
     turned, factors = return_scale(xy, ramp, level)
@@ -245,8 +252,8 @@ def main():
     # The height beside a cover is measured as it is.
     for spot in cover_spots():
         rim[lawn] *= 1-share(spot, xy[lawn])
-    # At the inlets the gutter sinks to the foot of the curb.
-    hollow = sunk(xy, level)
+    # The gutter falls to the foot of the curb, and more so at the inlets.
+    hollow = sunk(xy, level, full)
     rim -= hollow
     ramp -= hollow/(nominal['curb']*tall)
     road = ~green & (delta == 0) & (ids != names.index('gravel'))
@@ -264,7 +271,9 @@ def main():
     i, j = np.nonzero((neighbors >= 0) & (delta[:, None] > delta[neighbors]))
     a = tri[i, (j+1)%3]
     b = tri[i, (j+2)%3]
-    walls = np.c_[i, a, b, delta[neighbors[i, j]]][np.maximum(ramp[a], ramp[b]) > 1e-6]   # none along the foot of a curb, where a hollow may leave a rounding error
+    walls = np.c_[i, a, b, delta[neighbors[i, j]]]
+    above, below = (surface_height(dict(ramp=ramp, rim=rim, tall=tall), z[:, None], walls[:, 1:3].astype(int)) for z in (delta[i], walls[:, 3]))
+    walls = walls[(above-below).max(1) > 1e-5]                  # none along the foot of a curb, where both sides have the same height
     groups = components(ids, neighbors)
     # Collapse cutoffs smaller than 0.1 m² at coincident pavement boundaries into
     # the largest connected paved neighbour, keeping the triangulation intact.

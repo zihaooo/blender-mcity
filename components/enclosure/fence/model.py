@@ -3,6 +3,7 @@
 Pipe sizes are standard sizes, matched to edge-to-edge widths in close July views: line posts 2 7/8 in, corner, end and gate
 posts 4 in, rails 1 5/8 in. The mesh is 9-gauge wire in 2 in diamonds. Seen from the road the order is post, rail, mesh, cloth."""
 import json
+from mcity.blender import prints
 from mcity.blender.parts import Instance, Matrix, Vector, angle, ground, np, placements
 from components.enclosure.gate.swing_gate import hinge, turned
 
@@ -70,7 +71,7 @@ def fence(name,run,standing):
         t,v = ((xy[j+1]-xy[j])/(s[j+1]-s[j]) for j in (k-1,k))
         return max(0.,-out*side*(t[0]*v[1]-t[1]*v[0])/(1+t@v))
 
-    o.smooth |= {'loose_cloth','post','cap','rail','rail_end','transom','band','gate_frame','gate_brace','gate_cap','hinge','bolt','drop_rod','chain'}
+    o.smooth |= {'loose_cloth','banner','print','post','cap','rail','rail_end','transom','band','gate_frame','gate_brace','gate_cap','hinge','bolt','drop_rod','chain'}
     gates = run.get('gates',[])
     cloth,bare = run.get('cloth',[]),run.get('bare',[])
     closed = [(s[i],s[j]) for i,j,*_ in gates]
@@ -137,19 +138,10 @@ def fence(name,run,standing):
                 hang(o,bay,low,high,out,max(1,round((right(0)-left(0))/.25)) if loose else 1,left,right)
     for rows in run.get('torn_cloth',[]):
         drape(o,at,**rows)
-    for a,h,w,tall,*tone in run.get('banners',[]):
-        cuts = [a,*[v for v in s if a+.05<v<a+w-.05],a+w]
-        for u,v in zip(cuts,cuts[1:]):
-            p,q = at(u,h,.05),at(v,h,.05)
-            o.beam('banner','banner_blue' if tone else 'banner',p+tall/2*UP,q+tall/2*UP,.008,tall)
-    for shape in run.get('torn',[]):
-        around = sum(q*v-u*h for (q,h),(u,v) in zip(shape,[*shape[1:],shape[0]]))
-        near,far = (.07,.06) if around*side<0 else (.06,.07)
-        front = [at(q,h,near) for q,h in shape]
-        back = [at(q,h,far) for q,h in shape]
-        n = len(shape)
-        o.add('loose_banner','banner',front+back,[tuple(range(n)),tuple(range(2*n-1,n-1,-1)),
-              *[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
+    for name,shape in run.get('banners',{}).items():
+        banner(o,at,name,**shape)
+    for name,pieces in run.get('torn_banners',{}).items():
+        torn_banner(o,at,name,pieces)
     for i,j,kind,*more in gates:
         leaves = [(k,at(s[k]),size(k),run.get('leaves',{}).get(str(k))) for k in (i,j)]
         kinds[kind](o,at,s[i],s[j],side,inside((s[i]+s[j])/2,bare),leaves,*more)
@@ -279,6 +271,67 @@ def hang(o,bay,low,high,out,steps=12,left=None,right=None):
     o.add('screen','cloth',verts,faces)
 
 
+def creased(p,folds):
+    """How far the points p (station, height) of a cloth stand out towards the road in its creases: depth, half width and course of each."""
+    out = np.zeros(p.shape[:-1])
+    for depth,width,course in folds:
+        course = np.array(course,float)
+        near = np.full(out.shape,9.)
+        for a,b in zip(course,course[1:]):
+            t = np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1)
+            near = np.minimum(near,np.linalg.norm(p-a-t[...,None]*(b-a),axis=-1))
+        out += depth*np.exp(-(near/width)**2)
+    return out
+
+
+def printed(o,name,front,back,faces,rim):
+    """Cloth with its picture on the front, plain behind. front, back: the same points of both sides; faces look at the road."""
+    n = len(front)
+    a,b,c = (front[i] for i in faces[0][:3])
+    if (b-a).cross(c-b).dot(front[0]-back[0])<0:
+        faces,rim = [f[::-1] for f in faces],rim[::-1]
+    o.picture('print','banner_print',front,faces,prints.onto('banner_print',name)([o.start+o.inv.transposed()@p for p in front]))
+    m = len(rim)
+    hem = [(n+(i+1)%m,n+i,rim[i],rim[(i+1)%m]) for i in range(m)]
+    o.add('banner','banner',back+[front[i] for i in rim],[f[::-1] for f in faces]+hem)
+
+
+OVER = .023         # where a banner runs over the middle rail; the mesh lies at -.041
+
+
+def banner(o,at,name,corners,top,foot,sides,out,folds=()):
+    """Banner tied to the mesh and stretched over the middle rail. corners: station and height, along the foot and back along the
+    top. top, foot: how far the edge lies above the straight line between its corners, at even steps; sides: the same along the stations.
+    out: how far foot and top stand in front of the line of the posts."""
+    a,b,c,d = np.array(corners,float)
+    n,m = (120,60) if folds else (24,12)
+    u = np.linspace(0,1,n+1)[:,None]
+    curve = lambda knots,q: np.array([wave((np.linspace(0,1,len(knots)+2),[0,*knots,0]),v,0) for v in q.ravel()]).reshape(q.shape)
+    low,high = a+(b-a)*u,d+(c-d)*u
+    low[:,1:] += curve(foot,u)
+    high[:,1:] += curve(top,u)
+    # Rows of points from the foot to the rail and on to the top, closest at the rail.
+    k = m//4
+    under,over = 1-np.linspace(1,0,k+1)**1.3,np.linspace(0,1,m-k+1)[1:]**1.3
+    h = np.hstack([low[:,1:]+(MID-low[:,1:])*under,MID+(high[:,1:]-MID)*over])
+    v = (h-low[:,1:])/(high[:,1:]-low[:,1:])
+    q = low[:,:1]*(1-v)+high[:,:1]*v+(1-u)*curve(sides[0],v)+u*curve(sides[1],v)
+    out = OVER+np.r_[(out[0]-OVER)*(1-under),(out[1]-OVER)*over][None]+creased(np.stack([q,h],-1),folds)
+    front,back = ([at(*p) for p in np.stack([q,h,out+way*.001],-1).reshape(-1,3)] for way in (1,-1))
+    w = h.shape[1]
+    faces = [(i*w+j,(i+1)*w+j,(i+1)*w+j+1,i*w+j+1) for i in range(n) for j in range(w-1)]
+    last = n*w
+    printed(o,name,front,back,faces,[*range(0,last,w),*range(last,last+w-1),*range(last+w-1,w-1,-w),*range(w-1,0,-1)])
+
+
+def torn_banner(o,at,name,pieces):
+    """Banner that hangs by one side only. pieces: outlines of what still hangs and of the part folded over it, as station, height and out."""
+    for piece in pieces:
+        front,back = ([at(q,h,d+way*.001) for q,h,d in piece] for way in (1,-1))
+        ring = tuple(range(len(piece)))
+        printed(o,name,front,back,[ring],list(ring))
+
+
 def drape(o,at,rows,folds=(),n=(96,40)):
     """Torn cloth. rows: station and height of the lower and the upper edge, and the distance of both from the posts, one row after
     the other along the piece. folds: depth, half width and the course (station, height) of creases that stand out towards the road."""
@@ -287,14 +340,7 @@ def drape(o,at,rows,folds=(),n=(96,40)):
     edge = np.array([[wave((x,c),q,c[-1]) for c in rows.T] for q in np.linspace(0,x[-1],n[0]+1)])
     v = np.linspace(0,1,n[1]+1)[None,:,None]
     grid = edge[:,None,[0,1,4]]*(1-v)+edge[:,None,[2,3,5]]*v
-    p = grid[...,:2]
-    for depth,width,course in folds:
-        course = np.array(course,float)
-        near = np.full(p.shape[:2],9.)
-        for a,b in zip(course,course[1:]):
-            t = np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1)
-            near = np.minimum(near,np.linalg.norm(p-a-t[...,None]*(b-a),axis=-1))
-        grid[...,2] += depth*np.exp(-(near/width)**2)
+    grid[...,2] += creased(grid[...,:2],folds)
     front = [at(q,h,d) for q,h,d in grid.reshape(-1,3)]
     back = [at(q,h,d-.008) for q,h,d in grid.reshape(-1,3)]
     w,m = n[1]+1,len(front)
@@ -443,27 +489,34 @@ def ajar(o,at,a,b,side,bare,leaves):
     o.beam('gate_plate','white',bay(bay.w/2-.13,1.535,-.045),bay(bay.w/2+.13,1.535,-.045),.008,.18)
 
 
+def slide_leaf(o,whole,w,mat='metal',brace=.018):
+    """Frame of a cantilever gate, five bays with mesh over the width w and three open bays behind them. mat: stiles and braces;
+    brace: radius of the braces. Returns its lower and upper edge."""
+    low,high = .04,2.24
+    q = [*np.linspace(.03,w,6),*np.linspace(w,whole.w,4)[1:]]
+    for h in (low,high):
+        o.rod('gate_frame','aluminium',whole(q[0],h),whole(q[-1],h),.03)
+    for u in q:
+        o.rod('gate_frame',mat,whole(u,low),whole(u,high),STILE)
+    for i,(u,v) in enumerate(zip(q,q[1:])):
+        o.rod('gate_brace',mat,whole(u,high if i<5 else low),whole(v,low if i<5 else high),brace)
+    mesh(o,whole.part(0,w),low,high,out=-.03)
+    return low,high
+
+
 def slide(o,at,a,b,side,bare,leaves,tail,near,far,latch_z,far_z):
     """Cantilever gate of five bays; three open bays of `tail` metres hang behind the opening as a counterweight.
 
     The leaf runs in front of the fence, `near` metres at the latch and `far` metres at its other end.
     It hangs nearly level: `latch_z` and `far_z` are the MAP heights of its upper rail at the two gate posts."""
-    low,high = .04,2.24
     leaf_end = b+tail
     ends = at(a,0,near),at(leaf_end,0,far)
     for p,q in zip(ends,(a,leaf_end)):
-        p.z = o.local((0,0,latch_z+(far_z-latch_z)*(q-a)/(b-a)-high)).z
+        p.z = o.local((0,0,latch_z+(far_z-latch_z)*(q-a)/(b-a)-2.24)).z
     whole = Bay(*ends,side)
     w = whole.w*(b-a)/(leaf_end-a)
-    q = [*np.linspace(.03,w,6),*np.linspace(w,whole.w,4)[1:]]
-    for h in (low,high):
-        o.rod('gate_frame','aluminium',whole(q[0],h),whole(q[-1],h),.03)
-    for u in q:
-        o.rod('gate_frame','metal',whole(u,low),whole(u,high),STILE)
-    for i,(u,v) in enumerate(zip(q,q[1:])):
-        o.rod('gate_brace','metal',whole(u,high if i<5 else low),whole(v,low if i<5 else high),.018)
-    o.rod('gate_rail','metal',whole(q[1]-.15,1.64,.05),whole(w+2.48,1.64,.05),RAIL)
-    mesh(o,whole.part(0,w),low,high,out=-.03)
+    low,high = slide_leaf(o,whole,w)
+    o.rod('gate_rail','metal',whole(.03+(w-.03)/5-.15,1.64,.05),whole(w+2.48,1.64,.05),RAIL)
     hang(o,whole.part(0,w),low,high,-.041,1)
     for u in (w,whole.w-.33):
         # Rubber covers over the rollers, on the gate post beside them.

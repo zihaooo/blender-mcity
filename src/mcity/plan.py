@@ -8,7 +8,7 @@ import json
 from . import ROOT
 
 PLACED, FITTED = ROOT/'layout/placements', ROOT/'layout/fitted'
-WOODLAND, CLUMPS, LAWN_AVERAGE, TINT = (FITTED/f'{n}.json' for n in ('woodland', 'grass_clumps', 'lawn_average', 'plant_tint'))
+WOODLAND, CLUMPS, LAWN_AVERAGE, TINT, PATHS = (FITTED/f'{n}.json' for n in ('woodland', 'grass_clumps', 'lawn_average', 'plant_tint', 'camera_paths'))
 
 
 def read(path):
@@ -20,9 +20,9 @@ def lines(rows, indent='  '):
     return '[\n'+indent+(',\n'+indent).join(json.dumps(r) for r in rows)+'\n ]'
 
 
-def vegetation(woodland=WOODLAND):
+def vegetation(woodland=WOODLAND, trees=PLACED/'vegetation.json'):
     """Trees and shrubs of vegetation.json, and as 'outside' the woodland written by the scripts, with the corrections made by hand."""
-    plan, outside = read(PLACED/'vegetation.json'), read(woodland)['rows']
+    plan, outside = read(trees), read(woodland)['rows']
     for old, new, why in plan.get('corrections', []):
         if old in outside:                                           # not there: the scripts have written the woodland again since
             i = outside.index(old)
@@ -33,7 +33,7 @@ def vegetation(woodland=WOODLAND):
 
 
 def write_woodland(rows, path=WOODLAND):
-    path.write_text('{"about": "Woodland outside the fence. Written by scripts/measure/vegetation.py and tree_skyline.py. Rows as in placements/vegetation.json.",\n'
+    path.write_text('{"about": "Woodland outside the fence. Written by scripts/measure/vegetation.py and tree_skyline.py, then fitted to the open sky of the July photos by tree_cover.py. Rows as in placements/vegetation.json.",\n'
                     f' "rows": {lines(rows)}}}\n')
 
 

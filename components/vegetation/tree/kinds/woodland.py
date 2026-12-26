@@ -83,7 +83,7 @@ SPECIES = {
     # The wall of autumn olive and buckthorn along the north-west wood, green to the grass.
     'olive_tall': dict(habit='broadleaf', height=7.5, width=5.6, base=.01, profile=[(0, .82), (.15, .95), (.4, 1), (.65, .9), (.85, .66), (1, .25)], trunk=.08, stems=5,
                        splay=.22, leader=.75, clumps=110, clump=.14, gap=.62, flat=.65, shoots=1500, shoot=.32, leaves=4, frond=(6, .27, .95, .25), leaf=(.098, .076), droop=.3,
-                       level=.8, outward=.5, lobes=.2, rise=.8, tip=.006, least=.014, sides=THIN, fresh=.27, patch=2.2, core=(3000, .32, .22, (.15, .8)), foliage='leaf_hedge', bark='bark'),
+                       level=.8, outward=.5, lobes=.2, rise=.8, tip=.006, least=.014, sides=THIN, fresh=.27, patch=2.2, core=(3000, .15, .1, (.15, .8)), foliage='leaf_hedge', bark='bark'),
     'scrub': dict(habit='broadleaf', height=3.1, width=3.3, base=.01, profile=MOUND, trunk=.03, stems=4, splay=.24, leader=.7, clumps=42, clump=.17, gap=.65, flat=.7,
                   shoots=420, shoot=.24, leaves=3, frond=(5, .24, .9, .3), leaf=(.125, .075), droop=.35, level=.8, outward=.4, lobes=.24, rise=.8, tip=.006, least=.011,
                   sides=(3, 3, 3, 3), fresh=.35, core=(900, .28, .19, (.1, .8)), patch=1., foliage='leaf_light', bark='bark'),
@@ -108,12 +108,6 @@ for name, wood in WINTER.items():
     SPECIES[name].update(winter=wood, bark='bark_wood' if name in ('far_oak', 'far_ash') else 'bark_thicket',
                          twig_bark='twig_wood' if name in ('far_oak', 'far_ash') else 'twig_thicket')
 
-# Beside the road a leaf is seen from a few metres: smaller folded leaflets instead of single triangles.
-for name in ('thicket', 'olive'):
-    s = SPECIES[name]
-    SPECIES[name+'_near'] = dict(s, blade='plain', frond=(s['frond'][0]+2, *s['frond'][1:]), leaf=tuple(.85*v for v in s['leaf']),
-                                 winter=dict(s['winter'], spray=8, twig_width=.006))
-SPECIES['olive_near']['winter'].update(twig_width=.01, trunk=.035, suckers=(170, .25, .75, .85))      # mostly hedges a third of this height
 SPECIES['olive_tall'].update(blade='plain', frond=(8, .27, .95, .25), leaf=(.083, .06))
 
 # Oaks, ashes and locusts that stand near enough for their twigs to show.
@@ -124,3 +118,31 @@ NEAR_WINTER = {
 }
 for name, wood in NEAR_WINTER.items():
     SPECIES[name].update(winter=wood)
+
+# The same plants where a leaf can be told apart: the crown of the seed with small folded leaflets, more of them, and leaves
+# instead of the large blades inside. The number of shoots must stay that of the kind, because it decides the crown. The rows of a
+# layout name the kind without _near; components/vegetation/woodland/model.py takes the near one where a camera comes close.
+# tight: size of the leaf masses against that of the kind. Small leaves need the wider gaps between them, or the crown looks like haze.
+# The sprays are short and level: long drooping ones turn every tree into a willow. With a third less leaf area than the kind,
+# light comes through a crown that is seen against the sun, as in the photos.
+NEAR = {
+    'ash': dict(tight=.82, leaves=8, frond=(6, .28, .85, .12), leaf=(.1, .056), droop=.2, core=(1600, .14, .085, (.4, .9))),
+    'oak': dict(tight=.82, leaves=9, frond=(6, .26, 1.1, .08), leaf=(.11, .066), droop=.1, core=(1600, .15, .095, (.4, .9))),
+    'far_ash': dict(tight=.82, shoot=.46, leaves=13, frond=(6, .32, .85, .12), leaf=(.105, .06), droop=.2, core=(1600, .15, .09, (.4, .85))),
+    'far_oak': dict(tight=.82, shoot=.46, leaves=14, frond=(6, .3, 1.1, .08), leaf=(.115, .068), droop=.1, core=(1600, .16, .1, (.4, .85))),
+    'far_thicket': dict(leaves=8, frond=(7, .28, .95, .15), leaf=(.09, .055), droop=.25, core=(1200, .13, .08, (.1, .8)),
+                        winter=dict(fin=.012, least=.013, twig_width=.01, trunk=.055)),
+    'walnut': dict(tight=.82, leaves=7, frond=(9, .5, 1.05, .25), leaf=(.115, .046), droop=.25, core=(1600, .15, .08, (.4, .85))),
+    'locust': dict(tight=.82, leaves=7, frond=(8, .34, 1.05, .25), leaf=(.08, .036), droop=.25, core=(1200, .11, .06, (.3, .8)), winter=dict(fin=.012, least=.011, twig_width=.01)),
+    'sparse_ash': dict(leaves=5, frond=(7, .4, .75, .4), leaf=(.1, .042)),
+    'cottonwood_old': dict(blade='delta', leaves=8, frond=(6, .34, 1.1, .1), leaf=(.125, .108), droop=.25, core=(1700, .16, .13, (.65, .93))),
+    'thicket': dict(leaves=6, frond=(6, .22, .95, .15), leaf=(.078, .049), droop=.25, core=(1600, .11, .07, (.15, .8)), winter=dict(spray=8, twig_width=.006)),
+    'scrub': dict(leaves=6, frond=(6, .2, .9, .15), leaf=(.076, .045), droop=.2, core=(600, .1, .06, (.1, .8)), winter=dict(spray=8, twig_width=.008)),
+    'olive': dict(leaves=4, frond=(8, .22, .8, .15), leaf=(.074, .03), core=(1000, .09, .045, (.15, .8)),
+                  winter=dict(spray=8, twig_width=.01, trunk=.035, suckers=(170, .25, .75, .85))),      # mostly hedges a third of this height
+}
+for name, own in NEAR.items():
+    s = SPECIES[name]
+    SPECIES[name+'_near'] = {**s, 'blade': 'plain', **own}
+    if 'winter' in s:
+        SPECIES[name+'_near']['winter'] = {**s['winter'], **own.get('winter', dict(fin=.012, least=.016, twig_width=.012))}

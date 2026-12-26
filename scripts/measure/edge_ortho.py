@@ -5,6 +5,7 @@ sharp as in the best photograph. A second height can be given for raised feature
 curb top 11 cm above the road is displaced by up to 40 cm if it is drawn at road level.
 """
 import argparse
+import json
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -13,13 +14,21 @@ import cv2
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from mcity import BACKBONE, DRIVE
+from mcity import BACKBONE, DRIVE, ROOT
 from mcity.camera import calibration, views as rig_views
 from mcity.ground import surface
 
 X0, Y0, X1, Y1 = -52, -42, 198, 368
 TILE = 16
 S = {}
+
+
+JUMPS = [s['g'] for s in json.loads((ROOT/'layout/review/july_camera_height.json').read_text())['stretches']]      # July instants with a wrong camera height
+
+
+def steady(photos):
+    """The photos without those of JUMPS. November photos all stay."""
+    return [v for v in photos if not any(a <= v.get('g', -1) <= b for a, b in JUMPS)]
 
 
 def july_views(gap):
@@ -39,7 +48,7 @@ def july_views(gap):
         base = DRIVE/'chunks'/row['chunk']/'processed/native/000'
         name = row.get('t') or row.get('frame') or row.get('local')
         for cam, m in rig.items():
-            out.append(dict(cam=cam, pose=poses[g] @ m, file=str(base/f'images/{int(name):03d}_{cam}.png'),
+            out.append(dict(g=g, cam=cam, pose=poses[g] @ m, file=str(base/f'images/{int(name):03d}_{cam}.png'),
                             hood=str(base/f'ego_masks/{cam}.png')))
     return out, {c: calibration(c) for c in rig}
 
@@ -54,7 +63,7 @@ def november_views(gap):
         last = pose[:3, 3]
         for cam in n24.CAMS:
             try:
-                out.append(dict(cam=cam, pose=pose @ n24.cam0_from_camera(cam), file=str(n24.photo(g, cam)), hood='n24'))
+                out.append(dict(g=int(g), cam=cam, pose=pose @ n24.cam0_from_camera(cam), file=str(n24.photo(g, cam)), hood='n24'))
             except ValueError:
                 pass
     return out, {c: n24.calibration(c) for c in n24.CAMS}

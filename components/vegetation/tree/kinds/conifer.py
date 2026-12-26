@@ -36,6 +36,9 @@ SPECIES = {
     # B2 and B4: even cones of thin level shelves.
     'blue_spruce': dict(BLUE, height=6.15, width=3.6, pitch_shoot=.03, base=.05, trunk=.085, tier=.33, whorl=7, between=3, rough=.3, uneven=.25, lobes=.1, leader=.3,
                         profile=[(0, .8), (.1, 1), (.3, .84), (.5, .6), (.7, .35), (.85, .16), (1, .02)]),
+    # The one with long limbs down to the lawn and a slim top.
+    'blue_spruce_wide': dict(BLUE, height=5.45, width=3.35, shoot=.12, needle=.034, pitch_shoot=.024, base=.04, trunk=.085, tier=.33, whorl=8, between=4, rough=.22, uneven=.2, lobes=.1,
+                             leader=.3, profile=[(0, .62), (.08, .9), (.18, .98), (.36, .86), (.45, .74), (.55, .57), (.64, .45), (.73, .33), (.82, .22), (.91, .1), (1, .01)]),
     # B1: a dense lower half, a gap in the tiers, then a slimmer cone.
     'blue_spruce_tiered': dict(BLUE, height=6.45, width=3.45, base=.03, trunk=.09, tier=.34, whorl=8, between=1.2, rough=.12, uneven=.12, lobes=.06, leader=.3, roll=.15,
                                pitch_shoot=.045, shoot=.145, needle=.05,
@@ -69,9 +72,9 @@ SPECIES = {
                           pitch=(-.05, .12, .3, .8), bend=(0, .05, .1), hang=.3, foliage='needle_yellow', fresh=.4,
                           profile=[(0, .88), (.15, 1), (.4, .92), (.57, .68), (.66, .38), (.73, .18), (.88, .14), (1, .02)]),
     # E2: topped, wide and flat, in level layers.
-    'spruce_flat': dict(GREEN, height=3.65, width=5.3, base=.04, trunk=.1, tier=.35, whorl=9, between=5, side=.12, span=1.1, pitch_shoot=.055, shoot=.17, needle=.055,
-                        rough=.3, uneven=.2, lobes=.1, leader=.05, stretch=1.1, top=.94, roll=.25, hang=.2, pitch=(-.02, .02, 0, 0), bend=(-.1, -.05, 0), foliage='needle_olive',
-                        profile=[(0, .97), (.2, 1), (.45, .9), (.7, .72), (.88, .52), (1, .35)]),
+    'spruce_flat': dict(GREEN, height=3.65, width=5.3, base=.04, trunk=.1, tier=.42, whorl=13, between=4, side=.09, span=1.1, pitch_shoot=.029, shoot=.125, needle=.034,
+                        rough=.2, uneven=.2, lobes=.1, leader=.05, stretch=1.1, top=.94, roll=.28, hang=.45, lift=.08, pitch=(0, .06, .12, .25), bend=(-.15, -.05, .15), foliage='needle_olive',
+                        profile=[(0, .9), (.2, .97), (.4, .9), (.52, .8), (.68, .68), (.82, .56), (.93, .42), (1, .25)]),
     # E3: the leader is broken; limbs took over and the rest hangs.
     'spruce_broken': dict(GREEN, height=3.6, width=2.8, base=.04, top=.86, trunk=.07, tier=.28, between=4, rough=.45, uneven=.3, lobes=.2, leader=.03, shoot=.11, needle=.034, stretch=1.25,
                           pitch=(-.1, -.2, -.1, .1), bend=(-.4, -.8, -.4), hang=.7, foliage='needle_dull', fresh=.2,

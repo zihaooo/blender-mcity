@@ -15,7 +15,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/build')]
-from mcity.blender import parts
+from mcity.blender import finish, parts
 from mcity.blender.common import cycles
 from components.terrain.ground import look
 
@@ -25,7 +25,7 @@ SIZE, PIXELS = 8., 2000
 def main(opts):
     import build
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    build.PALETTE.update(parts.palette)
+    build.PALETTE.update({**parts.palette, **finish.COLOURS})
     parts.materials.update({name: build.material(name) for name in look.GAPS})
     look.loose_ground(None if opts.check else dict.fromkeys(look.GAPS, 1.))
     scene = bpy.context.scene

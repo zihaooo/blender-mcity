@@ -61,7 +61,7 @@ def units(path):
     for i, name in enumerate(asm):
         fam = family(name)
         k = order[cut[i]:cut[i+1]]
-        k = k[~np.isin(names[m[k]], ['clear', 'globe_clear', 'glass_bronze'])]
+        k = k[~np.isin(names[m[k]], ['clear', 'globe_clear', 'glass_bronze', 'glass_shelter'])]
         row = CLASSES.get(fam, {}).get('score')     # none: the place of these is not scored
         if not row or not len(k):
             continue

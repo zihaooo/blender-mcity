@@ -15,6 +15,11 @@ layout/road_edges.json holds, for every outline, stations in metres along it:
   inlet    [from, to] stretches with the flat section round the casting of a vaned inlet; it goes before "rolled"
   sunk     hollows of the gutter at inlets: "depth" is how far the foot of the curb lies below the level gutter, as [station, metres].
            The gutter falls evenly to it from the joint, the top of the curb stays level; "photo" and "sure" as above
+layout/fitted/curb_section.json adds what scripts/measure/curb_section.py measured at the open joints of the castings, as [station, metres] knots:
+  fall     how far the foot of the curb lies below the gutter joint all along the street; a hollow goes before it. On such a ring the ground is
+           level across gutter and curb, so that all heights count from the joint; see level_curbs() in layout.py
+  height   as above, in place of the hand-made values
+  face     shift of foot and face against the section below, positive away from the road; joint and back stay
   fill     only on a median: outlines of flush concrete that was cast with the gutter, up to a slab beside it; "photo" and "sure" as above
 "section" holds the cross-sections of the curbs. "levels" are shares of the height, from the foot up. They are reached at the given places:
   upright, square  metres from the line where face and flat top would meet, positive towards the back
@@ -28,6 +33,7 @@ varying widths.
   run         length at the end over which the top goes down: to the walk of the "ramp", or in open ground to the height "end"
   pan         outline of the gutter pan that belongs to the casting; it may reach under the asphalt and the curb
 """
+from functools import lru_cache
 import json
 
 import numpy as np
@@ -38,9 +44,11 @@ import shapely as sh
 from mcity import ROOT
 
 DATA = json.loads((ROOT/'layout/road_edges.json').read_text())
+for _name, _found in json.loads((ROOT/'layout/fitted/curb_section.json').read_text())['rings'].items():
+    DATA['rings'][_name].update(_found)
 STEP = .05
 TOP = .30      # raised part: from the foot of the sloped face to the back
-CREST = .16    # its flat top
+CREST = .16    # its flat top, where the ring has no `crest` of its own
 FACE = .04     # least width of the sloped face; a narrow curb gives up flat top for it
 END = .35      # length over which a shoulder runs out
 CHANGE = .5    # smoothing length, in metres, where one section changes to the other; half of it at an inlet
@@ -90,16 +98,17 @@ def fade(s, a, b, length, met=(False, False)):
     return np.minimum(lo, hi)
 
 
-def flat(top):
+def flat(top, crest=CREST):
     """Width of the flat top of a raised part of this width."""
-    return np.clip(top-FACE, 0, CREST)
+    return np.clip(top-FACE, 0, crest)
 
 
 def levels(item, s, top, stretch=1):
     """Distance from the front of the raised part to the lines where the curb reaches the measured shares of its height; the first is its foot.
-    An upright section is as wide as measured. On a narrower face it is compressed, on a wider one it spreads out up to "stretch" times."""
+    An upright section is as wide as measured, in front of the flat top; `crest` of the ring gives its width where it is not the usual one. On a narrower face it is compressed, on a wider one it spreads out up to "stretch" times."""
     section = DATA['section']
-    run, room = top-flat(top), flat(top)/2
+    even = flat(top, knots(item['crest'], s) if 'crest' in item else CREST)
+    run, room = top-even, even/2
     upright = np.array(section[item.get('section', 'upright')])[:, None]
     upright = run+upright*np.where(upright < 0, np.minimum(run/-upright[0], stretch), np.minimum(room/upright[-1], 1))
     out = upright
@@ -108,6 +117,8 @@ def levels(item, s, top, stretch=1):
         for a, b in item.get(kind, []):
             share[(s >= a) & (s <= b)] = 1
         out = out+gaussian_filter1d(share, change/STEP, mode='wrap')*(np.array(section[kind])[:, None]*top-out)
+    if 'face' in item:                                          # as far as pan and flat top have room for it
+        out = out+np.clip(knots(item['face'], s), -out[0], np.maximum(top-out[-1]-.03, 0))
     return out
 
 
@@ -159,8 +170,9 @@ def soften(area, places):
     return area.union(sh.union_all(notches[sh.intersects(notches, places)]))
 
 
+@lru_cache(maxsize=None)
 def trace(name, ring):
-    """Road side of the curb as an area, with its gutter, curb and gravel shoulder."""
+    """Road side of the curb as an area, with its gutter, curb and gravel shoulder. The answer is kept: do not change it."""
     item = DATA['rings'].get(name)
     if item is None:
         return dict(area=sh.Polygon(ring), joint=sh.Polygon(ring), gutter=sh.Polygon(), curb=sh.Polygon(), gravel=sh.Polygon(), folds=[], lines=[])
@@ -207,9 +219,10 @@ def trace(name, ring):
         inward = 1 if starts else -1
         k = int(round((end['at']+inward*end['length'])/STEP)) % len(s)
         folds.append(sh.LineString([curves[1][k]-.02*n[k], curves[2][k]+.02*n[k]]))
-    # The gutter bends at the measured places of a hollow.
-    for run in item.get('sunk', []):
-        at = [int(round(place/STEP)) % len(s) for place, _ in run['depth']]
+    # The gutter bends at the measured places of a hollow, and where its fall or the height of the curb changes.
+    bends = [q for key in ('fall', 'height') for q in item[key] if top[int(round(q[0]/STEP)) % len(s)] > 0] if 'fall' in item else []
+    for run in [*(r['depth'] for r in item.get('sunk', [])), bends]:
+        at = [int(round(place/STEP)) % len(s) for place, _ in run]
         folds += [sh.LineString([curves[0][k], curves[1][k], curves[2][k]]) for k in at]
     keep = thin(curves)
     joint, face, back, verge, *lines = (region(c[keep]) for c in curves)
@@ -224,6 +237,6 @@ def trace(name, ring):
         if tight.any():
             places = sh.MultiPoint(curves[2][tight]).buffer(.5)
             face, back, verge, *lines = (soften(a, places) for a in (face, back, verge, *lines))
-    return dict(area=face, behind=behind, joint=joint, gutter=joint.symmetric_difference(face), curb=face.symmetric_difference(back),
+    return dict(area=face, behind=behind, line=curves[0], back=curves[2], away=n, raised=top > 0, joint=joint, gutter=joint.symmetric_difference(face), curb=face.symmetric_difference(back),
                 gravel=back.symmetric_difference(verge), folds=folds,
                 lines=[(sh.boundary(a), share) for a, share in zip((face, *lines, back), (*DATA['section']['levels'], 1))])

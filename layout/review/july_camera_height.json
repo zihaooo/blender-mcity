@@ -1,0 +1,7 @@
+{"about": "July instants g whose camera height in the SfM poses is wrong. The road below is right to 1 to 2 cm under three or four November passages. Do not read places or heights from photos of these instants; scripts/measure/edge_ortho.py, steady(), leaves them out. error_cm: the largest error, + = the camera stands too high.",
+ "stretches": [
+  {"g": [1420, 1452], "error_cm": -4.6, "place": "west track, x -29, y 37 to 13; page view g01437_cam5"},
+  {"g": [1733, 1765], "error_cm": 8.5, "place": "highway, x 134 to 130, y 46 to 76"},
+  {"g": [2345, 2363], "error_cm": -2.8, "place": "north loop, x 109 to 115, y 355"},
+  {"g": [4972, 5006], "error_cm": 7.4, "place": "upper street, x 62 to 40, y 169"},
+  {"g": [5188, 5210], "error_cm": -3.7, "place": "west track, x -29, y 33 to 14"}]}

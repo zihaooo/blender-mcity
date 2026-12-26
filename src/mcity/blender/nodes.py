@@ -14,11 +14,11 @@ pictures = {}
 def picture(path, colour=False):
     """The picture of this file, packed into the scene, each file once. colour=False: plain values, such as a mask.
 
-    All pictures of the roads come through here, so that they can move into a linked library later."""
+    All pictures of roads and prints come through here, so that they can move into a linked library later."""
     path = Path(path).resolve()
     if path not in pictures:
         image = bpy.data.images.load(str(path))
-        image.name = 'road_'+path.stem
+        image.name = ('print_' if path.parent.name == 'prints' else 'road_')+path.stem
         image.colorspace_settings.name = 'sRGB' if colour else 'Non-Color'
         image.pack()
         pictures[path] = image

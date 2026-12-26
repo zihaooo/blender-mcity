@@ -33,8 +33,8 @@ KERNEL = np.ones((7, 7), 'u1')
 MARGIN = np.ones((13, 13), 'u1')   # keeps colour samples six pixels from a boundary
 REACH = 40.
 CODES = 4096   # one more than the highest number that the passes can hold: three channels of four bits
-# Reflections, shader networks or what stands behind them decide the apparent colour of these.
-UNSCORED = {'window', 'window_back', 'pane', 'clear', 'globe_clear', 'glass_bronze', 'screen_mesh', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
+# Reflections, shader networks or what stands behind them decide the apparent colour of these. A print has many colours and no single one to compare.
+UNSCORED = {'window', 'window_back', 'pane', 'clear', 'globe_clear', 'glass_bronze', 'window_glass', 'glass_shelter', 'front_print', 'banner_print', 'window_print', 'screen_mesh', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
 KINDS = ('asphalt', 'concrete', 'gravel', 'grass', 'foliage', 'marking', 'manufactured', 'wood',
          'masonry', 'glass', 'fabric', 'cladding', 'soil', 'sky', 'occluded')
 # A kind is wrong only against another one of its family. Weeds, sky or a vehicle at
@@ -71,6 +71,25 @@ ACCEPT = {
     'globe_clear': 'glass', 'globe_opal': 'manufactured cladding wood', 'hydrant_steel': 'manufactured cladding', 'block_plastic': 'manufactured cladding fabric',
     'sheet_gold': 'manufactured cladding', 'sheet_navy': 'manufactured cladding', 'sheet_red': 'manufactured cladding', 'bag_film_yellow': 'manufactured cladding',
     'sheet_pale_yellow': 'cladding manufactured', 'sheet_maize': 'marking manufactured',
+    # Names of v29, by the same rule. aluminium_bright, fence_zinc and pole_zinc join names with different entries and have none.
+    'pole_wood': 'wood', 'bollard_footing': 'concrete masonry', 'conduit_grey': 'manufactured cladding wood', 'tub_white': 'manufactured cladding wood',
+    'cabinet_print': 'manufactured cladding', 'dispenser_green': 'manufactured cladding', 'outlet_bronze': 'manufactured cladding',
+    # Second set of v29, by the same rule; sleeve_cream joins two names with different entries and has none.
+    'banner_vinyl': 'fabric', 'footing_dull': 'concrete', 'footing_pale': 'concrete', 'post_paint': 'manufactured cladding', 'post_sleeve': 'manufactured cladding',
+    'pole_box_grey': 'manufactured cladding wood', 'snowmaker_white': 'manufactured cladding wood',
+    # Third set of v29, by the same rule. arm_zinc, ceiling_zinc, grating_zinc, pole_box_beige and sheet_yellow_bright come from names without an entry
+    # or with 'manufactured' alone and need none.
+    'office_vinyl': 'cladding', 'garage_steel': 'cladding', 'garage_roof': 'cladding', 'shed_siding': 'cladding', 'block_bleached': 'manufactured cladding fabric',
+    'window_glass': 'glass', 'glass_shelter': 'glass',
+    # Prints from our own photos, by the same rule: the front with the printed panels, the fence banners, the shop windows.
+    'front_print': 'cladding', 'banner_print': 'fabric', 'window_print': 'glass cladding',
+    # Flowers of the planters: plants, although their old names (gold, vermilion, trim) belong to made things. leaf_planter needs no entry.
+    'petal_orange': 'foliage', 'petal_purple': 'foliage', 'petal_cream': 'foliage', 'casing_grey': 'manufactured cladding wood',
+    # Walls of two shops on facade_001 (were slate), and the tan plywood behind the fronts, which has the entry of ply.
+    'shop_grey': 'manufactured cladding fabric', 'shop_slate': 'manufactured cladding fabric', 'deal': 'wood cladding',
+    # Plinths of the shop fronts (brick_black is painted brick, its old name was iron), weathered wood, back of the printed cloth. table_steel needs none.
+    'brick_front': 'masonry', 'brick_black': 'masonry', 'board_grey': 'wood', 'leg_grey': 'wood', 'lath_grey': 'wood', 'lath_grey_mirrored': 'wood',
+    'cloth_back': 'manufactured cladding',
 }
 
 
@@ -236,27 +255,28 @@ def points(opts, table, per=2500, seed=20261222):
         v, t, m, a = (f[k] for k in 'vtma')
         assert f['names'][1:].tolist() == [row['name'] for row in table if row]
         assemblies = f['asm']
-    p, q, r = (v[t[:, k]] for k in range(3))
-    size = np.linalg.norm(np.cross(q-p, r-p), axis=1)/2
-    longest = np.sqrt(np.maximum.reduce([((x-y)**2).sum(axis=1) for x, y in ((p, q), (q, r), (r, p))]))
     order = np.argsort(m, kind='stable')
     cut = np.searchsorted(m[order], np.arange(len(table)+1))
     xyz, material, owner, total = [], [], [], np.zeros(len(table))
     for i in range(1, len(table)):
         k = order[cut[i]:cut[i+1]]
-        total[i] = size[k].sum()
+        # Only the corners of this material: those of all plants together do not fit into the memory.
+        p, q, r = (v[t[k, c]] for c in range(3))
+        size = np.linalg.norm(np.cross(q-p, r-p), axis=1)/2
+        longest = np.sqrt(np.maximum.reduce([((x-y)**2).sum(axis=1) for x, y in ((p, q), (q, r), (r, p))]))
+        total[i] = size.sum()
         # Even points on the large faces and the middle of each small one, then a draw that belongs to their places.
         spacing = np.sqrt(total[i]/(8*per))
-        large = k[longest[k] > spacing]
+        large = np.flatnonzero(longest > spacing)
         at, face, area = cover(np.stack([p[large], q[large], r[large]], axis=1), spacing)
-        small = k[longest[k] <= spacing]
+        small = np.flatnonzero(longest <= spacing)
         at, area = np.concatenate([at, (p[small]+q[small]+r[small])/3]), np.r_[area, size[small]]
         j = np.r_[large[face], small]
         few = pick(at, area, per, seed)
         xyz.append(at[few])
         material.append(np.full(len(few), i))
         j = j[few]
-        owner.append(assemblies[a[j]])
+        owner.append(assemblies[a[k[j]]])
     return np.concatenate(xyz), np.concatenate(material), np.concatenate(owner), total
 
 

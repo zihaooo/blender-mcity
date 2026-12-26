@@ -72,6 +72,7 @@ def build_surfaces():
             ends = sections[:, 1:3].astype(int)
             lower = height(data, sections[:, 3:4], ends)
             upper = height(data, lift, ends)
+            upper = np.where(abs(upper-lower) < 1e-6, lower, upper)  # equal but for rounding: a point at the foot of a curb
             tall = upper > lower
             assert np.all(tall.any(axis=1) & (upper >= lower).all(axis=1))
             wall[:, :2, 2] += lower

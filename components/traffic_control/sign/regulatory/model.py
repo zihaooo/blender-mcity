@@ -415,7 +415,7 @@ def runner(o,x,z):
 
 def children(o,z):
     # Measured in the close side views at g1115/2, g1117/2, g4349/2 and N24 12704/2, 12707/4.
-    # The real sheet is also creased along the post, with both sides bent back about 3 degrees.
+    # The sheet is also creased along the post, see `creased_plates` in site.json.
     x = board(o,z,18*IN,24*IN,offset=.875*IN,inset=.5*IN,border=.375*IN)
     runner(o,x,z)
     legend(o,'SLOW',x,z+.192,4*IN,series='D',spacing=.8)

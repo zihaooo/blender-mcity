@@ -44,10 +44,10 @@ def pole_box(o, w, d, h, low):
     for v in (.905,.018):
         o.rod('rail','zinc',(0,-.567,z+v),(0,.547,z+v),.021,n=16)
     o.box('case','case_white',((x0+x1-.040)/2,0,z+h/2),(x1-.040-x0,w-.006,h-.006))
-    # Cover: its bent edges are rounded.
-    rings = [(x1-.040,0),(x1-.012,0),(x1-.0035,.0035),(x1,.012)]
+    # Cover: its bent edges are rounded. The last ring lies in the front already, so that the front itself is shaded flat.
+    rings = [(x1-.040,0),(x1-.012,0),(x1-.0035,.0035),(x1,.012),(x1,.014)]
     v = [(x,a*(w/2-e),z+h/2+b*(h/2-e)) for x,e in rings for a,b in ((-1,-1),(1,-1),(1,1),(-1,1))]
-    f = [(3,2,1,0),(12,13,14,15)]+[(4*j+i,4*j+(i+1)%4,4*j+4+(i+1)%4,4*j+4+i) for j in range(3) for i in range(4)]
+    f = [(3,2,1,0),(16,17,18,19)]+[(4*j+i,4*j+(i+1)%4,4*j+4+(i+1)%4,4*j+4+i) for j in range(4) for i in range(4)]
     o.add('cover','case_white',v,f)
     for y,v in ((0,.855),(.402,.778),(.402,.128),(0,.058)):
         o.rod('cover_screw','metal',(x1-.002,y,z+v),(x1+.005,y,z+v),.011,n=12)

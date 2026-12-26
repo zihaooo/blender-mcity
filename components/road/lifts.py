@@ -5,3 +5,5 @@ PAINT = .003      # as thick as thermoplastic markings (rule 12 of AGENTS.md); l
 STAIN = .0042     # dirt, oil, tape
 JOINT = .0046     # joints and paving seams
 CRACK = .0050     # open and sealed cracks: the sealer runs over old paint
+SINK = .0021      # stains, joints and cracks lie this much lower where no paint lies below them. In a flat view from 8 m, 1 mm too high moves a
+                  # crack by half a centimetre in the picture

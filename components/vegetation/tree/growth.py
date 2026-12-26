@@ -24,15 +24,64 @@ def across(d, rng=None):
     return a*np.cos(t)+np.cross(d, a)*np.sin(t)
 
 
+class Outline:
+    """Crown read from photos taken from two or more directions.
+
+    s['views'] holds rows of (azimuth of the image's right-hand side in degrees, [(height, left, right), ...]): the edges
+    of the foliage measured from the trunk foot, in metres at the model's own size. pad: how far the leaves stand out.
+    """
+    def __init__(self, s):
+        self.a = np.radians([v[0] for v in s['views']])
+        self.rows, self.pad = [np.transpose(v[1]) for v in s['views']], s.get('pad', .1)
+        self.lean = np.linalg.pinv(np.c_[np.cos(self.a), np.sin(self.a)])
+
+    def edges(self, z):
+        """Left and right edge of every view at these heights."""
+        return np.array([[np.interp(z, r[0], r[i]) for r in self.rows] for i in (1, 2)])
+
+    def section(self, z):
+        """Centre and the half widths of the crown at these heights."""
+        left, right = self.edges(z)
+        return ((left+right)/2).T @ self.lean.T, np.maximum((right-left)/2-self.pad, .02).T
+
+    def inside(self, q, slack=0.):
+        """Which of these points lie between the edges of every view? slack: metres beyond them."""
+        left, right = self.edges(q[:, 2])
+        off = (q[:, :2] @ [np.cos(self.a), np.sin(self.a)]).T
+        top = min(r[0][-1] for r in self.rows)-self.pad
+        return ((off > left+self.pad-slack) & (off < right-self.pad+slack)).all(0) & (q[:, 2] < top+slack)
+
+    def tips(self, low, gap):
+        """Ends of the limbs that make the bulges of the outline, at least gap apart, and the top of the crown."""
+        z = np.arange(low, min(r[0][-1] for r in self.rows)-self.pad, gap/2)
+        mid = self.section(z)[0]
+        found = [[*mid[-1], z[-1]]]
+        for i, d in enumerate(np.c_[np.cos(self.a), np.sin(self.a)]):
+            for sign, edge in zip((-1, 1), self.edges(z)[:, i]):
+                out = sign*edge-self.pad
+                near = np.array([out[max(0, k-2):k+3].max() for k in range(len(z))])
+                found += [[*(mid[k]+(sign*out[k]-mid[k] @ d)*d), z[k]] for k in np.flatnonzero((out == near) & (out > .1))]
+        return spread(np.array(found), gap)
+
+    def reach(self, z, phi):
+        """Distance from the axis through the foot to the nearest edge in this direction."""
+        left, right = self.edges(np.atleast_1d(z))
+        c = np.cos(phi-self.a)[:, None]
+        return float(np.maximum(np.where(c > .1, (right-self.pad)/np.maximum(c, .1), np.where(c < -.1, (left+self.pad)/np.minimum(c, -.1), 9.)).min(), .05))
+
+
 class Envelope:
     """Crown outline: radius against height, with slow lobes around the stem."""
     def __init__(self, s, rng):
+        self.outline = Outline(s) if 'views' in s else None
         self.lo, self.hi, self.r = s['base']*s['height'], s['height'], s['width']/2
         self.t, self.f = np.transpose(s['profile'])
         self.lobe, self.lean, self.height, self.bend = s.get('lobes', .16), s.get('lean', 0.), s['height'], s.get('bend', 1.6)
         self.phase = rng.uniform(0, 2*np.pi, 6)
 
     def radius(self, z, phi):
+        if self.outline:
+            return self.outline.reach(z, phi)
         t = (z-self.lo)/(self.hi-self.lo)
         p = self.phase
         wave = (np.sin(2*phi+p[0]+3*t)+np.sin(3*phi+p[1]-4*t)+.7*np.sin(5*phi+p[2]+7*t))/2.7
@@ -68,7 +117,7 @@ def shoots(s, rng):
     owner = rng.integers(0, len(centres), int(s['shoots']*2.2))
     d = unit(rng.normal(size=(len(owner), 3)))
     d[:, 2] = np.where(d[:, 2] < -.35, -d[:, 2], d[:, 2])           # clumps are open underneath
-    p = centres[owner]+d*size*[1, 1, s.get('flat', .75)]*rng.random((len(owner), 1))**.45
+    p = centres[owner]+d*size*s.get('tight', 1.)*[1, 1, s.get('flat', .75)]*rng.random((len(owner), 1))**.45
     x = p[:, 0]-env.shift(p[:, 2])
     phi, r = np.arctan2(p[:, 1], x), np.hypot(x, p[:, 1])
     ok = (p[:, 2] > env.lo) & (p[:, 2] < env.hi) & (r < env.radius(p[:, 2], phi)*1.06)
@@ -76,21 +125,11 @@ def shoots(s, rng):
 
 
 def measured(s, rng):
-    """Shoots inside an outline read from two photos, for a tree that is planted once.
-
-    s['views'] holds two rows of (azimuth of the image's right-hand side in degrees, [(height, left, right), ...]):
-    the edges of the foliage measured from the trunk foot, in metres at the model's own size.
-    """
-    a = np.radians([v[0] for v in s['views']])
-    rows = [np.transpose(v[1]) for v in s['views']]
-    pad, size, p = s.get('pad', .1), s['clump']*s['width'], rng.uniform(0, 2*np.pi, 3)
+    """Shoots inside an outline read from photos, for a tree that is planted once."""
+    outline = Outline(s)
+    a, rows, section = outline.a, outline.rows, outline.section
+    pad, size, p = outline.pad, s['clump']*s['width'], rng.uniform(0, 2*np.pi, 3)
     lo, hi = min(r[0][0] for r in rows)+pad+.5*s['leaf'][0]*s.get('droop', .3), max(r[0][-1] for r in rows)-pad
-    lean = np.linalg.inv(np.c_[np.cos(a), np.sin(a)])
-
-    def section(z):
-        """Centre and the two half widths of the crown at these heights."""
-        left, right = np.array([[np.interp(z, r[0], r[i]) for r in rows] for i in (1, 2)])
-        return ((left+right)/2).T @ lean.T, np.maximum((right-left)/2-pad, .02).T
 
     def radius(z, phi, half):
         w = np.cos(phi[:, None]-a)**4+1e-3
@@ -104,10 +143,10 @@ def measured(s, rng):
     phi = rng.uniform(0, 2*np.pi, n)
     mid, half = section(z)
     r = np.maximum(radius(z, phi, half)-size*s.get('inset', .6), .01)*rng.random(n)**(1/(2+s.get('shell', 2.5)))
-    edge = []                                                        # clumps on both edges in both photos come first
+    edge = []                                                        # clumps on both edges in all photos come first
     for h in np.arange(lo+size*.3, hi, size*1.5):
         mid_h, half_h = section(np.array([h+rng.uniform(-.3, .3)*size]))
-        for i in (0, 1):
+        for i in range(len(a)):
             for side in (-1, 1):
                 out = side*max(half_h[0, i]-size*s.get('inset', .6), 0)
                 edge.append([mid_h[0, 0]+out*np.cos(a[i]), mid_h[0, 1]+out*np.sin(a[i]), h])
@@ -120,6 +159,8 @@ def measured(s, rng):
     mid, half = section(q[:, 2])
     x, y = (q[:, :2]-mid).T
     ok = (q[:, 2] > lo) & (q[:, 2] < hi) & (np.hypot(x, y) < radius(q[:, 2], np.arctan2(y, x), half))
+    if s.get('cut'):
+        ok &= outline.inside(q)
     for azimuth, at, wide, low in s.get('notches', ()):              # sky between two tops, seen in one of the photos
         off = np.abs(q[:, :2] @ [np.cos(np.radians(azimuth)), np.sin(np.radians(azimuth))]-at)
         ok &= off > wide*np.clip((q[:, 2]-low)/.3, 0, 1)
@@ -189,6 +230,9 @@ def limbs(s, rng):
     curves += [line[line[:, 2] > line[-1, 2]-H*g.get('crest', .14)] for line in lines]
     lo, n = s['base']*H*.9, g['n']
     plan = [(0, z0, None, np.array(tip), arch) for *tip, z0, arch in g.get('tips', ())]
+    for tip in env.outline.tips(lo, .1*s['width']) if env.outline else ():
+        rise = np.hypot(*tip[:2])*np.tan(np.interp((tip[2]-lo)/(H-lo), [0, 1], g['pitch']))
+        plan.append((0, max(lo, tip[2]-max(rise, .1*H)), None, tip, g.get('arch', .1)))
     for k in range(n):
         q = (k+rng.uniform(.1, .9))/n
         phi = 2.4*k+rng.normal()*.35
@@ -223,8 +267,10 @@ def traced(s, rng):
     first traced limbs that are stems (1), which carry the grown limbs in turn. follow: 1 moves a grown limb with its
     stem, for a stem that leans or stands off the origin (0: only its foot moves, the tip stays on the crown outline).
     stem_carry: the same as carry for the stems (carry), small for a leader that is bare between its limbs.
+    cut: metres a limb may stand out of the July outline (views); the rest of it is cut off, and no leaves grow beyond the outline.
     """
     pos, parent, path, curves = [], [], [], []
+    outline = Outline(s) if 'cut' in s else None
 
     def add(line):
         j = int(np.linalg.norm(np.array(pos)-line[0], axis=1).argmin())
@@ -240,6 +286,8 @@ def traced(s, rng):
             pos, parent, path = [line[0]-[0, 0, .15], line[0]], [-1, 0], [0., .15]
         elif line[0, 2] < s.get('stools', -9.):                      # one of several stems, with a foot of its own
             pos += [line[0]-[0, 0, .15], line[0]]; parent += [-1, len(pos)-2]; path += [0., .15]
+        if outline:                                                  # up to the last point inside
+            line = line[:max(2, 1+max(np.flatnonzero(outline.inside(line, s['cut'])), default=0))]
         add(line)
         share = s.get('stem_carry' if k < s.get('trunks', 1) else 'carry', s.get('carry', .6))
         curves.append(line[int(len(line)*(1-share)):])
@@ -251,13 +299,18 @@ def traced(s, rng):
             foot = trunk[int(np.abs(trunk[:, 2]-line[0, 2]).argmin())]
             if s.get('follow') and line[0, 2] > trunk[-1, 2]:        # above the top of a lower stem
                 continue
-            line = line+(foot-line[0])*np.linspace(1, s.get('follow', 0.), len(line))[:, None]
+            line = line+(foot-line[0])*np.linspace(1, 0. if outline else s.get('follow', 0.), len(line))[:, None]
             if np.linalg.norm(known-line[-1], axis=1).min() < s.get('fill', .12)*s['width']:
                 continue
+            if outline:
+                line = line[:max(2, 1+max(np.flatnonzero(outline.inside(line, s['cut'])), default=0))]
             add(line)
             curves.append(line)
     if 'limbs' in s:
-        return (pos, parent, path), sprays(s, [c for c in curves if len(c) > 1], rng)
+        p = sprays(dict(s, shoots=round(s['shoots']*(1.6 if outline else 1))), [c for c in curves if len(c) > 1], rng)
+        if outline:
+            p = rng.permutation(p[outline.inside(p)])[:s['shoots']]
+        return (pos, parent, path), p
     carry = []
     for line in curves:
         n = max(2, int(np.linalg.norm(np.diff(line, axis=0), axis=1).sum()/s['shoot']))
@@ -265,6 +318,8 @@ def traced(s, rng):
         carry.append(np.stack([np.interp(k, np.arange(len(line)), c) for c in line.T], 1))
     carry = np.concatenate(carry)
     carry = carry[carry[:, 2] > s['base']*s['height']]
+    if outline:
+        carry = carry[outline.inside(carry)]
     if s.get('near'):                                                # free shoots only around the traced limbs, so the gaps between them stay open
         free = (measured if 'views' in s else shoots)(dict(s, shoots=4*s['shoots']), rng)
         gap = np.array([np.linalg.norm(np.array(pos)-q, axis=1).min() for q in free])

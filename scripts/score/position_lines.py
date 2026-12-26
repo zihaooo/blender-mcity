@@ -173,12 +173,13 @@ def boundaries(path, step):
     with np.load(path) as f:
         v, t, m, a, names, asm = (f[k] for k in ('v', 't', 'm', 'a', 'names', 'asm'))
     fam = np.array([family(s) for s in asm])
-    use = np.isin(fam[a], GROUND)
+    use = np.isin(fam, GROUND)[a]
     t, m, a = t[use], m[use], a[use]
     names = np.append(np.where(names == 'walk_concrete', 'concrete', names), 'gutter')     # walks, gutters and slabs have a colour of their own
     m = np.where((names[m] == 'concrete') & (fam[a] == 'curb'), len(names)-1, m)
     names = np.where(np.isin(names, ('yellow_bright', 'yellow_deep', 'yellow_pale')), 'yellow', names)     # four tones of one paint
     names = np.where(names == 'riprap', 'gravel', np.where(np.isin(names, ('mulch', 'bare_earth')), 'grass', names))     # stones of a ditch; loose ground
+    names = np.where(names == 'grating_zinc', 'zinc', names)     # the bars of the bridge deck
     rank = np.array([RANK.get(n, -1) for n in names])
     rows = dict(xyz=[], normal=[], kind=[], owner=[], length=[], end=[], axis=[])
 

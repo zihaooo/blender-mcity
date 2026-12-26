@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import shapely as sh
 from scipy import sparse
+from scipy.interpolate import RegularGridInterpolator
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
@@ -241,6 +242,23 @@ def write(path, field, x, y):
     return mm
 
 
+def even_curbs(out, gx, gy):
+    """The ground runs straight under the cast curb of a roundabout. Readings on its faces give a wave of some centimetres there, which the curb itself,
+    with one cross-section all around ("profile" in roads.json), cannot have."""
+    out = out.copy()
+    at = RegularGridInterpolator((gy[:, 0], gx[0]), out)
+    for ring in LAYOUT['roundabouts'].values():
+        if 'profile' not in ring:
+            continue
+        (cx, cy), inner, outer = ring['centre'], ring['profile'][0][0]+1.9, ring['ring']+.5
+        r = np.hypot(gx-cx, gy-cy)
+        on = (r > inner) & (r < outer)
+        turn, t = np.arctan2(gy-cy, gx-cx)[on], (r[on]-inner)/(outer-inner)
+        a, b = (at(np.c_[cy+q*np.sin(turn), cx+q*np.cos(turn)]) for q in (inner, outer))
+        out[on] = a+(b-a)*t
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('readings', type=Path, nargs='*', help='none: --paving uses only the heights read by hand')
@@ -255,10 +273,17 @@ def main():
     ap.add_argument('--fade', type=float, default=6., help='pull to zero away from readings')
     ap.add_argument('--paving', type=float, nargs=4, action='append', metavar=('X0', 'Y0', 'X1', 'Y1'),
                     help='fit only the ground inside this box, which lies in a box of `pavement`; everything else keeps its height. Seconds instead of minutes')
+    ap.add_argument('--curbs', action='store_true', help='only take the wave under the cast curbs of the roundabouts out of the present file')
     opts = ap.parse_args()
     if opts.paving:
         return paving_only(opts)
     x, y = (np.arange(a, b+STEP/2, STEP) for a, b in (X, Y))
+    if opts.curbs:
+        gx, gy = np.meshgrid(x, y)
+        now = corrections()(np.stack([gy, gx], -1))
+        new = even_curbs(now, gx, gy)
+        write(opts.output, new, x, y)
+        return print(f'curbs of roundabouts: {(abs(new-now) > .005).sum()*STEP**2:.0f} m² changed by more than 5 mm, from {(new-now).min()*100:.1f} to {(new-now).max()*100:.1f} cm')
     layers = {k: s for k, s in surfaces().items() if not s.is_empty}
     # No cell with a free corner may touch the road; curbs may take part of a cell.
     solid = sh.union_all([s.buffer(margin) for names, margin in ((ROAD, STEP*2**.5), ('curb', .3))
@@ -315,7 +340,7 @@ def main():
             away = np.minimum(away, np.hypot(np.clip(np.maximum(x0-gx, gx-x1), 0, None), np.clip(np.maximum(y0-gy, gy-y1), 0, None)))
         share = .5+.5*np.cos(np.pi*np.clip(away/2, 0, 1))
         out = share*out+(1-share)*corrections()(at[..., ::-1])
-    mm = write(opts.output, out, x, y)
+    mm = write(opts.output, even_curbs(out, gx, gy), x, y)
     print(f'{len(p)} readings; corrected {(abs(mm) > 10).sum()*STEP**2:.0f} m² by more than 1 cm, {(abs(mm) > 50).sum()*STEP**2:.0f} m² by more than 5 cm, '
           f'from {mm.min()/10:.0f} to {mm.max()/10:.0f} cm')
 

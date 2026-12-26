@@ -9,7 +9,7 @@ from mathutils import Vector
 import numpy as np
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]/'src'), str(Path(__file__).resolve().parent)]
-from mcity.blender import finish, parts
+from mcity.blender import finish, parts, prints
 from mcity.blender.common import ROOT, camera, cycles, set_view
 from mcity.blender.library import share
 
@@ -95,6 +95,7 @@ def main():
     from components.road.surface.model import build_surfaces
     PALETTE.update({**parts.palette, **finish.COLOURS})
     parts.materials.update({name: material(name) for name in PALETTE})
+    parts.materials.update(prints.materials())
     environment(scene, build_surfaces())
     details.build()
     check_views(scene)

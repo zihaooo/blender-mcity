@@ -26,12 +26,12 @@ palette = {
     'warning_yellow':'de9c13','crossing_yellow':'f3f102','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
     'clear':'c9d5dc','lime':'e5ed24','work_orange':'e44f2a','oxide':'993824','street_green':'00665e','wrap':'0089c5',
     'zinc':'8f99a2','slate':'4c4c4f','aluminium':'b6babe','iron':'27282a','wire':'282626',
-    "mint":"87bfb1","ply":"966846","dark_ply":"625044","cream":"e6d5af","box_white":"d3d8cb","window_back":"cbcbd1",
+    "mint":"87bfb1","ply":"966846","dark_ply":"625044","cream":"e6d5af","box_white":"d3d8cb","window_back":"e4e5e6",
     'wood':'646459','brick':'8e6f61','store':'bdb6ab','ochre':'ce7342','siding':'657580',
     'plinth':'a99f91','trim':'e7e5db','window':'394450','awning':'605b58','metal':'7b8084',
     'navy':'272b3c','shield':'0a5e54','orange':'de6b51','vermilion':'ba3045','gold':'eead6d',
     'rubber':'252526','tank':'3e729f','red_dark':'391818','green_dark':'103028',
-    'amber_dark':'462e15','fence':'454448','cloth':'2b2a2c','banner':'d7dbd9','banner_blue':'4c86ad','bronze':'483c32','soil':'614532','hedge':'505c46',
+    'amber_dark':'462e15','fence':'454448','cloth':'2b2a2c','banner':'d7dbd9','banner_blue':'4c86ad','bronze':'483c32','soil':'614532',
     'leaf':'637054','pine':'434e39','bark':'69523b','pane':'94b0c1','rail':'666668',
     'roofing':'6a5a52','driftwood':'77706a','container':'cf8a70',
     # Ribbed steel walls at the corners of the shop rows, against their white door in both drives.
@@ -39,7 +39,9 @@ palette = {
     # Dusty insect screens beside them. Seen through, see finish.py.
     'screen_mesh':'8f8c86',
     # Shingle band and rear sheathing of the shop flats.
-    'shingle':'75594c','sheathing':'b4baa8','membrane':'5c5f5d',
+    'shingle':'75594c','sheathing':'7b8a80','membrane':'5c5f5d','deal':'907f5f',
+    # Grey walls of the west row, against its mint, orange and white parts in July.
+    'shop_grey':'737577','shop_slate':'686c6f',
     # Measured in both drives. These replace the swatches of the same name in build.py.
     # Walks, gutters and slabs have a colour of their own, 'walk_concrete'. 'concrete' is left for barriers, footings and plinths.
     'white':'ebe6e1','curb':'9e9586','walk_concrete':'9a9286','gravel':'958e82','yellow':'deab71','steel':'616c73','tactile':'aa7781',
@@ -62,40 +64,20 @@ palette = {
     'weathered_wood':'6b5546','deck_board':'9a8a7a',
     # Denim blue shop flat at (33.2,139-151), measured against its white window casing.
     'shop_blue':'637e9b',
-    # Faded townscape print on facade_003, each tone measured against the white areas of the same print.
+    # Printed tones of labels, signs and sheets.
     'print_rose':'9b6870',
     'print_cream':'daccc0',
-    'print_blue':'7d99b0',
     'print_sky':'7f98b1',
-    'print_deep':'3b4a5c',
-    'print_haze':'a6b5c1',
     'print_pale':'becdd6',
-    'print_yellow':'d6d390',
-    'print_mint':'6eaaa2',
     'print_door':'9a426e',
     'print_glass':'525259',
     'print_black':'3b3538',
     'print_ink':'70777f',
     'print_stone':'b0aab0',
     'print_slate':'858a95',
-    'print_tan':'a0837c',
-    'print_awning':'565261',
-    'print_poster':'c7b4be',
-    'print_sign':'875b5f',
-    'print_mauve':'72626c',
-    'print_taupe':'998a96',
-    'print_umber':'684d54',
-    'print_teal':'85a0ac',
-    'print_curtain':'939cab',
-    'print_shingle':'a9aab4',
-    'print_peach':'d3bcba',
-    'print_navy':'5f708f',
-    'print_valance':'42475a',
     'print_ivory':'d6d7cf',
-    'print_white':'dfdfdf',
     # Paint of the yellow lines: 'yellow' is the old, pale tone, also on the gate post and the crash cushion. Rows in layout/markings.json.
     'yellow_bright':'f0c757','yellow_deep':'e29c42','yellow_pale':'eac297',
-    'print_leaf':'80a888',
     # Bronze tint of the bus shelter panes. finish.py lists how much of the light it stops.
     'glass_bronze':'59452c',
     # Yellow plastic of the sand barrels, bollard sleeve and snowmaker. 'yellow' is worn road paint.
@@ -154,13 +136,18 @@ palette = {
     # cast_iron: set by render against photo in 38 July views, because the relief darkens it; a ratio read in photos alone gives a wrong value.
     # collar: the concrete round covers in the ground, from 12 of them against their iron, clean concrete and asphalt. shaft: the dark below grates.
     'sealer':'352c30','crack':'3d352e','joint':'5d5751','joint_light':'bcb7ad','cast_iron':'6d4f43','collar':'a2947b','shaft':'151413','stain':'7a6955','tape':'716c67',
-    # Painting on the water tower, measured against its white in July: sky, clouds with their brush strokes, hills at the foot.
-    'tower_blue':'589dcb','tower_cloud':'e4e6e4','tower_shade':'a8bad7','tower_hill':'24603f','tower_field':'56b32f',
+    # Painting on the water tower, measured against its white in July: sky, clouds with their brush strokes. The hills at the foot, dark and light,
+    # are measured against the blue above them and against sunlit asphalt.
+    'tower_blue':'589dcb','tower_cloud':'e4e6e4','tower_shade':'a8bad7','tower_hill':'274d42','tower_field':'339067',
     # Nuts below the lid of the junction box, against its shaded side in July.
     'brass':'a9984e',
     # Columns, base covers and arms of the street lamps, against the concrete of the footing of lamp 11 and the sunlit radio boxes of lamps 7, 9 and 30 in July:
     # 'iron' has only 0.7 of their light.
     'lamp_column':'313234',
+    # Boards round the door and the windows of the yard office, against the door leaf and the siding in the shade, N24 g12706/2, g12711/4, and July g4334/0.
+    'casing_grey':'c9c1b7',
+    # Plants in the town planters: photo against render in five July views, each against the sunlit side of the pot (single views differ by 30 %). petal_cream by eye.
+    'leaf_planter':'5a7c4b','leaf_planter_yellow':'dac24b','petal_orange':'ee8c0a','petal_purple':'8e3a96','petal_cream':'f2e2a2',
     # Measured in July against white devices in the same picture: the square bases of signal posts (the access points on the lamp columns are 'cast_grey'), the cylinder antenna of
     # bridge_se, the small boxes of the two west posts, the cabinets and the small cast boxes on signal posts,
     # and the network cable on the post east_sw.
@@ -254,6 +241,7 @@ class Instance:
         self.start = Vector(xyz)
         self.inv = Matrix.Rotation(-yaw,3,'Z')
         self.parts = defaultdict(lambda: ([],[]))
+        self.prints = {}        # places on a print sheet, one (u, v) for each vertex of a part
         self.smooth = set()     # labels of rolled or cast parts, shaded round except at sharp edges
 
     @classmethod
@@ -264,6 +252,7 @@ class Instance:
         obj.path=path
         obj.inv=Matrix.Identity(3)
         obj.parts=defaultdict(lambda: ([],[]))
+        obj.prints={}
         obj.sources={}
         obj.smooth=set()
         return obj
@@ -277,6 +266,13 @@ class Instance:
         n = len(v)
         f.extend(tuple(n+i for i in face) for face in faces)
         v.extend(verts)
+
+    def picture(self, label, sheet, verts, faces, uv, path=None):
+        """Faces that show a part of a print sheet (prints.py). uv: place on the sheet for each vertex, 0 to 1, from its lower left corner."""
+        if len(uv) != len(verts):
+            raise ValueError(f'{self.obj.name}: {len(verts)} vertices, {len(uv)} places on {sheet}')
+        self.add(label,sheet,verts,faces,path)
+        self.prints.setdefault((path or self.path,label,sheet),[]).extend(tuple(q) for q in uv)
 
     def box(self, label, mat, pos, size, rot=None, path=None):
         x,y,z = Vector(size)/2
@@ -359,6 +355,9 @@ class Instance:
             local = pts-origin
             digest = hashlib.blake2b(np.round(local*1e6).astype('<i8').tobytes(),digest_size=20)
             digest.update(repr(f).encode())
+            uv = self.prints.get((path,label,mat))
+            if uv is not None:
+                digest.update(np.round(np.array(uv)*1e6).astype('<i8').tobytes())
             key = (label,made,digest.digest())
             mesh = mesh_library.get(key)
             if mesh is None:
@@ -370,6 +369,9 @@ class Instance:
                     mesh.shade_smooth()
                     mesh.set_sharp_from_angle(angle=.61)
                 mesh.update()
+                if uv is not None:
+                    place = np.array(uv,'f')[[i for face in f for i in face]]
+                    mesh.uv_layers.new(name='Print').data.foreach_set('uv',place.ravel())
                 uv_map(mesh)
                 mesh.materials.append(materials[made])
                 mesh_library[key] = mesh
@@ -381,3 +383,4 @@ class Instance:
                 child.location = origin
             child['source'] = self.sources[path,label,mat]
         self.parts.clear()
+        self.prints.clear()

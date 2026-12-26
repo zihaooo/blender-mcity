@@ -112,7 +112,7 @@ def layer(path, part, evergreen):
 
 
 def traced(name, row):
-    """Fields of a tree with limbs from the November photos, in the size its kind is grown at."""
+    """Fields of a single tree in the size its kind is grown at: limbs from the November photos, crown outline from the July photos."""
     file = LIMBS/f'{name}.json'
     if not file.exists():
         return None
@@ -124,7 +124,14 @@ def traced(name, row):
     # MAP offsets to the unscaled model. The limbs are scaled to the July height, so that their leaves end at the July crown.
     turn = np.array([[c, -d, 0], [d, c, 0], [0, 0, 1]])/[k, k, data['height']/s['height']]
     limbs = [dict(length=l['length']/k, line=np.array(l['line']) @ turn) for l in data['limbs']]
-    return dict(data.get('fit', {}), traced=limbs)
+    own = dict(data.get('fit', {}))
+    if limbs:
+        own['traced'] = limbs
+    if 'outline' in data:                                            # July crown in metres and MAP directions, see growth.Outline
+        up = height/s['height']
+        own['views'] = [(a-yaw, [(z/up, l/k, r/k) for z, l, r in rows]) for a, rows in data['outline']]
+        own.setdefault('cut', .03)
+    return own
 
 
 def tint(leaf, x, y):

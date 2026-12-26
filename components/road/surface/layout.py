@@ -11,13 +11,15 @@ import shapely as sh
 from shapely.ops import substring
 
 from mcity import ROOT
+from mcity.ground import cover_spots, share as spot_share
 from components.road.sidewalk.layout import PLAN, crossings
-from components.road.surface.edges import DATA, STEP, knots, levels, lowered, stations, thin, trace
+from components.road.surface.edges import DATA, STEP, TOP, knots, levels, lowered, stations, thin, trace
 from components.terrain.ground.beds import layers as loose_ground
 
 LAYOUT = json.loads((ROOT / 'layout/roads.json').read_text())
 SITE = sh.box(-73, -74, 225, 400)
 CURB = .115    # standard height of a curb top above the gutter joint
+WALK = 1.       # length over which a walk goes from the measured height of the curb to its own
 
 
 def curve(points):
@@ -185,8 +187,11 @@ def slab_folds():
 
 
 def curb_scale(xy, walks):
-    """Vertex factors of the curbs with a measured height. On a median the whole top follows the curb."""
+    """Vertex factors of the curbs with a measured height. On a median the whole top follows the curb. A walk behind a curb that was measured
+    at its joints (fitted/curb_section.json) meets it at its height and has its own again after WALK metres; behind the others the curb keeps
+    the standard height."""
     factor = np.ones(len(xy))
+    paved = np.flatnonzero(sh.contains_xy(walks, *xy.T))
     for name, line in outlines().items():
         item = DATA['rings'].get(name, {})
         if 'height' in item or 'ends' in item:
@@ -194,12 +199,52 @@ def curb_scale(xy, walks):
             edge = trace(name, line)
             whole = name.startswith('median') or name == 'refuge'
             tall = knots(item.get('height', [[0, CURB]]), s, line.length)
-            if not whole:
+            if not whole and 'fall' not in item:
                 tall = gaussian_filter1d(np.where(sh.contains_xy(walks, *edge['behind'].T), CURB, tall), .3/STEP, mode='wrap')
             tall = lowered(item.get('ends', []), s, tall)
             mine = sh.contains_xy((edge['area'] if whole else edge['curb']).buffer(.02), *xy.T)
             factor[mine] = tall[cKDTree(ring).query(xy[mine])[1]]/CURB
+            if not whole and 'fall' in item:
+                near = paved[~mine[paved]]
+                near = near[np.isfinite(cKDTree(edge['back']).query(xy[near], distance_upper_bound=WALK+TOP)[0])]
+                share = np.clip(1-sh.distance(edge['curb'], sh.points(xy[near]))/WALK, 0, 1)
+                factor[near] = 1+(tall[cKDTree(ring).query(xy[near])[1]]/CURB-1)*share
     return factor
+
+
+def measured(full):
+    """The rings whose curb was measured at its joints (fitted/curb_section.json), with the share of that section at every station: 1 along the
+    street, less where the curb goes down to a ramp or path, 0 at a free end. full: function that gives the share of the full height at a point."""
+    for name, line in outlines().items():
+        item = DATA['rings'].get(name, {})
+        if 'fall' in item:
+            edge, (s, _, _) = trace(name, line), stations(line)
+            share = full(edge['behind'])*edge['raised']
+            if not edge['raised'].all():
+                flat = s[~edge['raised']]
+                share *= np.clip(cKDTree(np.r_[flat-line.length, flat, flat+line.length][:, None]).query(s[:, None])[0]/WALK, 0, 1)
+            yield name, item, s, edge, share
+
+
+def level_curbs(xy, ground, full, still):
+    """What to add to the ground at every point so that gutter and curb are level across the street, at the height of the gutter's joint with
+    the road. Behind the curb it runs out over WALK metres. still: points of roads and gravel, which stay."""
+    rise = np.zeros(len(xy))
+    for _, _, s, edge, share in measured(full):
+        joint, back, away = edge['line'], edge['back'], edge['away']
+        at_joint = ground(joint)
+        step = share*(at_joint-ground(back))
+        on = sh.contains_xy(edge['gutter'].union(edge['curb']).buffer(.003), *xy.T)
+        k = cKDTree(joint[edge['raised']]).query(xy[on])[1]
+        k = np.flatnonzero(edge['raised'])[k]
+        rise[on] = share[k]*(at_joint[k]-ground(xy[on]))
+        near, k = cKDTree(back).query(xy, distance_upper_bound=WALK)
+        there = np.flatnonzero(np.isfinite(near) & ~on & ~still)
+        there = there[((xy[there]-back[k[there]])*away[k[there]]).sum(1) > 0]
+        rise[there] = step[k[there]]*(1-near[there]/WALK)
+    for spot in cover_spots():                                 # beside a cover the height is measured as it is
+        rise *= 1-spot_share(spot, xy)
+    return rise
 
 
 def curb_lines():
@@ -229,13 +274,14 @@ def curb_share(xy, snap=.003):
     return share
 
 
-def sunk(xy, share, snap=.003):
-    """How far every point of gutter and curb lies below its usual height in the hollows at the inlets: nothing at the joint and at the
-    top of the curb, the measured depth at the foot. share: see curb_share()."""
-    depth = np.zeros(len(xy))
+def sunk(xy, share, full, snap=.003):
+    """How far every point of gutter and curb lies below its usual height, because the gutter falls to the foot of the curb and more so at the
+    inlets: nothing at the joint and at the top of the curb, the measured depth at the foot. share: see curb_share(); full: see measured()."""
+    depth, falls = np.zeros(len(xy)), {name: part for name, _, _, _, part in measured(full)}
     for name, line in outlines().items():
-        runs = [run['depth'] for run in DATA['rings'].get(name, {}).get('sunk', [])]
-        if not runs:
+        item = DATA['rings'].get(name, {})
+        runs = [run['depth'] for run in item.get('sunk', [])]
+        if not runs and 'fall' not in item:
             continue
         edge = trace(name, line)
         s, ring, _ = stations(line)
@@ -245,9 +291,11 @@ def sunk(xy, share, snap=.003):
         joint, foot = (sh.distance(sh.boundary(edge[k]), points) for k in ('joint', 'area'))
         inside = sh.contains_xy(edge['curb'].buffer(snap), *xy[mine].T)
         part = np.where(inside, 1-share[mine], joint/np.maximum(joint+foot, 1e-9))
+        if 'fall' in item:
+            depth[mine] = part*(knots(item['fall'], s)*falls[name])[cKDTree(ring).query(xy[mine])[1]]
         for run in runs:
             here = (at >= run[0][0]) & (at <= run[-1][0])
-            depth[mine[here]] = part[here]*knots(run, at[here])
+            depth[mine[here]] = np.maximum(depth[mine[here]], part[here]*knots(run, at[here]))
     return depth
 
 
@@ -303,7 +351,7 @@ def surfaces():
     for idx, (x,y,dx,dy) in enumerate(LAYOUT['intersections']):
         layers[f'intersection_{idx:02}'] = sh.box(x-dx,y-dy,x+dx,y+dy).intersection(pavement)
     layers['pad_office'] = yard
-    layers['bridge'] = sh.box(*LAYOUT['bridge']).intersection(pavement)
+    layers['bridge'] = sh.Polygon(LAYOUT['bridge']).intersection(pavement)
     layers['crossing'] = sh.Polygon([(-25,132.3),(-25,136),(-11,133.8),(-11,130.1)]).intersection(pavement)
     for which, item in [('north',north),('south',south)]:
         layers['roundabout_'+which] = disk(item['centre'],item['edge']).intersection(pavement)

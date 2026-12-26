@@ -124,8 +124,6 @@ def add(k, x, y, z, w):
     if 0 < room < clear:
         (a, b), (c, d) = foot.coords
         x, y = a+(c-a)/room*clear, b+(d-b)/room*clear
-    if k in ('thicket', 'olive') and sh.distance(track, sh.Point(x, y)) < 11:
-        k += '_near'
     rows.append([k, int(rng.integers(1, 3)), round(float(x), 1), round(float(y), 1), round(float(z), 1), round(w, 1), int(rng.integers(0, 360))])
 
 

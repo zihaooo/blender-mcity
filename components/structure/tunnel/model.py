@@ -93,8 +93,9 @@ def banner(o):
               holes=[[(u,v+down) for u,v in hole] for hole in holes],**face)
     print_on('banner','banner',.004,[(18.13,4.65),(16.31,4.65),(12.73,2.88),(11.62,2.68),(12.35,1.21),
                                     (13.0,1.28),(14.54,2.68),(18.15,2.71)],depth=.004)
+    # The folds lie outside the sheet as a whole.
     for a,b in (((16.0,4.36),(12.75,2.72)),((15.4,3.85),(12.8,2.35)),((14.9,3.2),(12.9,1.8))):
-        o.beam('banner_fold','banner',(a[0],-FACE-.012,a[1]+down),(b[0],-FACE-.03,b[1]+down),.05,.07)
+        o.beam('banner_fold','banner',(a[0],-FACE-.029,a[1]+down),(b[0],-FACE-.031,b[1]+down),.05,.07)
     def oval(x,z,w,h):
         return [(x+w/2*cos(i*pi/24),z+h/2*sin(i*pi/24)) for i in range(48)]
     x = .0085
@@ -229,7 +230,8 @@ def tunnel():
             sheet(o,'cladding','zinc',polygons,(0,-k*.0015,0))
         for x in frames:
             top = roof(x)-.02
-            o.box('seam','zinc',(x+.117,k*(FACE-.062),(low+top)/2),(.083,.0015,top-low))
+            # The strip closes the whole gap from behind: no light falls past the column into the tunnel.
+            o.box('seam','zinc',(x+.0895,k*(FACE-.062),(low+top)/2),(.138,.0015,top-low))
             for v in (.0215,.1485):
                 o.box('seam','zinc',(x+v,k*(FACE-.030),(low+top)/2),(.003,.062,top-low))
         # Flat strips around the portals: one leg covers the open folds, the other lies on the side sheet.

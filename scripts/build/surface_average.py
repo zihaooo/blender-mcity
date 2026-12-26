@@ -18,7 +18,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/build')]
-from mcity.blender import parts
+from mcity.blender import finish, parts
 from mcity.blender.common import cycles
 import build
 from components.road.surface import look
@@ -35,7 +35,7 @@ def main():
     scene = bpy.context.scene
     cycles(scene)
     parts.make_collections(scene)
-    build.PALETTE.update(parts.palette)
+    build.PALETTE.update({**parts.palette, **finish.COLOURS})
     parts.materials.update({name: build.material(name) for name in build.PALETTE})
     build_surfaces()
     plan = look.settings()

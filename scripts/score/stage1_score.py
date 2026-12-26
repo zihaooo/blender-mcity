@@ -325,8 +325,12 @@ def basis(opts, summary, kinds, scored, colours):
             with np.load(opts.triangles) as f:
                 beyond = having('background')
                 far = np.array([family(n) in beyond for n in f['asm']])
-                p, q, r = (f['v'][f['t'][:, k]] for k in range(3))
-                total = (np.linalg.norm(np.cross(q-p, r-p), axis=1)/2)[~far[f['a']]].sum()
+                v, t = f['v'], f['t'][~far[f['a']]]
+                size = np.empty(len(t))
+                for k in range(0, len(t), 10**7):   # all corners at once do not fit into the memory
+                    p, q, r = (v[t[k:k+10**7, c]] for c in range(3))
+                    size[k:k+10**7] = np.linalg.norm(np.cross(q-p, r-p), axis=1)/2
+                total = size.sum()
             out['Surface kind'] += f", {kinds['all']['area_m2']/total:.0%} of all faces"
     part = sum(number(colours[m], 'area_m2') for m in scored)
     out['Base colour'] = f'{len(scored)} materials of {len(colours)}, {part/seen:.0%} of the visible area with a plain colour'

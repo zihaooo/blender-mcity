@@ -86,11 +86,31 @@ def turn(kind):
     return scale(tool,-1,1,origin=(0,0)) if kind.startswith('right') else tool
 
 
-def railway(ahead=0.):
+# Arrows measured one by one, on seven July photos laid flat on the road: the two wings differ, and the bend is wider than the shaft.
+# tip (x, y), half width of the head on both sides, length from tip to wings, how far each wing stands behind the base; half width of the
+# shaft (inner, outer side) and of the bend at the head; the shaft below the start of the bend at (.78, -.235).
+MEASURED = dict(left_west_street=dict(tip=(-.925, .66), wings=(.774, .696), length=.88, back=(.023, -.010), shaft=(.158, .155), bend=(.278, .230), end=.747))
+
+
+def measured(kind):
+    m = MEASURED[kind]
+    x, y, r = .78, -.235, .89
+    (inner, outer), (thin, thick), (left, up), base = m['shaft'], m['bend'], m['tip'], m['tip'][0]+m['length']
+    theta = np.linspace(0, np.pi/2, 19)
+    unit, start = np.c_[np.cos(theta), np.sin(theta)], [x-r, y]
+    arc = sh.Polygon(np.vstack([start+unit*[r+outer, r+thick], start+unit[::-1]*[r-inner, r-thin]]))
+    stem = sh.box(x-inner, y-m['end'], x+outer, y+.005)
+    head = sh.Polygon([(left, up), (base+m['back'][0], up+m['wings'][0]), (base, up), (base+m['back'][1], up-m['wings'][1])])
+    neck = sh.Polygon([(x-r+.02, y+r-thin), (x-r+.02, y+r+thick), (base-.05, y+r+thick), (base-.05, y+r-thin)])
+    return sh.union_all([arc, stem, neck, head]).simplify(.0001)
+
+
+def railway(ahead=0., bars=((0, 0), (0, 0)), ends=((-3.015, 3.015), (-3.015, 3.015))):
     # Bars have flat ends across the lane. Both R's face approaching traffic. ahead: how far they stand in front of the middle.
-    def crossing(sign):
-        a,b = sign*.998,sign*1.018
-        return sh.Polygon([(a-.186,-3.015),(a+.186,-3.015),(-b+.186,3.015),(-b-.186,3.015)])
+    # bars: how far the two bars lie beside their usual place, x and y; ends: where they begin and stop along the lane.
+    def crossing(sign,near,far):
+        a,b = (sign*(.998-2.016*(y+3.015)/6.03) for y in (near,far))
+        return sh.Polygon([(a-.186,near),(a+.186,near),(b+.186,far),(b-.186,far)])
 
     bowl = perimeter([[-.14,-.87],[-.14,.87],[.012,.87],[.14,.87,.14,.403],
                       [.14,.107,.033,-.016],[.15,-.87],[.066,-.87],[-.04,-.081],
@@ -98,7 +118,7 @@ def railway(ahead=0.):
     hole = perimeter([[-.065,.66],[-.004,.66],[.065,.66,.065,.403],
                       [.065,.125,-.004,.125],[-.065,.125]])
     r = bowl.difference(hole)
-    return sh.union_all([crossing(-1),crossing(1),translate(r,-1.03,ahead),translate(r,1.03,ahead)])
+    return sh.union_all([translate(crossing(-1,*ends[0]),*bars[0]),translate(crossing(1,*ends[1]),*bars[1]),translate(r,-1.03,ahead),translate(r,1.03,ahead)])
 
 
 def target():
@@ -155,10 +175,12 @@ def stencil(kind):
         return through(2.90)
     if kind in ('left','left_long','right','right_town','combined','combined_town'):
         return turn(kind)
+    if kind in MEASURED:
+        return measured(kind)
     if kind == 'rail':
         return railway()
     if kind == 'rail_ahead':
-        return railway(.28)
+        return railway(.28, ((.037, -.013), (-.014, -.005)), ((-2.93, 2.97), (-3.115, 2.985)))      # laid by hand; July photos
     if kind == 'accessible':
         return accessible()
     if kind == 'cyclist':

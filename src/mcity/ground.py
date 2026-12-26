@@ -62,9 +62,9 @@ def corrections():
 
 
 def road_grade():
-    """Measured correction under the roads, gravel and walks, a cubic spline on a 1 m grid: the fit of road_grade.py and what paving_grade.py adds."""
+    """Measured correction under the roads, gravel and walks, a cubic spline on a 1 m grid: the fit of road_grade.py and what paving_grade.py and edge_grade.py add."""
     parts = []
-    for name in ('road_grade', 'paving_grade'):
+    for name in ('road_grade', 'paving_grade', 'edge_grade'):
         data = json.loads((ROOT/f'layout/fitted/{name}.json').read_text())
         x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
         field = np.zeros((len(y), len(x)))

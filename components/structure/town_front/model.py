@@ -3,6 +3,7 @@ import json
 from math import radians
 
 from components.structure.town_front.cladding import bar, sheet, trims
+from mcity.blender import prints
 from mcity.blender.parts import Instance, Matrix, Vector, angle, base, cos, ground, np, pi, placements, sin
 
 layout = json.loads((placements/'facades.json').read_text())
@@ -61,51 +62,79 @@ class Front(Instance):
                  [(3,2,1,0),(n,n+1,n+2,n+3),*[(j+i,j+(i+1)%4,j+(i+1)%4+4,j+i+4) for j in range(0,n,4) for i in range(4)]],path)
 
 
-def frame(o,x,width,bottom,top,plain,tall,backed=True):
+def brace(o,u,y,z,reach,bottom,size=(.069,.075),mat='metal'):
+    """Brace from the frame, at (y, z), down to a block on the ground, with a runner between block and wall."""
+    px,py,_=o.start+o.inv.transposed()@Vector((u,reach,0))
+    foot=ground(px,py)-o.start.z+.062
+    o.beam('runner','metal',(u,.14,bottom+.013),(u,reach+.11,foot),.082,.092)
+    o.beam('brace',mat,(u,y,z),(u,reach,foot),*size)
+    o.box('foot','plinth',(u,reach,foot-.072),(.196,.342,.149))
+    o.rod('pivot','zinc',(u-.055,reach,foot),(u+.055,reach,foot),.02,n=6)
+
+
+def rear(o,at,spec,start,end,bottom):
+    """What the photos show behind the flat from start to end: rows of facades.json, rears."""
+    z = lambda level: level-o.start.z
+    face = spec['face']
+
+    def pieces(rows):
+        for d0,d1,*rest in rows:
+            if min(d1,end)-max(d0,start)>.02:
+                yield (at(max(d0,start)),at(min(d1,end)),*rest)
+
+    def inside(ds):
+        return [at(d) for d in ds if start<=d<end]
+
+    for a,b,low,high,mat in pieces(spec['panels']):
+        panel(o,'back_panel',mat,a,b,z(low),z(high),face+.006,.012)
+    for a,b,level,high,mat,*behind in pieces(spec['rails']):
+        near = behind[0] if behind else 0.
+        panel(o,'rail',mat,a,b,z(level)-high/2,z(level)+high/2,face+near+.04,.04 if behind else .08)
+    for ds,low,high,wide,mat in spec['studs']:
+        for u in inside(ds):
+            o.box('stud',mat,(u,face+.055,z((low+high)/2)),(wide,.09,high-low))
+    for ds,low,high,wide,level,reach,mat in spec['posts']:
+        for u in inside(ds):
+            o.box('post',mat,(u,face+.15,z((low+high)/2)),(wide,.1,high-low))
+            brace(o,u,face+.18,z(level),reach,bottom,size=(.055,.055),mat=mat)
+    for a,b,level,boxes in pieces(spec['conduits']):
+        o.rod('conduit','zinc',(a,face+.115,z(level)),(b,face+.115,z(level)),.012,n=8)
+        for u in inside(boxes):
+            o.box('junction_box','aluminium',(u,face+.13,z(level)),(.1,.06,.1))
+
+
+def frame(o,x,width,bottom,top,plain):
     # Support feet follow the terrain behind the flats.
     mid=(bottom+top)/2
     height=top-bottom
-    if backed:
-        o.box('back','metal',(x,.036,mid),(width,.032,height))
-    mat='metal' if plain or tall else 'dark_ply'
-    for z in (np.linspace(bottom+.053,top-.049,5) if tall else [bottom+.053,top-1.021,top-.049]):
+    mat='metal' if plain else 'dark_ply'
+    for z in (bottom+.053,top-1.021,top-.049):
         o.box('girt',mat,(x,.0785 if plain else .091,z),(width,.103 if plain else .079,.089))
-    n=round(width/(.85 if tall else .61))
+    n=round(width/.61)
     for j in range(n+1):
         u=x+(.5-j/n)*(width-.071)
         o.box('stud',mat,(u,.147,mid),(.061,.06,height))
-    count=round(width/(2.4 if tall else 1.94))
+    count=round(width/1.94)
     for j in range(count):
-        u=x+((j+.5)/count-.5)*width
-        reach=2.91 if tall else 1.78
-        px,py,_=o.start+o.inv.transposed()@Vector((u,reach,0))
-        foot=ground(px,py)-o.start.z+.062
-        o.beam('runner','metal',(u,.14,bottom+.013),(u,reach+.11,foot),.082,.092)
-        o.beam('brace','metal',(u,.145,top-.25),(u,reach,foot),.069,.075)
-        o.box('foot','plinth',(u,reach,foot-.072),(.196,.342,.149))
-        if tall:
-            o.beam('knee','zinc',(u,.133,mid),(u,reach,foot),.058)
-        o.rod('pivot','zinc',(u-.055,reach,foot),(u+.055,reach,foot),.02,n=6)
-    if tall:
-        # Each end closes with a narrow framed panel at a right angle.
-        for side in (-1,1):
-            u=x+side*(width/2-.04)
-            for v in (.7,1.38):
-                o.box('end_post','metal',(u,v,bottom+1.45),(.06,.06,2.9))
-            for z in (.05,1.45,2.88):
-                o.box('end_rail','metal',(u,.72,bottom+z),(.05,1.32,.06))
-            o.rod('end_brace','metal',(u,.1,bottom+.1),(u,1.36,bottom+1.42),.018,n=8)
-            o.rod('end_brace','metal',(u,1.36,bottom+1.48),(u,.1,bottom+2.85),.018,n=8)
+        brace(o,x+((j+.5)/count-.5)*width,.145,top-.25,1.78,bottom)
 
 
 def panel(o,label,mat,u0,u1,z0,z1,y,depth):
     o.box(label,mat,((u0+u1)/2,y,(z0+z1)/2),(u1-u0,depth,z1-z0))
 
 
+def pictured(o,label,name,a,b,low,high,y,depth):
+    """Board whose front, at y, is a panel of the print sheet of the shop windows (scripts/measure/prints.py)."""
+    spot = prints.spot('window_print',name)
+    ring = ((a,low,0,0),(b,low,1,0),(b,high,1,1),(a,high,0,1))
+    o.picture(label,'window_print',[(u,v,w) for v in (y,y+depth) for u,w,*_ in ring],
+              [(0,1,2,3),(7,6,5,4),*[(i+4,(i+1)%4+4,(i+1)%4,i) for i in range(4)]],[spot(*q[2:]) for q in ring*2])
+
+
 def opening(o,at,z,row):
-    """Flat casing around a pane. The flats have no projecting sills."""
-    d0,d1,low,high,kind,trim,lit = row[:7]
-    header = row[7] if len(row)>7 else ''
+    """Flat casing around a pane. The flats have no projecting sills. The last field names the header, or the panel of a picture."""
+    d0,d1,low,high,kind,trim,lit,*more = row
+    header = more[0] if more else ''
     a,b,low,high = at(d0),at(d1),z(low),z(high)
     door = 'door' in kind or kind=='double'
     if lit:
@@ -125,7 +154,12 @@ def opening(o,at,z,row):
         for (u,w),(v,s) in zip(rise,rise[1:]):
             o.add('header',trim,[(q,y,h) for y in (-.055,-.02) for q,h in ((u,high+.03),(v,high+.03),(v,s),(u,w))],
                   [(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)])
-    panel(o,'pane','sign_ink' if kind in ('door','double') else 'window',a,b,low,high,-.024,.012)
+    if kind.startswith('picture'):
+        pictured(o,'pane',header,a,b,low,high,-.034,.016)
+        if trim=='shop_slate':
+            panel(o,'strip','trim',a-.02,b+.02,high,high+.04,-.032,.032)
+    else:
+        panel(o,'pane','sign_ink' if kind in ('door','double') else 'window',a,b,low,high,-.024,.012)
     if kind=='double':
         # Two dark leaves in a wooden frame.
         mid = (a+b)/2
@@ -133,12 +167,6 @@ def opening(o,at,z,row):
             panel(o,'leaf_frame','ochre',u,u+(.15 if u==mid-.075 else .1),low,high,-.033,.01)
         for w in (low,high-.09):
             panel(o,'leaf_frame','ochre',a,b,w,w+.09,-.033,.01)
-    elif kind.startswith(('poster','print')):
-        panel(o,'graphic','window_back',a+.02,b-.02,low+.02,high-.02,-.033,.006)
-        if kind=='poster_door':
-            panel(o,'strip','vermilion',a+.02,b-.02,low+.83,low+1.14,-.038,.006)
-        elif kind=='poster':
-            panel(o,'strip','vermilion',a+.02,b-.02,low+.02,low+.32,-.038,.006)
     elif kind=='door':
         o.box('pull','zinc',(b-.07,-.05,low+1),(.03,.045,.22))
 
@@ -174,33 +202,105 @@ def shade(o,at,z,row):
           *[(j+i,j+(i+1)%n,j+n+(i+1)%n,j+n+i) for j in range(0,m-n,n) for i in range(n)]])
 
 
-def flat(o,label,mat,shape,layer):
-    """Printed shape in front of the wall, one step per layer. The outline runs counter-clockwise as seen."""
-    y,n = -.004-.006*layer,len(shape)
-    o.add(label,mat,[(q,y+k,w) for k in (-.0025,.0025) for q,w in shape],
-          [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i+n,(i+1)%n+n,(i+1)%n,i) for i in range(n)]])
+class Cloth:
+    """The printed cloth of the tall front: its outline and folds come with its picture. Distances from the west end."""
+    def __init__(self,sheet='front_print',panel='front'):
+        plan = json.loads((placements/'prints.json').read_text())[sheet]['panels'][panel]
+        folds = json.loads((prints.FOLDER/f'{panel}_folds.json').read_text())
+        self.sheet,self.spot = sheet,prints.spot(sheet,panel)
+        (a,b),(self.low,self.high) = plan['line'],plan['height']
+        self.length = (Vector(b)-Vector(a)).length
+        self.lines = np.array(plan['foot']).T,np.array(plan['top']).T
+        self.step,self.folds = folds['step'],np.array(folds['rows'])*1e-4
+        loose = np.array(layout['historic']['loose']).T
+        self.start = lambda z: np.interp(z,loose[0],loose[1])
+        self.reach = lambda z: np.interp(z,loose[0],loose[2])
+
+    def fold(self,d,z):
+        """How far a fold stands out to the street."""
+        i,j = d/self.step,(z-self.low)/self.step
+        a,b = int(i),int(j)
+        if a+1>=self.folds.shape[1] or b+1>=self.folds.shape[0]:
+            return 0.
+        i,j,f = i-a,j-b,self.folds
+        return (1-j)*((1-i)*f[b,a]+i*f[b,a+1])+j*((1-i)*f[b+1,a]+i*f[b+1,a+1])
+
+    def place(self,d,z):
+        """Place on the picture."""
+        return self.spot(d/self.length,(z-self.low)/(self.high-self.low))
 
 
-def printed(o,length,bottom,top):
-    """Two-storey townscape printed on a flat. Keep its relief shallow."""
-    z = lambda level: level-o.start.z
-    u = lambda d: length/2-d      # the layout counts from the east end
+def cloth(o):
+    """The print in front, and the dark rear side of the cloth behind it and round its edges."""
+    c = Cloth()
+    fine = (c.folds.shape[1]-1)*c.step
+    ds = [*np.arange(0,fine-.01,c.step),*np.linspace(fine,c.length,round((c.length-fine)/.5)+1)]
+    n,m = len(ds),round((c.high-c.low)/c.step)
+    front,places = [],[]
+    for j in range(m+1):
+        for d in ds:
+            low,high = (np.interp(d,*line) for line in c.lines)
+            z = low+(high-low)*j/m
+            d += c.start(z)*max(0,1-d)      # the first metre gives way where the edge hangs loose
+            front.append((d-c.length/2,-c.fold(d,z),z-o.start.z))
+            places.append(c.place(d,z))
+    o.smooth.add('print')
+    o.picture('print',c.sheet,front,[(k,k+1,k+n+1,k+n) for j in range(m) for k in range(j*n,j*n+n-1)],places)
+    # The rear side: foot and top of every column, and all rows of the two end columns.
+    at,verts = {},[]
+    for y in (None,.022):
+        for k,(x,q,z) in enumerate(front):
+            j,i = divmod(k,n)
+            if i in (0,n-1) or j in (0,m):
+                at[y is None,j,i] = len(verts)
+                verts.append((x,q if y is None else y,z))
+    f,r = (lambda j,i: at[True,j,i]),(lambda j,i: at[False,j,i])
+    o.add('back','metal',verts,
+          [*[(r(0,i),r(m,i),r(m,i+1),r(0,i+1)) for i in range(1,n-2)],
+           (r(0,1),*[r(j,0) for j in range(m+1)],r(m,1)),(r(0,n-2),r(m,n-2),*[r(j,n-1) for j in range(m,-1,-1)]),
+           *[(f(0,i),r(0,i),r(0,i+1),f(0,i+1)) for i in range(n-1)],*[(f(m,i),f(m,i+1),r(m,i+1),r(m,i)) for i in range(n-1)],
+           *[(f(j,0),f(j+1,0),r(j+1,0),r(j,0)) for j in range(m)],*[(f(j,n-1),r(j,n-1),r(j+1,n-1),f(j+1,n-1)) for j in range(m)]])
+    # Edge that was folded round the west end: loose in its lower part, still fast above.
+    rows = [(z,c.start(z),c.reach(z)) for z in np.linspace(layout['historic']['loose'][0][0],layout['historic']['loose'][-1][0],16)]
+    across = np.linspace(0,1,5)
+    edge = lambda e: [(d+e+.12*w*t*t-c.length/2,-w*t,z-o.start.z) for z,d,w in rows for t in across]
+    quads = [(k,k+1,k+6,k+5) for j in range(15) for k in range(j*5,j*5+4)]
+    o.smooth.add('edge')
+    o.picture('edge',c.sheet,edge(.004),[q[::-1] for q in quads],[c.place(d+w*t,z) for z,d,w in rows for t in across])
+    o.add('back','metal',edge(0.),quads)
+    fast = [(y,z) for y in (0,.08) for z in (rows[-1][0],np.interp(0,*c.lines[1]))]
+    o.picture('edge',c.sheet,[(-c.length/2-.004,y,z-o.start.z) for y,z in fast],[(0,1,3,2)],[c.place(*q) for q in fast])
+
+
+def scaffold(o,length):
+    """Wall of timber posts behind the cloth, held by long braces. Each brace rests on a prop, and a tie holds the prop to the wall."""
     data = layout['historic']
-    for d0,d1,low,high,mat,layer in data['print']:
-        panel(o,'print',mat,u(d1),u(d0),max(bottom,z(low)),min(top,z(high)),-.004-.006*layer,.005)
-    for d,half,sill,spring,frame,pane,hood in data['arches']:
-        def arch(r,low):
-            return [(u(d)-r,z(low)),(u(d)+r,z(low)),*[(u(d)+r*cos(a),z(spring)+r*sin(a)) for a in np.linspace(0,pi,13)]]
-        if hood:
-            flat(o,'arch',hood,arch(half+.16,spring-.05),1)
-        flat(o,'arch',frame,arch(half+.055,sill-.04),2)
-        flat(o,'arch',pane,arch(half,sill),3)
-    for d,level,r,mat,layer in data['discs']:
-        flat(o,'disc',mat,[(u(d)+r*cos(a),z(level)+r*sin(a)) for a in np.arange(20)*pi/10],layer)
-    for shape,mat,layer in data['shapes']:
-        shape = [(u(d),z(level)) for d,level in shape]
-        area = sum(p[0]*q[1]-q[0]*p[1] for p,q in zip(shape,shape[1:]+shape[:1]))
-        flat(o,'shape',mat,shape if area>0 else shape[::-1],layer)
+    z = lambda level: level-o.start.z
+    foot = lambda u,v: z(ground(*(o.start+o.inv.transposed()@Vector((u,v,0)))[:2])-.05)
+    top = Cloth().lines[1]
+    stations,each,girts = data['stations'],data['posts_per_bay'],data['girts']
+    last = len(stations)-1
+    wide = data['post_width']
+    row = np.interp(np.arange(last*each+1)/each,range(last+1),stations)-length/2
+    head = lambda u: z(np.interp(u+length/2,*top))-.012
+    for level in girts:
+        o.box('girt','wood',(0,.045,z(level)),(length-.02,.03,.05))
+    for u,v in zip(row[::each],[*row[each:-1:each],length/2]):
+        o.beam('girt','wood',(u,.045,head(u)-.02),(v,.045,head(v)-.02),.03,.04)
+    o.box('boards','dark_ply',(0,.032,z(sum(data['boards'])/2)),(length-.02,.014,data['boards'][1]-data['boards'][0]))
+    for k,u in enumerate(row):
+        low = foot(u,.1) if k%each==0 else z(girts[0])-.025
+        near,far = .05,.11
+        if k==last*each:    # stands beside the cloth, flush with it
+            u,wide = sum(data['last_post'])/2-length/2,data['last_post'][1]-data['last_post'][0]
+            near,far = -.006,.075
+        o.box('stud','wood',(u,(near+far)/2,(low+head(u))/2),(wide,far-near,head(u)-low))
+    brace,prop,tie = data['braces'],data['props'],data['ties']
+    for k,u in enumerate(row[::each]):
+        o.box('plate','oxide' if k==last else 'iron',(u,.15,z(brace['head'])),(.1 if k in (0,last) else .3,.1,.12))
+        o.rod('brace','metal',(u,.15,z(brace['head'])),(u,brace['reach'],foot(u,brace['reach'])),brace['size']/2)
+        o.rod('end_post','metal',(u,prop['reach'],foot(u,prop['reach'])),(u,prop['reach'],z(prop['top'])),prop['size']/2)
+        o.rod('end_rail','metal',(u,.1,z(tie['height'])),(u,prop['reach'],z(tie['height'])),tie['size']/2)
 
 
 def shingles(o,mat,u0,u1,z0,z1):
@@ -257,9 +357,9 @@ def shopfront(o,at,spec,sections,bottom,top,start):
                 shingles(o,mat,at(a),at(b),z(low),z(high))
             else:
                 panel(o,'band',mat,at(a),at(b),z(low),z(high),-.018,.036)
-    for label,d,level,size in spec['text']:
-        stand(d)
-        o.text(label,(at(d),-.045-o.out,z(level)),size,'white').rotation_euler.z=0
+    for d0,d1,low,high,name in spec.get('signs',[]):
+        stand((d0+d1)/2)
+        pictured(o,'sign',name,at(d0),at(d1),z(low),z(high),-.012,.012)
     for row in spec['shades']:
         stand(row[0])
         if any(mat=='shingle' and d0<row[0]<d1 and low<row[1]<high for d0,d1,low,high,mat in spec['bands']):
@@ -309,9 +409,17 @@ def facade(a,b,h,style,sections):
         w=end-start
         bottom=t-high+.08
         o.bend=bend and ([at(d) for d,*_ in bend],[f for _,f,_ in bend],[f for *_,f in bend],bottom,t)
+        if tall:
+            scaffold(o,length)
+            cloth(o)
+            break
         # The framing of a shop row stays 30 cm short of its open ends.
         lo,hi=(.3 if shop and here else 0. for here in (start==first,end==sections[-1][0]))
-        frame(o,x+(lo-hi)/2,w-lo-hi,bottom,t,plain,tall,tall)
+        behind=layout['rears'].get(o.obj.name)
+        if behind:
+            rear(o,at,behind,start,end,bottom)
+        else:
+            frame(o,x+(lo-hi)/2,w-lo-hi,bottom,t,plain)
         skin = EAST.get(color,color) if style=='east' else color
         if plain:
             # Ribbed steel sheet. The first high rib stands 5 cm from the start of each length.
@@ -329,8 +437,6 @@ def facade(a,b,h,style,sections):
                 boards(o,at,skin,start,end,bottom,t,GROOVES[end])
         start=end
     o.out,o.bend=0.,None
-    if tall:
-        printed(o,length,bottom,t)
-    elif shop:
+    if shop:
         shopfront(o,at,shop,sections,low,top,first)
     o.finish()

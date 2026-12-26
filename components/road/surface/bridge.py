@@ -11,8 +11,10 @@ from mcity.blender.parts import ROOT, ground, materials
 
 BARS = 48                       # along the road, .101 apart
 CELL = .094                     # between the cross bars
-JOINTS = (158.37,160.68,165.37,170.04,174.60)       # MAP y between two panels
-PAINTED = ((157.94,158.09),(170.13,170.27))         # MAP y of the lane lines across the grid: their paint lies on the bars
+# The grid is turned against the MAP axes. Its own frame: u across and v along the road, equal to MAP x and y at MIDDLE.
+MIDDLE = 92.0365,165.
+JOINTS = (158.37,160.68,165.37,170.04,174.60)       # v between two panels
+PAINTED = (((89.65,158.034),(94.39,157.988),.15),((89.68,170.165),(94.44,170.151),.14))     # MAP axis and width of the lane lines across the grid: their paint lies on the bars
 PAINT = .012                    # height of the paint on a bar; below it the sides are bare in the photos
 DEPTH, FLOOR = .05, .065        # bars, dark ground below their tops
 
@@ -40,12 +42,30 @@ def pit(o, surface, coords, faces, mask):
 
 def deck(o, surface, coords, faces, painted):
     """Grid over the open area. The road stays under painted faces, which lie on the bars."""
-    x0,y0,x1,y1=json.loads((ROOT/'layout/roads.json').read_text())['grate']
-    # Vertical seams are constraints in scripts/build/mesh.py. Select complete faces.
-    triangles=coords[faces,0]
+    corners=np.array(json.loads((ROOT/'layout/roads.json').read_text())['grate'])
+    along=(corners[2]+corners[3]-corners[0]-corners[1])/2
+    along/=np.linalg.norm(along)
+    across=np.array([along[1],-along[0]])
+    def plan(p):
+        d=np.asarray(p,float)[...,:2]-MIDDLE
+        return np.stack([MIDDLE[0]+d@across,MIDDLE[1]+d@along],-1)
+    def place(u,v):
+        return np.array(MIDDLE)+(u-MIDDLE[0])*across+(v-MIDDLE[1])*along
+    sides=plan(corners)
+    x0,x1=sides[[0,3],0].mean(),sides[[1,2],0].mean()
+    assert np.ptp(sides[[0,3],0])<.002 and np.ptp(sides[[1,2],0])<.002, 'the grate is not a rectangle'
+    # The long edges are constraints in scripts/build/mesh.py, up to its rounding. Select complete faces.
+    flat=plan(coords)
+    triangles=flat[faces,0]
     mask=(triangles.mean(1)>x0)&(triangles.mean(1)<x1)
-    assert triangles[mask].min()>=x0-1.e-5 and triangles[mask].max()<=x1+1.e-5
-    edges=np.concatenate([coords[faces[mask]][:,[a,b],:2] for a,b in((0,1),(1,2),(2,0))])
+    assert triangles[mask].min()>=x0-.003 and triangles[mask].max()<=x1+.003
+    edges=np.concatenate([flat[faces[mask]][:,[a,b]] for a,b in((0,1),(1,2),(2,0))])
+    # Each edge of a painted line as v = start + slope*u
+    lines=[]
+    for a,b,width in PAINTED:
+        (ua,va),(ub,vb)=plan(np.array([a,b]))
+        slope=(vb-va)/(ub-ua)
+        lines.append((va-slope*ua-width/2,va-slope*ua+width/2,slope))
     pit(o,surface,coords,faces,mask&~painted)
 
     def span(axis,value):
@@ -60,16 +80,19 @@ def deck(o, surface, coords, faces, painted):
     def rib(label,a,b,width,drop):
         """Bar whose top follows the road, with white paint on its top where a lane line crosses it. Crossing bars differ by a millimetre in height."""
         a,b=np.array(a,float),np.array(b,float)
-        rise=b[1]-a[1]
-        cuts=[(y-a[1])/rise for line in PAINTED for y in line] if abs(rise)>1.e-6 else []
+        cuts=[]
+        for low,high,slope in lines:
+            rise=(b[1]-a[1])-slope*(b[0]-a[0])
+            if abs(rise)>1.e-6:
+                cuts+=[(edge+slope*a[0]-a[1])/rise for edge in (low,high)]
         cuts=[0.,*sorted(t for t in cuts if 0<t<1),1.]
         for start,end in zip(cuts,cuts[1:]):
-            middle=a[1]+(start+end)/2*rise
-            white=PAINT if any(low<middle<high for low,high in PAINTED) else 0.
+            middle=a+(start+end)/2*(b-a)
+            white=PAINT if any(low<middle[1]-slope*middle[0]<high for low,high,slope in lines) else 0.
             n=max(1,int(np.ceil((end-start)*np.linalg.norm(b-a)/.55)))
             line=a+np.linspace(start,end,n+1)[:,None]*(b-a)
             for mat,top,height in (('white',0.,white),('zinc',white,DEPTH-white)):
-                points=[o.local((x,y,ground(x,y)+.004-drop-top-height/2)) for x,y in line]
+                points=[o.local((x,y,ground(x,y)+.004-drop-top-height/2)) for x,y in (place(*q) for q in line)]
                 if height:
                     for p,q in zip(points,points[1:]):
                         o.beam(label,mat,p,q,width,height)

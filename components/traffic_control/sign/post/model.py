@@ -7,7 +7,7 @@ from components.traffic_control.sign.guide.model import HEIGHT, IN, blade, brack
 from components.shared.panel.model import INK, panel
 from components.traffic_control.sign.warning.model import warning, cross_ahead, share
 from .strut import frame, stand, upright
-from .support import bolted, footing, grade, joint, lean, mount, nested, plate_top, seat, slide, telescoped, width
+from .support import bolted, coupled, crease, footing, grade, joint, lean, mount, nested, plate_top, seat, slide, telescoped, width
 
 
 def posted():
@@ -17,6 +17,7 @@ def posted():
     marks = {(x,y):q for x,y,q in site['sign_marks']}
     reds = {(x,y):red for x,y,red in site['faded_yields']}
     aside = {(x,y):d for x,y,d in site['plates_aside']}
+    creases = {(x,y):bend for x,y,bend in site['creased_plates']}
     # White inventory labels on the back: right and up from the plate centre, size.
     labels = {(x,y):q for x,y,*q in site['back_labels']}
     # Empty perforated uprights. top is their height above the bare ground.
@@ -25,7 +26,7 @@ def posted():
         if foot==['sleeve']:        # the post is gone
             footing(o,grade(o),.875*.0254,top-grade(o))
         else:
-            (bolted if foot==['bolted'] else mount)(o,top,width(x,y))
+            {'bolted':bolted,'coupled':coupled}.get(foot[0] if foot else '',mount)(o,top,width(x,y))
         if (x,y) in feet:
             lean(o,top,o.local(base(feet[x,y])))
         for x0,y0,h in site['post_antennas']:      # white stick on the open end of the post, with the cut cable at its cap
@@ -103,6 +104,8 @@ def posted():
             panel(o,'mark',mat,at,z,[(.001*u,.001*v) for u,v in outline],side,holes=[[(.001*u,.001*v) for u,v in h] for h in (holes[0] if holes else ())])
         if (x,y) in aside:
             slide(o,aside[x,y])
+        if (x,y) in creases:
+            crease(o,creases[x,y])
         # The post ends at the upper edge of its highest plate, or as measured on the back of the sign.
         end = plate_top(o)+ends.get((x,y),-.015)
         if kind=='children':

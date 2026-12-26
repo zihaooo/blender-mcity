@@ -21,6 +21,7 @@ from components.misc.steel_plate import steel_plates
 from components.vegetation.tree.model import foliage
 from components.utility.pole.utility_pole import poles
 from components.roadside_unit.cabinet.blue_cabinet import blue_cabinets
+from components.enclosure.gate.sliding_gate import far_gate
 from components.enclosure.gate.swing_gate import gates
 from components.misc.snow_maker import snow_maker
 from components.misc.covered_unit import covered_unit
@@ -61,6 +62,7 @@ def build():
     poles()
     blue_cabinets()
     gates()
+    far_gate()
     snow_maker()
     covered_unit()
     radios()

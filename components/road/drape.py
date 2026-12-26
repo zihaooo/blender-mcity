@@ -7,6 +7,7 @@ import numpy as np
 import shapely as sh
 
 from mcity import ROOT
+from components.road.lifts import PAINT, SINK
 from components.road.sidewalk.profile import height
 
 PAVED = ('segment', 'pad', 'intersection', 'roundabout', 'highway', 'crossing', 'sidewalk', 'curb')
@@ -23,6 +24,13 @@ def ground(kinds=PAVED):
     corners = s['xyz'][tri].astype(float)
     corners[:, :, 2] += height(data, np.repeat(s['delta'][keep][:, None], 3, 1), tri)
     return corners, sh.STRtree(sh.polygons(corners[:, :, :2])), names[s['ids'][keep]]
+
+
+@functools.lru_cache(4)
+def painted(kinds=PAVED):
+    """Which of these ground triangles carry a marking. The mesh follows the outlines of all markings."""
+    with np.load(ROOT/'work/site.npz') as s:
+        return s['paint_ids'][np.isin(s['ids'], [i for i, n in enumerate(s['names'].astype(str)) if n.startswith(kinds)])] >= 0
 
 
 def flat(shape):
@@ -45,7 +53,8 @@ def outside(triangles, values, holes):
 
 def drape(triangles, lift, values=None, kinds=PAVED):
     """triangles (n, 3, 2) in MAP metres, values (n, 3, k) at their corners (for example uv). Returns corner points (m, 3, 3) of the
-    pieces on the ground, their values (m, 3, k), and which triangle each piece came from. What lies beside the ground is left out."""
+    pieces on the ground, their values (m, 3, k), and which triangle each piece came from. What lies beside the ground is left out. A sheet
+    that belongs above the paint lies lower where there is none, see lifts.py."""
     corners, tree, _ = ground(kinds)
     triangles = np.asarray(triangles, float)
     values = np.zeros((len(triangles), 3, 0)) if values is None else np.asarray(values, float)
@@ -68,7 +77,8 @@ def drape(triangles, lift, values=None, kinds=PAVED):
         d = t[:, 1:]-t[:, :1]
         w = np.linalg.solve(np.swapaxes(d, 1, 2)[:, None].repeat(3, 1), (points-t[:, :1])[..., None])[..., 0]
         return np.concatenate([1-w.sum(2, keepdims=True), w], 2)
-    z = np.einsum('mpc,mc->mp', weights(corners[b[i]][:, :, :2]), corners[b[i]][:, :, 2])+lift
+    z = np.einsum('mpc,mc->mp', weights(corners[b[i]][:, :, :2]), corners[b[i]][:, :, 2])
+    z += lift-SINK*(lift > PAINT)*~painted(kinds)[b[i]][:, None]
     out = np.concatenate([points, z[..., None]], 2)
     e = points[:, 1:]-points[:, :1]
     keep = np.abs(e[:, 0, 0]*e[:, 1, 1]-e[:, 0, 1]*e[:, 1, 0]) > 2e-6     # smaller than 1 mm2: rounding could take their area away

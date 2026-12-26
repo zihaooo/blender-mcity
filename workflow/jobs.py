@@ -38,8 +38,8 @@ FIELDS = 'ended', 'name', 'kind', 'code', 'waited_s', 'ran_s', 'ram', 'ram_used'
 # GB of memory, GB of graphics memory, threads, percent of the GPU
 # Measured on scene v23 on 2026-12-24, with a margin; look at "history" when a scene has grown.
 KINDS = {
-    'render': dict(ram=11, vram=7, cpu=2, gpu=15, note='camera views at 32 samples; v28: up to 10.6 GB. Seven at once kept the GPU 92 % busy. With 4 samples or fewer give --gpu 5'),
-    'render_fine': dict(ram=11, vram=7, cpu=2, gpu=45, note='many samples (256): two of them fill the GPU, a third gains nothing. v27: 10 GB'),
+    'render': dict(ram=12, vram=7, cpu=2, gpu=15, note='camera views at 32 samples; v29: 10 to 12.4 GB. Seven at once kept the GPU 92 % busy. With 4 samples or fewer give --gpu 5'),
+    'render_fine': dict(ram=12, vram=7, cpu=2, gpu=45, note='many samples (256): two of them fill the GPU, a third gains nothing. v29: 12 GB'),
     'pass': dict(ram=16, vram=8, cpu=4, gpu=5, note='material_pass.py, render.py --assembly-pass. v24: normal and assembly 13.4 GB, material 9.6, sun 6 (give --ram 8)'),
     'triangles': dict(ram=24, vram=0, cpu=10, gpu=0, note='scene_triangles.py'),
     'distance': dict(ram=36, vram=0, cpu=6, gpu=0, note='completeness_distance.py'),
@@ -204,6 +204,9 @@ def run(opts):
         limit = job['ram']+max(2, job['ram']/4)
         # Maths libraries start one thread per core unless told otherwise. A script that sets its own number keeps it.
         few = {f'{k}_NUM_THREADS': str(max(1, int(job['cpu']))) for k in ('OPENBLAS', 'OMP', 'MKL', 'NUMEXPR')}
+        # NumPy asks for memory in pieces of 2 MB. When files fill the cache, the kernel must rearrange memory for each piece: a job then waited 70 %
+        # of its time (2026-12-26), and systemd-oomd kills whatever makes the user's programs wait more than 50 % for 20 s. Small pieces: 0 %.
+        few['NUMPY_MADVISE_HUGEPAGE'] = '0'
         bus = {**few, **os.environ, 'XDG_RUNTIME_DIR': os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')}
 
         def ready():
@@ -221,8 +224,10 @@ def run(opts):
                 now = used(job, machine()[1])
                 peak = {k: max(peak[k], now[k]) for k in peak}
         if code in (-9, 137):
-            print(f'[jobs] "{job["name"]}" was killed, most likely at its limit of {limit:.0f} GB (last seen at {peak["ram"]:.1f} GB). '
-                  'If so, ask for more with --ram.', file=sys.stderr, flush=True)
+            told = subprocess.run(['journalctl', '--user', f'--unit={job["id"]}.scope', '--output=cat', '--lines=20'], env=bus, capture_output=True, text=True).stdout
+            why = ('by systemd-oomd, because it waited for memory most of the time. More --ram does not help: use smaller arrays, or tell the resource manager'
+                   if 'systemd-oomd killed' in told else f'most likely at its limit of {limit:.0f} GB. If so, ask for more with --ram')
+            print(f'[jobs] "{job["name"]}" was killed (last seen at {peak["ram"]:.1f} GB), {why}.', file=sys.stderr, flush=True)
         sys.exit(code if code >= 0 else 128-code)
     finally:
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):

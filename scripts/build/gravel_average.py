@@ -19,7 +19,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(ROOT/'scripts/build')]
-from mcity.blender import parts
+from mcity.blender import finish, parts
 from mcity.blender.common import cycles
 from components.road.detail.dirt.model import linear
 from components.road.surface import gravel
@@ -33,7 +33,7 @@ def ground():
     from components.road.surface.model import build_surfaces
     bpy.ops.wm.read_factory_settings(use_empty=True)
     parts.make_collections(bpy.context.scene)
-    build.PALETTE.update(parts.palette)
+    build.PALETTE.update({**parts.palette, **finish.COLOURS})
     parts.materials.update({name: build.material(name) for name in build.PALETTE})
     build_surfaces()
 

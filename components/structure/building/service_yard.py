@@ -14,35 +14,36 @@ def frame(o, label, mat, x, y, z, w, h, bar, depth):
         o.box(label,mat,(x,y,z+s*(h-bar)/2),(depth,w-2*bar,bar))
 
 
-def sash(o, y, z, w, h, columns, rows):
+def sash(o, y, z, w, h, columns, rows, flat):
     """Glass with thin bars, `rows` and `columns` of panes."""
-    o.box('glass','window',(.03,y,z),(.012,w,h))
+    o.box('glass','window',(.03*flat,y,z),(.012*flat,w,h))
     for i in range(1,columns):
-        o.box('mullion','white',(.042,y+(i/columns-.5)*w,z),(.012,.016,h))
+        o.box('mullion','white',(.042*flat,y+(i/columns-.5)*w,z),(.012*flat,.016,h))
     for j in range(1,rows):
-        o.box('transom','white',(.042,y,z+(j/rows-.5)*h),(.012,w,.016))
+        o.box('transom','white',(.042*flat,y,z+(j/rows-.5)*h),(.012*flat,w,.016))
 
 
-def window(o, y, z, w, h, casing, panes, wide=1):
-    """Double-hung window: casing, frame and two sashes. `panes` = (columns, rows) of the upper and the lower sash."""
+def window(o, y, z, w, h, casing, panes, wide=1, flat=1.):
+    """Double-hung window: casing, frame and two sashes. `panes` = (columns, rows) of the upper and the lower sash.
+    flat: share of the usual depth in front of the wall, for one that is nearly level with it."""
     if casing:
-        frame(o,'casing','trim',.018,y,z,w,h,casing,.036)
+        frame(o,'casing','casing_grey',.018,y,z,w,h,casing,.036)
         w,h = w-2*casing,h-2*casing
-    frame(o,'frame','white',.027,y,z,w,h,.05,.054)
+    frame(o,'frame','white',.027*flat,y,z,w,h,.05,.054*flat)
     w,h = (w-.1-.06*(wide-1))/wide,(h-.1-.05)/2
     for k in range(wide):
         c = y+(k-(wide-1)/2)*(w+.06)
-        o.box('meeting_rail','white',(.034,c,z),(.05,w,.05))
+        o.box('meeting_rail','white',(.034*flat,c,z),(.05*flat,w,.05))
         if k:
-            o.box('mullion','white',(.034,c-w/2-.03,z),(.05,.06,2*h+.05))
+            o.box('mullion','white',(.034*flat,c-w/2-.03,z),(.05*flat,.06,2*h+.05))
         for s,(columns,rows) in zip((1,-1),panes):
-            sash(o,c,z+s*(h+.05)/2,w,h,columns,rows)
+            sash(o,c,z+s*(h+.05)/2,w,h,columns,rows,flat)
 
 
 def container(o, x, length, z, height, depth):
     """High-cube cargo container on its long side, doors at the south end."""
     y,top,back = length/2,z+height,x-depth
-    o.box('body','oxide',(x-depth/2,.03,z+height/2),(depth-.12,length-.14,height-.12))
+    o.box('body','oxide',(x-depth/2-.02,.03,z+height/2),(depth-.16,length-.14,height-.12))      # .1 m behind the front: room for the door
     for a in (x-.08,back+.08):
         for s in (-1,1):
             o.box('corner_post','oxide',(a,s*(y-.08),z+height/2),(.16,.16,height))
@@ -52,9 +53,9 @@ def container(o, x, length, z, height, depth):
     for q in (z+.08,top-.07):
         o.box('end_rail','oxide',(x-depth/2,-y+.05,q),(depth-.32,.1,.14))
         o.box('end_rail','oxide',(x-depth/2,y-.05,q),(depth-.32,.1,.14))
-    # Folded steel of the long side; only its foot shows below the siding.
+    # Folded steel of the long side; only its foot shows below the siding, so it ends below the door.
     for k in range(int((length-.4)/.28)):
-        o.box('fold','oxide_dark',(x-.045,-y+.34+k*.28,z+.3),(.036,.14,.5))
+        o.box('fold','oxide_dark',(x-.065,-y+.34+k*.28,z+.2),(.076,.14,.3))
     leaf = (depth-.34)/2
     for s in (-1,1):
         c = x-depth/2+s*(leaf/2+.005)
@@ -68,17 +69,53 @@ def container(o, x, length, z, height, depth):
             o.box('door_handle','zinc',(c+a-.09*s,-y-.045,z+1.0),(.24,.018,.035))
 
 
-def office(front, width, eave, peak, foot, pitch, box):
+def entrance(o, y0, y1, z0, z1, casing, foot):
+    """Six-panel door of the office, set back in its casing. The leaf spans y0 to y1 and z0 to z1, casing = (y0, y1, top, width of the grey boards).
+
+    Read at g1112/2, g4341/2, g4334/0 and N24 12706/2, 12711/4."""
+    a,b,top,board = casing
+    for y,w in ((a+board/2,board),(b-board/2,board)):
+        o.box('casing','casing_grey',(.018,y,(foot+top)/2),(.044,w,top-foot))
+    o.box('casing','casing_grey',(.018,(a+b)/2,top-board/2),(.044,b-a-2*board,board))
+    for c,d in ((a+board,y0),(y1,b-board)):
+        o.box('jamb','white',(-.055,(c+d)/2,(foot+top-board)/2),(.16,d-c,top-board-foot))
+    o.box('jamb','white',(-.055,(y0+y1)/2,(z1+top-board)/2),(.16,y1-y0,top-board-z1))
+    o.box('sill','casing_grey',(-.04,(y0+y1)/2,(foot+z0)/2),(.17,y1-y0,z0-foot))
+    face,sunk = -.10,.009                           # front of the leaf, depth of the grooves round its panels
+    o.box('door','white',(face-sunk-.013,(y0+y1)/2,(z0+z1)/2),(.026,y1-y0,z1-z0))
+    panel,middle = .235,(y0+y1)/2
+    bars = [(y0,middle-.06-panel),(middle-.06,middle+.06),(middle+.06+panel,y1)]
+    fields = [(.61,1.13),(1.305,1.95),(2.07,2.245)]
+    for c,d in bars:
+        o.box('stile','white',(face-sunk/2,(c+d)/2,(z0+z1)/2),(sunk,d-c,z1-z0))
+    for c,d in ((middle-.06-panel,middle-.06),(middle+.06,middle+.06+panel)):
+        for e,f in zip([z0]+[q[1] for q in fields],[q[0] for q in fields]+[z1]):
+            o.box('door_rail','white',(face-sunk/2,(c+d)/2,(e+f)/2),(sunk,d-c,f-e))
+        for e,f in fields:
+            ring = lambda x,q: [(x,c+q,e+q),(x,d-q,e+q),(x,d-q,f-q),(x,c+q,f-q)]
+            o.add('door_panel','white',ring(face-sunk,.02)+ring(face-.001,.048),[(4,5,6,7)]+[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)])
+    for z in (1.21,1.35):                           # knob and dead bolt
+        o.rod('knob','bronze',(face,y1-.072,z),(face+.055,y1-.072,z),.028)
+    # Cable that hangs out at the foot of the door and lies on the landing, there in both drives.
+    o.tube('power_cord','iron',[(-.08,1.21,.70),(-.06,1.125,.739),(-.04,.99,.646),(-.02,.89,.49),(0,.873,.403),(.03,.948,.30),(.05,1.06,.268),(.07,1.35,.262),(.07,1.63,.262)],.006,n=6)
+
+
+def office(front, width, eave, peak, foot, pitch, box, door):
     """A flat gabled front of vinyl siding on the long side of a container. There is no roof behind it."""
     o = Instance('yard_office',front)
     half,thick = width/2,.05
     slope = np.arctan2(peak-eave,half)
-    outline = [(-half,foot),(half,foot),(half,eave),(0,peak),(-half,eave)]
+    a,b,top,board = door['casing']
+    a,b,top = a+board,b-board,top-board             # opening for the door, hidden below its casing
+    outline = [(-half,foot),(a,foot),(a,top),(b,top),(b,foot),(half,foot),(half,eave),(0,peak),(-half,eave)]
+    n = len(outline)
     vertices = [(x,y,z) for x in (0,-thick) for y,z in outline]
-    faces = [(0,1,2,3,4),(9,8,7,6,5)]+[(i,i+5,(i+1)%5+5,(i+1)%5) for i in range(5)]
+    faces = [tuple(range(n)),tuple(range(2*n-1,n-1,-1))]+[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]
     o.add('siding','office_siding',vertices,faces)
     for z in np.arange(foot+pitch,peak-.05,pitch):
-        o.box('lap','office_siding',(.005,0,z),(.014,2*min(half,(peak-z)/np.tan(slope)),.012))
+        w = min(half,(peak-z)/np.tan(slope))
+        for c,d in ((-w,a),(b,w)) if z < top else ((-w,w),):
+            o.box('lap','office_siding',(.005,(c+d)/2,z),(.014,d-c,.012))
     for s in (-1,1):
         o.beam('drip_edge','trim',(-.02,s*(half+.012),eave+.012),(-.02,0,peak+.016),.075,.024)
         o.box('corner','office_siding',(.004,s*(half-.02),(foot+eave)/2),(.03,.05,eave-foot))
@@ -88,16 +125,14 @@ def office(front, width, eave, peak, foot, pitch, box):
     for y in (-4.24,-1.355):
         window(o,y,1.707,1.11,1.43,.12,((1,1),(1,1)))
     window(o,3.74,1.54,2.04,1.72,.11,((3,2),(3,2)),2)
-    # Six-panel door in a wide casing, and the lamp beside it.
-    frame(o,'jamb','trim',.02,.78,1.385,1.225,2.23,.165,.04)
-    o.box('door','white',(.018,.79,1.33),(.03,.89,2.03))
-    for a in (-.2,.2):
-        for z,h in ((.62,.62),(1.42,.72),(2.08,.3)):
-            o.box('door_panel','white',(.036,.79+a,z),(.008,.27,h))
-    for z in (1.06,1.2):
-        o.rod('knob','bronze',(.03,1.15,z),(.09,1.15,z),.03)
-    o.box('wall_lamp','iron',(.03,1.64,2.29),(.06,.09,.1))
-    o.rod('wall_lamp','iron',(.09,1.64,2.3),(.12,1.64,2.13),.035,.06,n=16)
+    entrance(o,**door,foot=.255)
+    # Lamp beside the door: dark cap on a short arm, white jar below it.
+    y,z = 1.628,2.205
+    o.box('wall_lamp','iron',(.022,y,z),(.03,.09,.11))
+    o.rod('wall_lamp','iron',(.03,y,z+.02),(.10,y,z+.02),.012,n=10)
+    o.rod('wall_lamp','iron',(.10,y,z-.03),(.10,y,z+.03),.056,.044,n=20)
+    o.rod('wall_lamp','iron',(.10,y,z+.03),(.10,y,z+.05),.044,.015,n=20)
+    o.rod('lamp_jar','white',(.10,y,z-.085),(.10,y,z-.03),.028,.036,n=20)
     deck(o)
     o.finish()
 
@@ -139,7 +174,7 @@ def gable(o, label, mat, x0, x1, run, drop, under, over):
           [(1,0,5,4),(2,1,4,3),(6,7,10,11),(7,8,9,10)]+[(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)])
 
 
-def garage(front, yaw, roll, width, depth, eave, peak, band, pitch):
+def garage(front, yaw, roll, width, depth, eave, peak, band, pitch, overhang):
     """Steel garage. It leans with the slab it stands on: `roll` lifts its north side."""
     o = Instance('yard_garage',front,yaw)
     o.obj.rotation_euler.x = roll
@@ -158,7 +193,7 @@ def garage(front, yaw, roll, width, depth, eave, peak, band, pitch):
         if z < eave:
             for s in (-1,1):
                 o.box('lap',mat,(-depth/2,s*(half+.004),z),(depth,.02,.022))
-    run,over = half+.13,.15
+    run,over = half+.13,overhang-.03
     drop = run*np.tan(slope)
     gable(o,'roof','roofing',-depth-over,over,run,drop,peak+.02,peak+.075)
     for x in (over,-depth-over-.03):
@@ -182,7 +217,7 @@ def garage(front, yaw, roll, width, depth, eave, peak, band, pitch):
     for s in (-1,1):
         o.box('handle','iron',(.032,y+s*1.40,1.09),(.03,.17,.05))
     for y in (.813,2.60):
-        window(o,y,1.70,.65,.955,0,((2,2),(1,1)))
+        window(o,y,1.70,.65,.955,0,((2,2),(1,1)),flat=.65)
     o.box('side_door','white',(-1.32,-half-.021,1.05),(1.0,.043,2.08))
     o.box('side_window','window',(-1.32,-half-.05,1.6),(.16,.02,.16),Matrix.Rotation(np.pi/4,3,'Y'))
     o.rod('side_knob','zinc',(-1.74,-half-.04,1.0),(-1.74,-half-.1,1.0),.03)

@@ -1,5 +1,6 @@
 """Perforated sign post and anchor socket."""
 import math
+import bmesh
 from mcity.blender.parts import bpy, materials, mesh_library, site, uv_map
 from components.shared.surface import grade
 from components.shared.panel.model import IN, Matrix, Vector, pi, sin, cos
@@ -102,6 +103,23 @@ def slide(o,right):
             verts[:] = [Vector((v[0],v[1]+right,v[2])) for v in verts]
 
 
+def crease(o,bend):
+    """Fold the plate along the post: both sides go back by this angle in degrees. Outlines that cross the fold are cut there."""
+    slope = math.tan(math.radians(bend))
+    for (path,*_),(verts,faces) in o.parts.items():
+        if path=='traffic_control/sign/post':
+            continue
+        bm = bmesh.new()
+        points = [bm.verts.new(v) for v in verts]
+        for face in faces:
+            bm.faces.new([points[i] for i in face])
+        bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],dist=1e-6,plane_co=(0,0,0),plane_no=(0,1,0))
+        bm.verts.index_update()
+        verts[:] = [Vector((v.co.x-abs(v.co.y)*slope,v.co.y,v.co.z)) for v in bm.verts]
+        faces[:] = [tuple(v.index for v in face.verts) for face in bm.faces]
+        bm.free()
+
+
 def plate_top(o):
     """Height of the upper edge of the highest plate built so far."""
     return max(v[2] for (path,*_),(verts,_) in o.parts.items() if path!='traffic_control/sign/post' for v in verts)
@@ -124,6 +142,19 @@ def bolted(o,top,half=.75*IN,sleeve=.30):
     z = grade(o)
     perforated(o,top,math.ceil((top-z-.012)/IN),half,buried=True)
     footing(o,z,half,sleeve)
+
+
+def coupled(o,top,half=.75*IN):
+    """Square post that breaks away: it stands on a short stub, and each of the two ends in a plate with a collar. Four bolts hold the plates."""
+    path = 'traffic_control/sign/post'
+    z = grade(o)
+    perforated(o,z+.105,8,half,buried=True)
+    perforated(o,top,math.floor((top-z-.137)/IN),half)
+    for a,b,w in ((.095,.115,half+.008),(.115,.130,.066),(.136,.151,.066),(.151,.170,half+.008)):
+        o.box('coupling','zinc',(0,0,z+(a+b)/2),(2*w,2*w,b-a),path=path)
+    for x in (-.049,.049):
+        for y in (-.049,.049):
+            o.post('coupling_bolt','metal',x,y,z+.107,z+.162,.007,n=6,path=path)
 
 
 def footing(o,z,half=.75*IN,sleeve=.30,path='traffic_control/sign/post'):

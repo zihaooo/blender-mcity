@@ -8,6 +8,8 @@ stands in layout/fitted/plant_tint.json.
 SPECIES: base, fork and leader are fractions of the height. profile gives the crown radius against the
 height within the crown. leaf is length and width. leaves counts the blades of each shoot.
 """
+import numpy as np
+
 from components.vegetation.tree.kinds import conifer, shrub, street, woodland, yard
 
 MATERIALS = {**yard.MATERIALS, **street.MATERIALS, **conifer.MATERIALS, **woodland.MATERIALS, **shrub.MATERIALS}
@@ -21,3 +23,14 @@ VARIATION = {
 }
 YELLOWED = 1.55, 1.12, 1.
 SPECIES = {**yard.SPECIES, **street.SPECIES, **conifer.SPECIES, **woodland.SPECIES, **shrub.SPECIES}
+SHARP = .0067    # a leaf that is longer than this share of its distance, about 8 pixels of a photo, shows its shape
+
+
+def seen_near(row, paths):
+    """The row with the near kind of its plant, where a camera came so close that the large leaves of the kind would show."""
+    kind, _, x, y, _, width, _ = row
+    if kind+'_near' not in SPECIES:
+        return row
+    s = SPECIES[kind]
+    distance = max(np.hypot(*(paths-(x, y)).T).min()-width/2, .1)
+    return [kind+'_near', *row[1:]] if s['leaf'][0]*width/s['width'] > SHARP*distance else row

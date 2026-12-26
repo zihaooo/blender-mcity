@@ -1,5 +1,6 @@
-"""Operator cabinet, key pads and light barrier of the sliding gates. Dimensions in metres."""
-from mcity.blender.parts import cos, np, pi, sin
+"""Operator cabinet, key pads and light barrier of the sliding gates, and the gate behind the yard. Dimensions in metres."""
+from components.enclosure.fence.model import END, Bay, slide_leaf
+from mcity.blender.parts import Instance, Vector, angle, cos, ground, np, pi, sin, site
 
 
 def gate_panel(o, top, low, high):
@@ -66,3 +67,22 @@ def gate_sensor(o, low, high, eye):
     o.box('neck','zinc',(-.03,-.04,mid-.02),(.05,.05,.05))
     o.box('housing','white',(-.091,-.08,mid),(.145,.08,high-low))
     o.rod('eye','iron',(-.108,-.155,eye),(-.108,-.125,eye),.055)
+
+
+def far_gate():
+    """Cantilever gate across the drive behind the yard, outside the fence. It stands open in July: the leaf hangs south of the opening."""
+    spec = site['far_gate']
+    (a,b),(head,tail) = spec['leaf'],spec['top']
+    x,y = spec['posts'][1]
+    o = Instance('sliding_gate',(x,y,ground(x,y)),angle(a,b))
+    o.smooth |= {'post','cap','gate_frame','gate_brace'}
+    p,q = (o.local((*c,z-2.24)) for c,z in ((a,head),(b,tail)))
+    slide_leaf(o,Bay(p,q,1),spec['mesh'],'aluminium',.025)
+    for u,v in spec['posts']:
+        c,top = o.local((u,v,0)),spec['post_top']-o.start.z
+        o.post('post','metal',c.x,c.y,ground(u,v)-o.start.z-.3,top-.02,END,n=16)
+        o.post('cap','zinc',c.x,c.y,top-.02,top,END+.004,END*.5,16)
+    o.finish()
+    for part in o.obj.children:
+        if part.name.split('.')[0].endswith('_mesh'):
+            part['hide_in_measurement_passes'] = True      # as at the fences

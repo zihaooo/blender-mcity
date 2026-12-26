@@ -6,6 +6,7 @@
 #
 # Not in here: scripts/measure/. Those steps read the photographs, write layout/fitted/ and work/, and need a person to
 # look at the result. scripts/README.md says which script writes which file.
+import json
 from pathlib import Path
 import sys
 
@@ -96,6 +97,7 @@ rule gravel_average:
 
 # Pictures read from photos. Not all of them are in git, so a clean copy may lack them: then the build stops at once and names them.
 PICTURES = [f'layout/fitted/{name}' for name in ('pavement_tone.jpg', 'scrapes_street.jpg', 'scrapes_apron.jpg', 'paint_wear.png', 'pavement_sealer_tone.png')]
+PRINTS = [f'layout/fitted/prints/{name}.png' for name in json.loads(Path('layout/fitted/prints/sheets.json').read_text())]
 
 rule surface_average:
     """How far the patterns of asphalt and concrete move their average colours."""
@@ -112,7 +114,7 @@ rule build:
     """The scene. Reads the whole layout except the review samples and rulers."""
     input:
         needs('scripts/build/build.py', without=('grass_clumps', 'lawn_average', 'gravel_average', 'surface_average')),
-        PICTURES, 'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
+        PICTURES, PRINTS, 'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
         rules.ground.output, rules.road_details.output, rules.lawn.output, rules.lawn_average.output, rules.gravel_average.output,
         rules.surface_average.output, rules.tall_grass.output,
         'layout/fitted/s_iter.json', 'sky/mcity_sky.blend'

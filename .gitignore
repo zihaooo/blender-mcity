@@ -31,6 +31,7 @@
 !/scripts/README.md
 !/scripts/*/
 !/scripts/*/*.py
+!/scripts/*/*.c
 !/scripts/archive/README.md
 !/scripts/archive/*.html
 !/scripts/archive/*_regions.json
@@ -84,3 +85,4 @@ backup[._-]*
 # "build/" above means build products; this folder holds source.
 !/scripts/build/
 !/scripts/build/*.py
+/layout/fitted/prints/*.png

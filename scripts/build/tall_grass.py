@@ -12,12 +12,15 @@ curbs, walks or terrain.
   Stone    Stands with "stone" instead of "outline" are weeds in crushed stone. Their number follows the share of
            stone that they hide in the July photos (layout/fitted/gravel_plants.json, from scripts/measure/gravel_plants.py).
   Paving   The stand with "paving" are the plants in cracks and joints of layout/weeds_in_pavement.json.
+           "tall" of a point is the height and width of one tall stem in its middle, m.
            Stands with "plants" are single plants read in the photos, as rows of the output.
   Groups   Neighbouring clumps choose their kind together (--group), a few choose alone (--stray). "groups" of a stand are
            places read in the photos where one kind prevails.
   Corrections read in the photos: "low" are places with a largest height, "single" are plants added as they are,
            "between" are plants per square metre that stand among the others, "fringe" is the height range beside paving.
            "holes" are outlines that stay free, like a slab on the ground.
+           "edge" is the small kind that stands beside paving and closes the gaps between the others, "fill" only closes the gaps,
+           "lean_over" how far the plants reach over the paving, m.
            "along" are sections of a fence, in metres along its line, with their own kinds and cover,
            and with their own height where the measurement fails.
            "red" is a line in crushed stone along which most weeds have red stems.
@@ -97,7 +100,8 @@ tan = tone(np.log(photo[..., 0]/photo[..., 1]), 7)       # dry grass is as red a
 drift = ndimage.zoom(np.random.default_rng(8).normal(size=(62, 37)), (H/62/5, W/37/5), order=3)   # patches about 7 m wide where unseen
 drift /= drift.std()
 DRY = {'dry': 1.2, 'gold': .2, 'flowers': -.2, 'weeds': -.2, 'leafy': -.2}
-LARGEST = {'fleabane': (.32, .44)}        # height and width that a small kind may reach, m: stretched further, its flowers get too big
+LARGEST = {'fleabane': (.32, .44), 'tussock': (.85, 1.35)}        # height and width that a small kind may reach, m: stretched further, its flowers get too big
+LOWEST = {'tall': .55, 'weeds': .45, 'thistle': .55}     # height of the lowest plant of these kinds, m: pressed flat, their leaves turn into streaks
 FLOWERY = {'dry': -.4, 'flowers': 1., 'meadow': .15, 'gold': -.2, 'tall': -.9, 'weeds': -.7, 'leafy': -.7, 'clump': -.9}
 
 
@@ -227,6 +231,8 @@ def in_paving():
                 high, height = False, lo+(hi-lo)*rng.random()**2.2          # few plants reach the upper value
             clumps.append(['joint_high' if high else kind, int(rng.integers(1, 4)), round(float(x), 3), round(float(y), 3), round(float(height), 3),
                            round(float(max(wide, .12 if high else 0)*rng.uniform(.9, 1.35)), 3), int(rng.integers(360))])
+        if 'tall' in place:                                # one tall stem in the middle: its height and width, m
+            clumps.append(['joint_tall', int(rng.integers(1, 4)), *place['point'], *place['tall'], int(rng.integers(360))])
     return clumps
 
 
@@ -247,10 +253,10 @@ def field(seed):
     return (f.ravel().argsort().argsort().reshape(f.shape)+.5)/f.size
 
 
-FIELDS = {k: field(300+i) for i, k in enumerate(('meadow', 'flowers', 'gold', 'tall', 'weeds', 'dry', 'clump', 'reed', 'cattail', 'stems', 'fringe', 'fringe_dry', 'carpet', 'leafy', 'bents', 'fleabane'))} if args.group else {}
+FIELDS = {k: field(300+i) for i, k in enumerate(('meadow', 'flowers', 'gold', 'tall', 'weeds', 'dry', 'clump', 'reed', 'cattail', 'stems', 'fringe', 'fringe_dry', 'carpet', 'leafy', 'bents', 'fleabane', 'thistle', 'tussock', 'herbs'))} if args.group else {}
 
 
-OPEN = {'weeds': .35}           # share of these clumps that leave their place to the second choice: they are too open to stand alone
+OPEN = {'weeds': .2, 'tall': .15}        # share of these clumps that leave their place to the second choice, so that no kind stands quite alone
 
 
 def choose(kinds, p, x, y, u, v):
@@ -307,6 +313,8 @@ for number, stand in enumerate(plan['stands']):
     lo, hi = stand['height']
     measured, rim = stand.get('measured', False), stand.get('rim')
     wide = stand['width']
+    edging, over = stand.get('edge'), stand.get('lean_over', 0)
+    filler = stand.get('fill', edging)
     area = sh.Polygon(stand['outline']) if 'outline' in stand else sh.LineString(stand['line']).buffer(stand['reach'], cap_style='flat', single_sided=False)
     clumps = []
     seen = np.array([v for v in (at(pink, x, y, S) for x, y in scatter(area, 1., np.random.default_rng(1))) if np.isfinite(v)])
@@ -322,9 +330,9 @@ for number, stand in enumerate(plan['stands']):
     # Feet stay off paving: a clump keeps its own radius, at its largest size, from it.
     for size, gap in ((wide, wide*stand.get('gap', .62)), (wide*.55, wide*.55*stand.get('gap', .62)), (.5, .3), (.28, .2)):
         for x, y in scatter(area, gap, rng):
-            free = at(clear, x, y, S)-args.margin
+            free = at(clear, x, y, S)-args.margin+over
             big = free > wide*.46 and 'line' not in stand
-            edge = at(sharp, x, y, F)
+            edge = at(sharp, x, y, F)+over
             if size <= .5:          # low fringe that closes the strip beside paving
                 if 'line' in stand or not size*.6+.02 < edge < {.5: wide*.55*.6+.1, .28: .36}[size]:
                     continue
@@ -359,15 +367,32 @@ for number, stand in enumerate(plan['stands']):
             kind = choose(kinds, odds/odds.sum(), x, y, rng.random(), extra.random())
             if size <= .5:
                 kind = 'fringe_dry' if 'dry' in kinds and rng.random() < 1/(1+np.exp(.4-1.3*dry)) else 'fringe'
+                if edging and rng.random() < .8:
+                    kind = edging
                 height = rng.uniform(*stand['fringe']) if 'fringe' in stand else np.clip(height*.75, .15, .5)*(1 if size == .5 else .7)
             for spot in stand.get('low', []):       # lower plants, read in the photos
                 if np.hypot(x-spot['at'][0], y-spot['at'][1]) < spot['radius']:
                     height = min(height, spot['height'])
             if seen_height is not None and seen_height < .3 and rng.random() < .8:
                 kind = 'fringe'
+            if height < LOWEST.get(kind, 0) and filler:     # where the growth is low, grass and vetch stand instead
+                low_kinds = ('tussock', 'meadow') if rng.random() < .5 else ('meadow', 'tussock')
+                kind = next((k for k in low_kinds if k in kinds), filler)
             tallest, widest = LARGEST.get(kind, (9., 9.))
             clumps.append([kind, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(min(height, tallest)), 2),
                            round(float(min(size*rng.uniform(.9, 1.15), widest)), 2), int(rng.integers(360))])
+    if filler and clumps:                           # small plants close the gaps that are left
+        spots = scatter(area, .4, extra)
+        placed_at, across = cKDTree([c[2:4] for c in clumps]), np.array([c[5] for c in clumps])
+        for x, y in spots:
+            far, which = placed_at.query((x, y), 8)
+            known = np.isfinite(far)
+            if (far[known] < .42*across[which[known]]).any() or at(sharp, x, y, F) < (.2 if edging else .45):
+                continue
+            if main is not None and at(piece, x, y, S) != main:
+                continue
+            height = min([rng.uniform(.25, .45)]+[spot['height'] for spot in stand.get('low', []) if np.hypot(x-spot['at'][0], y-spot['at'][1]) < spot['radius']])
+            clumps.append([filler, int(rng.integers(1, 4)), round(float(x), 2), round(float(y), 2), round(float(height), 2), round(float(rng.uniform(.55, .75)), 2), int(rng.integers(360))])
     for kind, number in stand.get('between', {}).items():
         for x, y in scatter(area, (.6/number)**.5, rng):
             if rng.random() < .6 and at(sharp, x, y, F) > .3:         # 60 % of a grid with 1.7 times the plants looks less even
