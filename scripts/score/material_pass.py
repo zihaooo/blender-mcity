@@ -100,6 +100,10 @@ def main():
         shader.inputs['Specular IOR Level'].default_value = 0
         for layer in scene.view_layers:
             layer.material_override = white
+        # The limits for 'sunlit' in material_check.py and leaf_colour.py are set for this strength, whatever sun the scene has.
+        for lamp in bpy.data.lights:
+            if lamp.type == 'SUN':
+                lamp.energy = 3
         if opts.sun:
             az, el = np.radians(opts.sun)
             for lamp in (o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN'):

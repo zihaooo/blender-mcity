@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
-from mcity import DRIVE, WORK
+from mcity import DRIVE, FITTED, WORK
 from mcity.camera import calibration, pinhole
 from mcity.ground import X, Y, surface
 
@@ -56,7 +56,7 @@ def carve(views):
 if __name__ == '__main__':
     rows = {int(r['g']): r for r in csv.DictReader(open(DRIVE/'sfm/backbone.csv'))}
     tasks = []
-    for view in json.loads((WORK/'survey_views.json').read_text()):
+    for view in json.loads((FITTED/'survey_views.json').read_text()):
         assert (view['g']+2) % 10, 'held-out instant'
         r = rows[view['g']]
         folder = DRIVE/'chunks'/r['chunk']/'processed/native/000/sky_masks'

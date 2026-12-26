@@ -1,21 +1,64 @@
 """Modular low separator and the three two-sided flexible delineators."""
 from math import cos, sin, pi, dist
 
-from mcity.blender.parts import Instance, angle, base, ground, site
+from mcity.blender.parts import Instance, Matrix, Vector, angle, base, ground, site
 
 
-def blade(obj, x, y, z):
-    # The two black collars capture the neck below the white blade.
-    obj.post('socket','rubber',x,y,z+.057,z+.114,.094,.082,24)
-    obj.post('neck','rubber',x,y,z+.107,z+.208,.067,.054,24)
-    obj.box('collar','rubber',(x,y,z+.206),(.085,.190,.067))
-    obj.box('blade','white',(x,y,z+.64),(.039,.19,.818))
-    obj.rod('cap','white',(x,y-.095,z+1.049),(x,y+.095,z+1.049),.0195,n=16)
-    obj.post('pin','white',x,y,z+1.06,z+1.087,.013,n=16)
-    for sign in (-1,1):
-        obj.box('panel_yellow','warning_yellow',(x+.020*sign,y,z+.667),(.0015,.172,.728))
-    # Flush separate parts so repeated blades share one set of meshes.
-    obj.finish()
+WIDE,THICK = .214,.05
+
+
+def oval(y, wide=WIDE, thick=THICK):
+    """Half thickness of the flat oval section at the distance y from its middle."""
+    return thick/2*max(0,1-abs(2*y/wide)**2.6)**.6
+
+
+def skin(o, label, mat, rings, n=36):
+    """Closed body from flat oval rings: (width, thickness, height)."""
+    half = [cos(pi*i/(n//2)) for i in range(n//2+1)]
+    verts = []
+    for w,t,z in rings:
+        verts += [(oval(q*w/2,w,t),q*w/2,z) for q in half]+[(-oval(q*w/2,w,t),q*w/2,z) for q in half[-2:0:-1]]
+    last = len(verts)-n
+    o.add(label,mat,verts,[tuple(range(n)),tuple(range(last+n-1,last-1,-1))]+
+          [(k+i,k+n+i,k+n+(i+1)%n,k+(i+1)%n) for k in range(0,last,n) for i in range(n)])
+    o.smooth.add(label)
+
+
+def blade(o, place, turn, lean):
+    """Flexible post on the separator. Width across the curb 0.214, thickness 0.05, yellow sheet from 0.311 to 1.03 above the road, read in
+    eight close views (fns g04057/1, g04061/1, g04063/1, g04070/3, g04073/3, g04076/3). turn: degrees off the curb; lean: metres per metre, MAP."""
+    skin(o,'blade','white',[(.226,.056,.177),(.226,.056,.27),(WIDE,THICK,.314),(WIDE,THICK,1.04)])
+    skin(o,'cap','white',[(WIDE+.006,THICK+.006,1.034),(WIDE+.006,THICK+.006,1.05),(WIDE-.004,THICK-.004,1.061),(WIDE-.03,THICK-.02,1.067)])
+    o.post('pin','white',0,0,1.06,1.091,.0125,n=16)
+    # Reflective sheet on both faces, bent with them.
+    ys = [.098*(i/8-1) for i in range(17)]
+    for s in (-1,1):
+        verts = [(s*(oval(y)+d),y,z) for z in (.311,1.03) for d in (-.001,.0012) for y in ys]
+        m = len(ys)
+        faces = []
+        for i in range(m-1):
+            faces += [(m+i,m+i+1,3*m+i+1,3*m+i),(i+1,i,2*m+i,2*m+i+1),(i,i+1,m+i+1,m+i),(2*m+i+1,2*m+i,3*m+i,3*m+i+1)]
+        faces += [(0,m,3*m,2*m),(2*m-1,m-1,3*m-1,4*m-1)]
+        o.add('panel_yellow','warning_yellow',verts,faces if s > 0 else [f[::-1] for f in faces])
+    o.smooth.add('panel_yellow')
+    # Rubber foot: collar with a ledge, waist, and two round feet that reach down the sides of the curb.
+    half = [(0,.208),(.106,.208),(.107,.18),(.118,.178),(.118,.163),(.1,.155),(.083,.14),(.077,.118),(.083,.097),(.1,.084),(.108,.076),(.108,.05),(.07,.05),(.055,.075),(0,.082)]
+    line = half[:-1]+[half[-1]]+[(-y,z) for y,z in half[-2:0:-1]]
+    m = len(line)
+    verts = [(x,y,z) for x in (.036,-.036) for y,z in line]
+    o.add('foot','rubber',verts,[tuple(range(m))[::-1],tuple(range(m,2*m))]+[(i,(i+1)%m,m+(i+1)%m,m+i) for i in range(m)])
+    for y in (-.074,.074):
+        o.post('round_foot','rubber',0,y,.044,.082,.053,.049,24)
+    o.smooth.add('round_foot')
+    for y in (-.075,-.025,.025,.075):
+        o.rod('bolt','zinc',(-.039,y,.192),(.039,y,.192),.005,n=8)
+    # Flushed apart, so that the posts share one set of meshes.
+    before = set(o.obj.children)
+    tip = o.inv @ Vector((*lean,0))+Vector((0,0,1))
+    rot = Vector((0,0,1)).rotation_difference(tip).to_matrix() @ Matrix.Rotation(turn*pi/180,3,'Z')
+    o.finish(rot)
+    for child in set(o.obj.children)-before:
+        child.location += Vector(place)
 
 
 def divider():
@@ -53,8 +96,9 @@ def divider():
             z = height(s,t)
             obj.post('anchor','zinc',s,t,z+.016,z+.026,.012,n=8)
     obj.finish()
-    for xy in spec['posts']:
-        blade(obj,*obj.local(base(xy)))
+    # How each post stands: height against the usual one (m), turn off the curb (degrees), lean (m per m, MAP x and y).
+    for xy,(rise,turn,*lean) in zip(spec['posts'],spec['posts_stand'],strict=True):
+        blade(obj,obj.local(base(xy,rise)),turn,lean)
 
 
 def delineators():

@@ -22,6 +22,7 @@ Rebuild **Mcity** (the University of Michigan test facility, Ann Arbor) in **Ble
 **Inputs.** The July 2026 drive and its SfM in `data/mcity_fns/` define the scene date and Blender world.
 The November 24 drive in `data/mcity_n24/` adds a six-camera rig. Use all registered inputs to refine one scene.
 Keep both drives read-only. Check permanent features across dates and keep the July state of movable objects.
+One exception (user): `hydrant_005` stays upright, because Mcity has repaired it since.
 
 ## 2. User rules and tentative plan
 
@@ -80,7 +81,8 @@ Keep both drives read-only. Check permanent features across dates and keep the J
     - Assume every boundary and line is smooth: road edges, curbs, medians, islands and markings are engineered curves
       (straight lines, arcs, smooth splines), never pixel-traced "coastlines".
     - Surfaces are smooth at metre scale, keeping the real grades and crowns.
-    - Markings lie on the road mesh itself, lifted 1 cm, so the road never shows through.
+    - Markings lie on the road mesh itself, lifted 3 mm (user, 2026-12-25), so the road never shows through. All such heights stand in
+      `components/road/lifts.py`.
     - Terrain is grass unless an area is large and clearly different.
     - e.g., The Big M logo in the the roundabout, you have some prior that is a Michigan M. 
 13. **Validate objects against the reference mesh:**
@@ -261,6 +263,9 @@ The groups say only **what an object is**. Place, season, variant and evidence a
 `layout/classes.json` is the one list of object types: group, scoring row and other properties of each type. The build, the
 checks and the scores all read it; none has a list of its own. A new type is added there first.
 
+The finish of an object material (metal, roughness, coat, transparency, pattern) stands in `src/mcity/blender/finish.py`; its table
+`PLACES` says which material a colour word means at which place.
+
 Each physical instance is a parent Empty, `<type>_<id>`, at its real pose, with its parts as children, so that it can be
 moved and exported as a unit. It carries its type as the property `class`. Collections and types use singular lower_snake names.
 **Ids are fixed** in `layout/objects.csv` (name and place) and are never used again after an object was removed. Traffic-light
@@ -277,7 +282,7 @@ is read from `layout/`; `scripts/build/` places it, furniture and equipment in `
   `components/road/lifts.py` for their heights
 - `traffic_control/`: `signal/` (`head/`, `support/`: poles, mast arms, brackets, `wire/`, `crossing/`: at the railway),
   `sign/` (`regulatory/` with stop signs, `warning/`, `guide/` with overhead signs, `info/`, `construction/`, `post/`, `other/`),
-  `channelizer/` (drums, cones, dividers, delineators, sandbags)
+  `channelizer/` (drums, cones, dividers, delineators, stanchions, sandbags)
 - `road_protection/`: `guardrail/`, `barrier/`, `crash_cushion/` (with the sand barrels), `bollard/` (with light bollards, guard posts, post stubs)
 - `roadside_unit/` (user, 2026-12-23): everything for V2X and sensing: `sensor/` (`camera_fisheye/`, `camera_dome/`, `camera_bullet/`,
   `camera_detection/`, `lidar/`, `radar/`), `antenna/`, `edge_device/` (the small boxes on poles), `cabinet/`, `mount/`. Nobody has
@@ -298,8 +303,17 @@ is read from `layout/`; `scripts/build/` places it, furniture and equipment in `
     user on 2026-12-24 ("the stronger version"); the node group `components/vegetation/plant_colour.py` applies them and is shared with the
     grass. With all strengths at 0 a leaf has the plain colour of its kind, and the colour check reads that plain colour. The lilacs have no
     yellowed leaves and a limit for the yellowest ones (user, 2026-12-24).
-  - A scene links its plant meshes from `scene/library/`: `tree_v#.blend` (trees and shrubs) and `grass_v#.blend`. `vegetation_v1.blend` there
-    is a link to `tree_v1.blend`, because v22 and v23 load the old name. Keep it.
+  - From v28 on, the plants lie in two folders of `scene/library/` (user, 2026-12-25). `src/mcity/blender/library.py` writes them:
+    - `vegetation/`: the meshes, one numbered file per class: `tree_v#`, `shrub_v#` with the vines, `woodland_v#` and `grass_v#`. Each shape lies
+      in one file only: with the trees or the shrubs if one of them stands inside the site, else with the woodland.
+    - `material/`: the materials of all plants, each of them once. `plant_material.blend` is the current version, and all mesh files link to it,
+      so a new colour writes no mesh again. Every version is also kept as `plant_material_v#.blend`. No material is ever taken out.
+    - `versions.json` lists the versions each scene was built with. Render and check scripts give an older scene its own materials through
+      `whole()` in `src/mcity/blender/common.py`. A scene opened by hand in Blender shows the current ones.
+  - All other materials stay in the scene.
+  - A test build needs a library folder of its own, because a build replaces the current plant materials for all scenes from v28 on.
+  - The files directly in `scene/library/` belong to v22 to v27, which load them by that path. Never move, change or delete them.
+    `vegetation_v1.blend` there is a link to `tree_v1.blend`, because v22 and v23 load the old name.
 - `_eval/` (never exported): evaluation cameras, the Sun lamp, helpers
 
 ### 4.1 Layout files (all in MAP metres)
@@ -313,7 +327,7 @@ edit it, and never let a script write into a hand-measured file. `src/mcity/plan
 | `classes.json`, `objects.csv` | the object types and their groups; the fixed ids and places of the objects |
 | `known_findings.json` | findings of `scripts/check/verify.py` that are accepted, with the reason |
 | `edges.json` | design outlines ("rings") of the road perimeter and the city blocks |
-| `road_edges.json` | the measured pavement edge as a smooth offset from each ring, curb-and-gutter widths (one value, or `[station, width]` knots where the gutter pan tapers), curb-top widths (also one value or knots), the curb height where it is not 11.5 cm (`height`), shoulder widths; `ends`: where a curb runs down to the road, with length and last height; `section`: the measured cross-sections; an upright curb has a rounded foot, or a sharp one (`square`) where its ring names it; `rolled`: the stretches with the wide rolled one; `returns`: curbs that turn into a walk or a bed and run down, with foot line, back and length of the run-out; `sunk`: hollows of the gutter at inlets, as the depth of the foot of the curb along the ring; read by `components/road/surface/edges.py` |
+| `road_edges.json` | the measured pavement edge as a smooth offset from each ring, curb-and-gutter widths (one value, or `[station, width]` knots where the gutter pan tapers), curb-top widths (also one value or knots), the curb height where it is not 11.5 cm (`height`), shoulder widths; `ends`: where a curb runs down to the road, with length and last height; `section`: the measured cross-sections; an upright curb has a rounded foot, or a sharp one (`square`) where its ring names it; `rolled`: the stretches with the wide rolled one; `returns`: curbs that turn into a walk or a bed and run down, with foot line, back and length of the run-out; `sunk`: hollows of the gutter at inlets, as the depth of the foot of the curb along the ring; read by `components/road/surface/edges.py`; `across`: `joint` where the widths of a curb count from its joint with the road, needed at the nose of a median |
 | `roads.json` | paved stubs, concrete areas, gravel track, beds and patches, walks, roundabouts, medians, intersections; `refuge_tactile`: the red plates in the paths through the medians; `ground_steps`: lines where the ground breaks (timber edge, sunken pad). The height fit and the mesh do not smooth across them |
 | `pedestrian.json` | curb ramps, red pads (given as an axis and size or as an outline, with the flush curb strip in front), median openings. `lift` holds the measured height of the front and back edge of each plate above street level, in metres; plates lie flush with the concrete around them. `flare`: for each side of a ramp the foot line and the top line between which concrete, curb and lawn rise to their full height, 0.2 to 0.4 m apart beside a lawn and 2 to 3 m on the paved corners of the town |
 | `ground_beds.json` | mulch and bare earth under trees and in lawns: outline, height, photos, how sure |
@@ -321,24 +335,26 @@ edit it, and never let a script write into a hand-measured file. `src/mcity/plan
 | `placements/covers.json` | manhole covers, hand holes, valve covers, grates and inlets: place, size, model, direction, height against the paving. `left_out`: places that turned out to be something else |
 | `pavement_cracks.json`, `fitted/pavement_cracks.json`, `fitted/pavement_sealer.json`, `fitted/pavement_sealer_tone.png` | sealed and open cracks. The first file is made by hand: lines added, areas dropped. The second holds the lines, the third the outline of the sealer as the July photos show it, the fourth its light and dark places. Written by `scripts/measure/pavement_maps.py`, `pavement_cracks.py` and `pavement_sealer.py`, in this order |
 | `fitted/paint_wear.json`, `fitted/paint_wear.png` | how much paint is left on every marking in July, as masks. Written by `scripts/measure/paint_wear.py`; run it again after a change of `markings.json`, the build stops until then. The look of worn paint stands in `wear` of `markings.json` |
-| `pavement_joints.json`, `fitted/pavement_joints.json` | joints of slabs, walks and curbs, seams and dark borders. The first file is made by hand: rules, places, looks; `invented` marks joints not seen in a photo. The second holds the places read by `scripts/measure/joints.py`. The widths belong to the colours of joint and paving: work them out again after a change of one of these colours |
+| `pavement_joints.json`, `fitted/pavement_joints.json` | joints of slabs, walks and curbs, seams and dark borders. The first file is made by hand: rules, places, looks; `invented` marks joints not seen in a photo. The second holds the places read by `scripts/measure/joints.py`; `placed` marks those that `scripts/measure/joint_place.py` moved onto single July photos. The widths belong to the colours of joint and paving: work them out again after a change of one of these colours |
 | `surface_look.json`, `fitted/surface_average.json` | grain, stones, scrapes and bricks of the pavement materials, and the measured average colour of their texture, written by `scripts/build/surface_average.py`. The build stops when the average is older than the look |
 | `fitted/scrapes.json` with `scrapes_street.jpg`, `scrapes_apron.jpg` | pale scrapes on the stamped street and on the apron, read from July photos. Written by `scripts/measure/concrete_scrapes.py`. The pictures are not in git |
 | `pavement_light_areas.json` | outlines of parts of a surface that are clearly lighter or darker and end at a straight edge, such as the ground lane of the highway |
 | `fitted/pavement_tone.json`, `fitted/pavement_tone.jpg` | light and dark areas of the paving; each material has an average of 1. Written by `scripts/measure/pavement_tone.py` from photos of both drives. The picture is not in git |
-| `pavement_dirt.json` | stains, dirt and temporary tape on the paving. `show_temporary` switches the tape (off until the user decides) |
+| `pavement_dirt.json` | stains, dirt and temporary tape on the paving. `show_temporary` switches the tape (on since 2026-12-25, user) |
 | `fitted/groove_dirt.json` | dirt in the grooves of the rumble strips. Written by `scripts/measure/groove_dirt.py`; run it again after a change of the joints of the highway or of `rumble_strip` in `roads.json` |
 | `gravel.json`, `fitted/edge_dust.json`, `fitted/gravel_average.json` | look of the crushed stone by place, dust and loose stone beside it, and the measured average colour of its texture. Written by `scripts/measure/edge_dust.py` and `scripts/build/gravel_average.py`; run both again after a gravel outline or its look changed |
 | `riprap.json`, `fitted/riprap_top.json` | broken stone round the drain pipe in the south: large stones by place, sizes, colour, pipe; and the measured top of the pile |
 | `weeds_in_pavement.json` | lines and points where plants stand in cracks and joints; read by the grass scripts |
 | `fitted/cover_ground.json` | height of the ground close around the covers, on top of the other corrections. Objects do not follow it: they stand on `work/feet.npy`, the ground without it. Written by `scripts/measure/cover_ground.py` |
 | `fitted/road_grade.json` | correction of the height under roads, gravel and walks on a 1 m grid. Fitted by `scripts/measure/road_grade.py` from three sources: the camera tracks of both drives (constant camera height above the lane, about 1 cm), the agreement of the photos at trial heights along the edges, and tight groups of SfM points. Edge heights that contradict the lane beside them are left out. `--posts FILE` keeps the slow edge measurements for a refit |
+| `fitted/paving_grade.json` | second, smooth correction of the paving in mm on the same grid, on top of `road_grade.json`. Written by `scripts/measure/paving_grade.py` from July photos alone, and only for whole areas in which three things agree: the camera track, the texture and lines seen from different directions, and the road edges. Empty it before a refit of `road_grade.json` |
 | `fitted/terrain_grade.json` | correction of the grass height on a 1 m grid; zero on pavement, curbs and walks. It also covers sloping gravel shoulders and beds. Fitted by `scripts/measure/terrain_grade.py` from the lowest SfM points of both drives and the fence feet |
 | `fitted/ground_corrections.json` | local correction on top of the two grades, in mm on a 0.25 m grid: banks, ditches, narrow lawns and a few walks where the fits above were off by more than 4 cm. Curbs do not move; the lawn of medians does; pavement moves only inside the boxes `pavement` of `ground_heights.json`. Written by `scripts/measure/ground_correction.py` from readings of `scripts/measure/ground_height.py` (heights where photos of one drive agree, each drive on its own) |
+| `fitted/ground.npz`, `fitted/lawn_colour.npz`, `fitted/survey_views.json`, `fitted/s_iter.json` | inputs that every build needs and that are not in git (user, 2026-12-25): the first height grid of the ground, from the SfM points; the lawn colour in the July photos; the 3,075 July camera views; the 615 views of S-iter. Written by `src/mcity/ground.py`, `scripts/measure/lawn_colour.py`, `scripts/measure/survey.py` and `scripts/score/cameras.py`. `scripts/README.md` lists all files that another machine needs besides the repository |
 | `fitted/n24_registration.json`, `fitted/n24_grade.json` | rigid move of the November drive into the July frame, and local height changes measured in it |
 | `ground_heights.json` | ground heights read by hand (`heights`: the surface as drawn; `bare`: the ground below curbs and walks), boxes whose readings are wrong (`ignore`), and boxes where the pavement itself is corrected (`pavement`); input of `scripts/measure/ground_correction.py`. A pavement box may name its own limit in metres as a sixth value |
 | `hill.json` | the grassed hill behind the north-east fence, on a 6 m grid; fitted to its skyline in the July photos. `src/mcity/ground.py` adds it to the terrain |
-| `placements/site.json` | buildings, barriers, furniture, signs, lamps; guardrail runs with their measured rail height (`top_z`), the state of every post and block in `guardrail_notes`. Street lamps, by lamp number: `lamp_footings` (MAP height of the top of the footing; the ground does not move it), `lamp_footing_radius`, `lamp_lean` (metres the cap stands off the foot), `lamp_tilt` (degrees the head points up), `lamp_outlets` (height of the socket above the footing where it is not 0.425 m), `lamp_sockets` (a second socket on the back), `lamp_socket_colours`; the same for the globe lamps with `globe_`, and `north_globes`: socket on the north side. `sleeve_footings`: MAP height of the footings of the bollards with sleeves. `gates`: each barrier gate with named, measured fields. `guy_anchors`: fields in `guy_fields`. `corner_walls`, `corner_screens`: the walls between the shop fronts. Signs: `post_ends` (metres the post ends below or above the upper edge of the plate, read from behind), `tube_joints` (height and widths of a post in two tubes), `plates_aside`, `back_labels`, `curve_makes`, `slim_keep_right` (makes of the symbols) |
+| `placements/site.json` | buildings, barriers, furniture, signs, lamps; guardrail runs with their measured rail height (`top_z`), the state of every post and block in `guardrail_notes`. Street lamps, by lamp number: `lamp_footings` (MAP height of the top of the footing; the ground does not move it), `lamp_footing_radius`, `lamp_lean` (metres the cap stands off the foot), `lamp_tilt` (degrees the head points up), `lamp_outlets` (height of the socket above the footing where it is not 0.425 m), `lamp_sockets` (a second socket on the back), `lamp_socket_colours`; the same for the globe lamps with `globe_`, and `north_globes`: socket on the north side. `sleeve_footings`: MAP height of the footings of the bollards with sleeves. `gates`: each barrier gate with named, measured fields. `guy_anchors`: fields in `guy_fields`. `corner_walls`, `corner_screens`: the walls between the shop fronts. Signs: `post_ends` (metres the post ends below or above the upper edge of the plate, read from behind), `tube_joints` (height and widths of a post in two tubes), `plates_aside`, `back_labels`, `curve_makes`, `slim_keep_right` (makes of the symbols). `globe_ribs`: ribs of the cage per globe lamp. `ballast_makes`: shapes of the sandbags. `drum_tyre_radius_m`: one value per drum. `divider.posts`, `posts_stand`: place, turn and lean of each yellow post. `gantry_frames.truss.seat_plate`. `guardrail_profiles.*.terminals`: the ends of the rail as place:splice:rise:radius:angle:centre[:square]. The last field of a row of `facade_sections` may be a table of bends |
 | `placements/vegetation.json`, `placements/limbs/` | trees and shrubs inside the site and single trees beyond the fence, measured in the July photos; limbs traced in the November photos. `leaning`: metres the top of a tree moves against the upright model; `corrections`: rows of `fitted/woodland.json` corrected by hand, never in that file itself; `vines`: vines on the fence, by run and station of `fences.json` and their cover in cells of 10 cm, read on July photos unrolled onto the fence |
 | `fitted/woodland.json` | the woodland beyond the fence. Written by `scripts/measure/vegetation.py` and `tree_skyline.py` |
 | `fitted/plant_tint.json` | colour of single woodland plants against their kind, by leaf material and place. Written by `scripts/measure/plant_tint.py` from July photos and a lit render |
@@ -349,10 +365,10 @@ edit it, and never let a script write into a hand-measured file. `src/mcity/plan
 | `placements/lawn.json` | mown lawns: blade height (6 to 8 cm, set by the user on 2026-12-23), lower blades beside paving, colours, mowing lines |
 | `fitted/lawn_average.json` | the measured average colour of the lawn texture. Written by `scripts/build/lawn_average.py` |
 | `placements/facades.json` | openings, panels and trim of the building fronts |
-| `placements/fences.json` | fence posts and rails, gates, banners |
-| `placements/signal_supports.json`, `placements/traffic_light_heads.json` | signal posts, arms, span wires; `pedestals`: base and slab of each pedestal post; `traced`: cable coils as measured curves; the 73 heads (section 3.4) |
+| `placements/fences.json` | fence posts and rails, gates, banners; `bands`: heights of the tension bands per end post, the other end posts follow the rule named there |
+| `placements/signal_supports.json`, `placements/traffic_light_heads.json` | signal posts, arms, span wires; `pedestals`: base and slab of each pedestal post; `feet`: slabs of the steel posts, with a slope where one slopes with the walk; `traced`: cable coils as measured curves; the 73 heads (section 3.4) |
 | `placements/devices.json`, `placements/equipment.json` | radios, cameras and sensors on poles; yard equipment |
-| `placements/water_tower.json` | the water tower north of the site: profile, painted outlines, letters, antennas; guessed parts are named in the file |
+| `placements/water_tower.json` | the water tower north of the site: profile, painted outlines, letters (`words.pen`: stroke width), antennas (`frames`, `panels`, `pipes`, `stubs`, `ports`); `about` names what is guessed |
 | `placements/covered_unit.json` | shape and painted marks of the blue foam block, from its silhouettes in the photos of both drives |
 | `placements/far_buildings.json` | three buildings outside the fence that show above the trees; guessed sides are named in the file |
 

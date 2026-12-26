@@ -1,13 +1,13 @@
 """Build one calibrated manifest, preserving S-iter and all requested review views."""
 import csv
 import json
-from mcity import ROOT, WORK, DRIVE, n24
+from mcity import DRIVE, FITTED, ROOT, WORK, n24
 from mcity.review import instants
 from mcity.camera import CAMS, pinhole
 
 request=json.loads((ROOT/'layout/review/review.json').read_text())
-sample=json.loads((WORK/'s_iter.json').read_text())
-poses={(v['g'],v['cam']):v['pose'] for v in json.loads((WORK/'survey_views.json').read_text())}
+sample=json.loads((FITTED/'s_iter.json').read_text())
+poses={(v['g'],v['cam']):v['pose'] for v in json.loads((FITTED/'survey_views.json').read_text())}
 with (DRIVE/'index/frames.csv').open() as f:
     rows={int(r['g']):r for r in csv.DictReader(f)}
 seen={v['g'] for v in sample}

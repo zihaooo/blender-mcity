@@ -27,7 +27,7 @@ from shapely.ops import substring
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'src'), str(ROOT)]
 from mcity import BACKBONE
-from components.road.surface.edges import DATA, knots, stations
+from components.road.surface.edges import DATA, knots, sideways, stations
 from components.road.surface.layout import outlines
 from components.road.detail.joint.shapes import STEP, border, runs
 
@@ -120,14 +120,14 @@ def circles(group):
 def over_curb(name, ring, at):
     """Lines across gutter and curb of one outline at the given stations."""
     s, xy, n = stations(ring)
-    shift = knots(DATA['rings'][name]['edge'], s)
+    joint, n = sideways(DATA['rings'][name], xy, n, knots(DATA['rings'][name]['edge'], s))
     for v in at:
         run = next((r for r in DATA['rings'][name]['curb'] if r[0] <= v <= r[1]), None)
         if run is None:
             raise ValueError(f'{name}: there is no curb at station {v}')
         width = knots(run[2], np.array([v]))[0] if isinstance(run[2], list) else run[2]
-        q, m, e = ([np.interp(v, s, c) for c in d.T] for d in (xy, n, shift[:, None]))
-        yield np.array([np.add(q, np.multiply(m, e[0]+t)) for t in (0, width)])
+        q, m = ([np.interp(v, s, c) for c in d.T] for d in (joint, n))
+        yield np.array([np.add(q, np.multiply(m, t)) for t in (0, width)])
 
 
 # ---------------------------------------------------------------- in the maps

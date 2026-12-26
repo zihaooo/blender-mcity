@@ -57,7 +57,10 @@ def surround(o, r, size, rise, skins):
         if r['kind'] == 'lid' and 'edge' not in r:
             line = chipped(line, r['number'])
         # concrete round a sunk piece lies on the ground; round a raised one it ends a little below the iron
-        square.collar(o, size, line, .004-rise if rise < 0 else -min(.008, max(.002, rise-.002)), down=.08+abs(rise), turn=turn)
+        slit = r.get('slit', 0)                  # open joint round the iron, with stones and dirt in it
+        if slit:
+            square.collar(o, size, around(wider(size, slit+.002)), -.02, mat=skins[r['on']], label='bank')
+        square.collar(o, wider(size, slit), line, .004-rise if rise < 0 else -min(.008, max(.002, rise-.002)), down=.08+abs(rise), turn=turn)
     if 'edge' in r:
         top = np.array(r['edge'])-rise-.0005     # follows the ground outside, just below it: no side that stands out
         foot = np.minimum(top, .004 if rise < 0 else -.003) if r['ground'] == 'soil' else None      # soil slopes down to the iron

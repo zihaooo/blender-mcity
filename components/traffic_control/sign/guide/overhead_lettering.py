@@ -146,11 +146,14 @@ def shapes(ch, w, series='EM'):
     raise ValueError(ch)
 
 
-def letters(o, x, base, height, row, mat='white', series='EM', label='legend', side=1, rotation=None):
-    """Row of (character, centre, width) in metres on the sign face."""
+def letters(o, x, base, height, row, mat='white', series='EM', label='legend', side=1, rotation=None, low=.75, tall=1):
+    """Row of (character, centre, width) in metres on the sign face.
+
+    `low` and `tall` are the heights of the lowercase loops and of the stems above them, in capitals. Newer boards have larger ones."""
     for ch,centre,width in row:
+        rise = (lambda v: v*low/.75 if v<.75 else low+(v-.75)*(tall-low)/.25) if ch.islower() else (lambda v: v)
         # Strokes overlap, so each lies a hair above the one before.
         for k,(outer,holes) in enumerate(shapes(ch,width/height,series)):
             def place(loop):
-                return [(centre-width/2+u*height,v*height) for u,v in loop]
+                return [(centre-width/2+u*height,rise(v)*height) for u,v in loop]
             panel(o,label,mat,x+.0004*k,base,place(outer),side,holes=[place(loop) for loop in holes],rotation=rotation)

@@ -219,21 +219,112 @@ def water_tower():
         for k in (-.3, 0, .3):
             o.box('radio_unit', p['paint'], around(b, radius+deep/2+.02, (z0+z1)/2+down)+turn@Vector((k*wide, 0, 0)), (.02, .045, (z1-z0)*.86), turn)
 
-    # Antenna frames on the stem: straight rails, held off the stem by two arms each.
-    stem = 1.5
+    antennas(o, plan, down)
+    o.finish()
+
+
+STEM = 1.525
+
+
+def radome(o, paint, foot, turn, wide, deep, high):
+    """Cover of a panel antenna with slanted front edges. foot is the middle of its lower end, local y the way it faces."""
+    x, y, c = wide/2, deep/2, deep*.42
+    ring = [(-x, -y), (x, -y), (x, y-c), (x-c, y), (c-x, y), (-x, y-c)]
+    n = len(ring)
+    verts = [foot+turn@Vector((u, v, h)) for h in (0, high) for u, v in ring]
+    o.add('antenna', paint, verts, [tuple(range(n))[::-1], tuple(range(n, 2*n))]+[(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)])
+
+
+def antennas(o, plan, down):
+    """Frames with antennas on the stem, bare arms for further ones, and the ports where their cables enter."""
+    def arm(face, side, k, h, out):
+        up = Vector((0, 0, h+down))
+        root = (STEM**2-k*k)**.5
+        o.rod('antenna_frame', 'tower_blue', face*(root-.05)+side*k+up, face*out+side*k+up, .05, n=12)
+        o.rod('antenna_frame', 'tower_blue', face*(root-.08)+side*k+up, face*(root+.045)+side*k+up, .1, n=16)
+
+    def port(bearing, h, radius):
+        for label, mat, far, r in (('cable_port', 'tower_blue', .09, radius), ('cable_port_seal', 'slate', .096, radius-.02)):
+            o.rod(label, mat, around(bearing, STEM-.05, h+down), around(bearing, STEM+far, h+down), r, n=20)
+
+    stubs = plan['stubs']
+    for b in stubs['bearings']:
+        face, side = around(b, 1), around(b+90, 1)
+        for h in stubs['levels']:
+            for k in (-stubs['half'], stubs['half']):
+                arm(face, side, k, h, stubs['out'])
+                tip = face*stubs['out']+side*k+Vector((0, 0, h+down))
+                o.rod('antenna_frame', 'tower_blue', tip-face*.02, tip, .09, n=16)
+    for b, h in plan['ports']['at']:
+        port(b, h, plan['ports']['radius'])
+
     for f in plan['frames']:
         face, side = around(f['bearing'], 1), around(f['bearing']+90, 1)
+        turn = Matrix.Rotation(-radians(f['bearing']), 3, 'Z')
         for h in f['rails']:
             up = Vector((0, 0, h+down))
             a, b = (face*f['out']+side*k+up for k in f['ends'])
-            o.rod('antenna_frame', 'tower_blue', a, b, .05, n=8)
-            for k in (-.7, .7):
-                o.rod('antenna_frame', 'tower_blue', face*(stem**2-k*k)**.5+side*k+up, face*f['out']+side*k*1.4+up, .045, n=8)
-    for p in plan['panels']:
-        (b, radius), (z0, z1) = p['at'], p['z']
-        turn = Matrix.Rotation(-radians(b), 3, 'Z')
-        o.box('antenna', p['paint'], around(b, radius+.12, (z0+z1)/2+down), (.3, .14, z1-z0), turn)
-        o.rod('antenna_frame', 'tower_blue', around(b, radius, min(z0, z1-2)+down), around(b, radius, z1+down), .035, n=8)
-        o.box('radio_unit', 'metal', around(b, radius-.2, z0+.5+down), (.32, .2, .55), turn)
-        o.rod('antenna_frame', 'tower_blue', around(b, stem, z0+.15+down), around(b, radius, z0+.15+down), .03, n=8)
-    o.finish()
+            o.rod('antenna_frame', 'tower_blue', a, b, .065, n=14)
+            for k in (-.5, .5):
+                arm(face, side, k, h, f['out']-.03)
+                o.box('antenna_frame', 'tower_blue', face*(f['out']-.045)+side*k+up, (.16, .03, .16), turn)
+        port(f['bearing'], f['rails'][0]-.4, .09)
+
+    for p in [*plan['panels'], *plan['pipes']]:
+        f = plan['frames'][p['frame']]
+        face, side = around(f['bearing'], 1), around(f['bearing']+90, 1)
+        turn = Matrix.Rotation(-radians(f['bearing']), 3, 'Z')
+        at = around(*p['at'], down)
+        rails, panel, radios = f['rails'], 'paint' in p, p.get('radios', [])
+        low, high = p['z'] if not panel else p.get('pipe', (min(p['z'][0], rails[0])-.2, max(p['z'][1]-.12, rails[-1]+.2)))
+        spot = lambda y, z, x=0.: at+face*y+side*x+Vector((0, 0, z))
+        o.rod('antenna_mast', 'zinc', spot(0, low), spot(0, high), .036, n=12)
+        # A clamp holds the pipe on each rail, or a short arm where it stands off the rail.
+        k, gap = at@side, f['out']-at@face
+        for h in rails:
+            o.box('antenna_mount', 'zinc', spot(0, h), (.13, .13, .1), turn)
+            if abs(gap) > .06 or not f['ends'][0] < k < f['ends'][1]:
+                rail = face*f['out']+side*min(max(k, f['ends'][0]+.05), f['ends'][1]-.05)+Vector((0, 0, h+down))
+                o.rod('antenna_mount', 'zinc', spot(0, h), rail, .03, n=10)
+        plugs = []
+        if panel:
+            z0, z1 = p['z']
+            radome(o, p['paint'], spot(.13, z0), turn, .3, .14, z1-z0)
+            for z in (z0+.22, z1-.25):
+                o.box('antenna_mount', 'zinc', spot(.035, z), (.11, .1, .07), turn)
+            for x in (-.09, -.03, .03, .09):
+                o.rod('connector', 'slate', spot(.13, z0-.05, x), spot(.13, z0+.01, x), .014, n=8)
+                plugs.append((x, z0-.05))
+        cover = p.get('radio_paint', 'metal')
+        for z in radios:
+            o.box('antenna_mount', 'zinc', spot(-.055, z), (.14, .08, .3), turn)
+            o.box('radio_unit', cover, spot(-.16, z), (.3, .15, .46), turn)
+            for x in (-.12, -.072, -.024, .024, .072, .12):
+                o.box('radio_unit', cover, spot(-.25, z, x), (.012, .05, .42), turn)
+        # Short cables from the antenna to the radio unit next below its top, and one from there into the stem.
+        if radios and plugs:
+            z = radios[0]-.23
+            for x, foot in plugs:
+                if foot > z:
+                    line = [(.13, foot+.01), (.13, foot-.06), (.05, min(foot, z)-.17), (-.1, z-.14), (-.16, z-.06), (-.16, z+.01)]
+                else:
+                    line = [(.13, foot+.01), (.12, foot-.09), (.03, foot-.16), (-.1, foot-.1), (-.16, (foot+z)/2), (-.16, z+.01)]
+                tube(o, 'cables', 'slate', [spot(y, h, x) for y, h in line], .011, 6)
+        start = spot(-.16, radios[0]-.22, .06) if radios else spot(.13, plugs[0][1]+.01) if plugs else None
+        if start is not None:
+            end = around(f['bearing']+(6 if k > 0 else -6)*min(1, abs(k)), STEM+.05, rails[0]-.4+down)
+            tied = spot(-.07, min(rails[0]-.08, start.z-at.z-.1))
+            sag = Vector((0, 0, .12+.08*abs(k)))
+            line = [start, start.lerp(tied, .5)-Vector((0, 0, .04)), tied, tied.lerp(end, .5)-sag, end]
+            tube(o, 'cables', 'slate', bend(line), .022, 8)
+
+
+def bend(points, n=5):
+    """Smooth line through the points (Catmull-Rom)."""
+    p = [2*points[0]-points[1], *points, 2*points[-1]-points[-2]]
+    out = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        for i in range(n):
+            t = i/n
+            out.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3))
+    return [*out, points[-1]]

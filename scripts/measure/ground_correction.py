@@ -7,6 +7,7 @@ lawn can rise from the edge of a walk that stays flat. Only ground within 4.5 m 
 
 .venv/bin/python scripts/measure/ground_correction.py READINGS.json [...]          writes layout/fitted/ground_corrections.json
 .venv/bin/python scripts/measure/ground_correction.py READINGS.json --check         held-out error only, nothing written
+.venv/bin/python scripts/measure/ground_correction.py READINGS.json --paving X0 Y0 X1 Y1     one box of pavement, everything else stays
 
 Readings of a corrected mesh can be added to the earlier ones; each knows the correction it was taken with.
 Single heights read by hand and places to leave out are in layout/ground_heights.json.
@@ -198,9 +199,51 @@ def field(p, solid, walk, grid, base, stiff, fade, limit, feet, kept=None):
     return out
 
 
+def paving_only(opts):
+    """New height of single boxes of pavement, from readings of the present mesh. The ground outside the boxes does not move."""
+    hand = json.loads((ROOT/'layout/ground_heights.json').read_text())
+    x, y = (np.arange(a, b+STEP/2, STEP) for a, b in (X, Y))
+    full = corrections()(np.stack(np.meshgrid(x, y), -1)[..., ::-1])
+    p = np.array([(*r[:2], r[3]-r[10]+e[0], e[1]) for f in opts.readings for r in json.loads(f.read_text()) if (e := error(r))]).reshape(-1, 4)
+    p[:, 2] -= drawn(p[:, :2])                        # the readings are heights: they may come from an earlier mesh
+    p = np.r_[p[np.isfinite(p[:, 2])], [(*h[:2], h[2]-drawn(np.array([h[:2]], float))[0], .007) for h in hand['heights'] if any(b[0] <= h[0] <= b[2] and b[1] <= h[1] <= b[3] for b in opts.paving)] or np.empty((0, 4))]
+    poses = np.load(BACKBONE/'sfm_full.npz')['world_from_cam0']
+    before = full.copy()
+    for box in opts.paving:
+        if not any(sh.box(*b[:4]).buffer(.01).contains(sh.box(*box)) for b in hand['pavement']):
+            raise SystemExit(f'{box}: name this place in `pavement` of layout/ground_heights.json first')
+        i, j = (slice(int((a-2.5-g[0])/STEP), int((b+2.5-g[0])/STEP)+1) for a, b, g in ((box[0], box[2], X), (box[1], box[3], Y)))
+        gx, gy = np.meshgrid(x[i], y[j])
+        free = (gx > box[0]) & (gx < box[2]) & (gy > box[1]) & (gy < box[3])
+        way = poses[cKDTree(poses[:, :2, 3]).query(np.c_[gx.ravel(), gy.ravel()])[1], :2, 2]
+        way = (way/np.linalg.norm(way, axis=1)[:, None]).reshape(*gx.shape, 2)
+        stiff = stiffness(way, opts.across, opts.along, np.full(gx.shape, PAVING))
+        q = p[(p[:, 0] > box[0]) & (p[:, 0] < box[2]) & (p[:, 1] > box[1]) & (p[:, 1] < box[3])].copy()
+        q[:, 0] -= x[i][0]-X[0]
+        q[:, 1] -= y[j][0]-Y[0]
+        move = fit(q, free, np.zeros(gx.shape), np.zeros(gx.shape), stiff, opts.fade)
+        full[j, i] += move
+        left = q[:, 2]-weights(q, gx.shape)@move.ravel()
+        print(f'{box}: {len(q)} readings, off by {100*np.median(abs(q[:, 2])):.1f} cm before and {100*np.median(abs(left)):.1f} cm after (90 %: {100*np.percentile(abs(q[:, 2]), 90):.1f} and '
+              f'{100*np.percentile(abs(left), 90):.1f}); moved by {1000*move.min():+.0f} to {1000*move.max():+.0f} mm')
+    write(opts.output, full, x, y)
+
+
+def write(path, field, x, y):
+    mm = np.rint(field*1000).astype(int)
+    rows = []
+    for j in np.flatnonzero(mm.any(1)):
+        used = np.flatnonzero(mm[j])
+        for run in np.split(used, np.flatnonzero(np.diff(used) > 4)+1):
+            rows.append([float(x[run[0]]), float(y[j]), mm[j, run[0]:run[-1]+1].tolist()])
+    path.write_text('{"step": %g, "x": %s, "y": %s, "rows": [\n' % (STEP, json.dumps(X), json.dumps(Y))
+                    + ',\n'.join(json.dumps(r, separators=(',', ':')) for r in rows)+'\n]}\n')
+    return mm
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('readings', type=Path, nargs='+')
+    ap.add_argument('readings', type=Path, nargs='*', help='none: --paving uses only the heights read by hand')
     ap.add_argument('--objects', type=Path, help='[name, x, y, ...] of everything that stands on the ground: no readings within 0.8 m')
     ap.add_argument('--output', type=Path, default=ROOT/'layout/fitted/ground_corrections.json')
     ap.add_argument('--check', action='store_true')
@@ -210,7 +253,11 @@ def main():
     ap.add_argument('--across', type=float, default=15., help='stiffness across the road')
     ap.add_argument('--along', type=float, default=300., help='stiffness along the road')
     ap.add_argument('--fade', type=float, default=6., help='pull to zero away from readings')
+    ap.add_argument('--paving', type=float, nargs=4, action='append', metavar=('X0', 'Y0', 'X1', 'Y1'),
+                    help='fit only the ground inside this box, which lies in a box of `pavement`; everything else keeps its height. Seconds instead of minutes')
     opts = ap.parse_args()
+    if opts.paving:
+        return paving_only(opts)
     x, y = (np.arange(a, b+STEP/2, STEP) for a, b in (X, Y))
     layers = {k: s for k, s in surfaces().items() if not s.is_empty}
     # No cell with a free corner may touch the road; curbs may take part of a cell.
@@ -268,14 +315,7 @@ def main():
             away = np.minimum(away, np.hypot(np.clip(np.maximum(x0-gx, gx-x1), 0, None), np.clip(np.maximum(y0-gy, gy-y1), 0, None)))
         share = .5+.5*np.cos(np.pi*np.clip(away/2, 0, 1))
         out = share*out+(1-share)*corrections()(at[..., ::-1])
-    mm = np.rint(out*1000).astype(int)
-    rows = []
-    for j in np.flatnonzero(mm.any(1)):
-        used = np.flatnonzero(mm[j])
-        for run in np.split(used, np.flatnonzero(np.diff(used) > 4)+1):
-            rows.append([float(x[run[0]]), float(y[j]), mm[j, run[0]:run[-1]+1].tolist()])
-    opts.output.write_text('{"step": %g, "x": %s, "y": %s, "rows": [\n' % (STEP, json.dumps(X), json.dumps(Y))
-                           + ',\n'.join(json.dumps(r, separators=(',', ':')) for r in rows)+'\n]}\n')
+    mm = write(opts.output, out, x, y)
     print(f'{len(p)} readings; corrected {(abs(mm) > 10).sum()*STEP**2:.0f} m² by more than 1 cm, {(abs(mm) > 50).sum()*STEP**2:.0f} m² by more than 5 cm, '
           f'from {mm.min()/10:.0f} to {mm.max()/10:.0f} cm')
 

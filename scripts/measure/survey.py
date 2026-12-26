@@ -2,7 +2,7 @@
 import json
 import cv2
 import numpy as np
-from mcity import BACKBONE, ROOT, WORK
+from mcity import BACKBONE, FITTED, ROOT, WORK
 from mcity.ground import surface
 from mcity.camera import project
 
@@ -28,11 +28,11 @@ def collect():
     # Use the fitted rig already cross-checked in cameras.py, with all
     # training backbone poses when surveying details in addition to S-iter.
     frame = np.load(BACKBONE/'sfm_backbone.npz')
-    sample = json.loads((WORK/'s_iter.json').read_text())
+    sample = json.loads((FITTED/'s_iter.json').read_text())
     rel = {v['cam']:np.linalg.inv(frame['world_from_cam0'][0])@v['pose'] for v in sample[:5]}
     views = [dict(g=int(g),cam=cam,pose=(pose@r).tolist()) for g,pose in zip(frame['g'],frame['world_from_cam0'])
              for cam,r in rel.items()]
-    (WORK/'survey_views.json').write_text(json.dumps(views))
+    (FITTED/'survey_views.json').write_text(json.dumps(views))
 
 def heads():
     return json.loads((ROOT/'layout/placements/traffic_light_heads.json').read_text())

@@ -15,7 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from mcity import DRIVE, ROOT, WORK
+from mcity import DRIVE, FITTED, ROOT, WORK
 from mcity.plan import WOODLAND, vegetation
 from mcity.camera import calibration
 
@@ -86,7 +86,7 @@ def look(at, wide, tall, views):
 
 def limits(rows, jobs=10):
     """Highest top that the photographs allow for each row; NaN where no two views show it. About 15 seconds."""
-    views = [v for v in json.loads((WORK/'survey_views.json').read_text()) if (v['g']+2) % 10]
+    views = [v for v in json.loads((FITTED/'survey_views.json').read_text()) if (v['g']+2) % 10]
     at = np.array([[r[2], r[3], ground(r[2], r[3])] for r in rows])
     task = partial(look, at, np.array([r[5] for r in rows]), np.array([r[4] for r in rows]))
     seen, top = defaultdict(list), np.full(len(rows), np.nan)

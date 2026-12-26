@@ -29,7 +29,7 @@ CORNER, SIZE, CELL = (-60., -50.), (260., 420.), .2    # the pictures of the zon
 MATT = {'asphalt': (.4, 1.08), 'pad': (.4, 1.08), 'lane': (.3, 1.)}
 REACH, FADE = .4, .01                                  # they hold the distance to the outline up to REACH; a zone fades out over FADE, both in metres
 # Inputs of the group and their defaults. What they mean stands under 'values' in the settings.
-INPUTS = dict(tone=1., stone_size=.01, stone=0., stone_hue=0., sand=0., mottle=0., brush=0., scrape=1., stamp=0., relief=0., roughness=.9, fade=20.)
+INPUTS = dict(tone=1., stone_size=.01, stone=0., stone_hue=0., sand=0., mottle=0., brush=0., streak=0., scrape=1., stamp=0., relief=0., roughness=.9, fade=20.)
 
 
 def stone_share(small, large, rim):
@@ -59,7 +59,7 @@ def group(name, inputs, outputs):
 def pavement(plan):
     """Flat colour in, colour, roughness and normal of a worn surface out. Every pattern has the average 1, except pressed joints."""
     stones, bricks = plan['stones'], plan['bricks']
-    kinds = {'colour': ('Color', (.2, .2, .2, 1)), 'brushed': ('Vector', None)}
+    kinds = {'colour': ('Color', (.2, .2, .2, 1)), 'brushed': ('Vector', None), 'streaked': ('Vector', None)}
     tree, net, given, out = group('pavement', kinds | {k: ('Float', v) for k, v in INPUTS.items()},
                                   {'colour': ('Color', None), 'roughness': ('Float', None), 'normal': ('Vector', None)})
     m = net.math
@@ -83,7 +83,9 @@ def pavement(plan):
     grain = m('MULTIPLY', m('MULTIPLY_ADD', m('MULTIPLY', stone, bright), 1/average, gap/average-1), given['stone'])
     sand, lines = noise(plan['sand_per_metre'], 2., .6), noise(1., 2., .6, given['brushed'])
     grain = m('MULTIPLY_ADD', sand, given['sand'], m('MULTIPLY_ADD', lines, given['brush'], grain))
-    factor = m('MULTIPLY', m('MULTIPLY_ADD', grain, near, 1.), m('MULTIPLY_ADD', noise(*plan['spots']), given['mottle'], 1.))
+    # Streaks of the broom and of tyres are wide enough to be seen from afar: they do not fade.
+    wide = m('MULTIPLY_ADD', noise(1., *plan['streak_sizes'], given['streaked']), given['streak'], m('MULTIPLY_ADD', noise(*plan['spots']), given['mottle'], 1.))
+    factor = m('MULTIPLY', m('MULTIPLY_ADD', grain, near, 1.), wide)
     # Bricks pressed into the concrete with a mat, which lies a little differently each time.
     mat = net.new('ShaderNodeVectorMath', operation='SNAP')
     net.put(net.p, mat.inputs[0])
@@ -253,8 +255,9 @@ def dressed(mat, look, zones, plan, groups, images, level):
         for i, (q, k) in enumerate(((along, short), (across, wide))):
             net.put(net.math('MULTIPLY', q, k), v.inputs[i])
         net.put(v.outputs[0], surface.inputs[socket])
-    if any('brush' in q for q in (plan['materials'][mat.name], *zones.values())):
-        stretched(y, x, *plan['brush_per_metre'], 'brushed')           # along the highway, and across the street in town
+    for key, socket in (('brush', 'brushed'), ('streak', 'streaked')):
+        if any(key in q for q in (plan['materials'][mat.name], *zones.values())):
+            stretched(y, x, *plan[key+'_per_metre'], socket)           # along the highway, and across the street in town
     last = net.new('ShaderNodeGroup', node_tree=groups[1])
     for k, socket in (('colour', 'Base Color'), ('roughness', 'Roughness'), ('normal', 'Normal')):
         net.put(surface.outputs[k], last.inputs[k])

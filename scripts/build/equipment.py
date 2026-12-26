@@ -3,6 +3,7 @@ from inspect import getsourcefile
 import json
 from pathlib import Path
 from components.enclosure.fence.lattice import lattice
+from components.roadside_unit.cabinet.shell import leaned
 from components.enclosure.gate.sliding_gate import gate_panel, gate_sensor, keypad
 from components.misc.loose import hose, loose_block, loose_board, pipes
 from components.misc.pump_trailer import pump_trailer
@@ -13,9 +14,10 @@ from components.street_furniture.amenity.dispenser import dispenser
 from components.street_furniture.amenity.dumpster import dumpster
 from components.street_furniture.amenity.fire_equipment import fire_extinguisher, safety_case
 from components.street_furniture.amenity.mailbox import mailbox
-from components.street_furniture.amenity.rack import bike_rack, rack
+from components.street_furniture.amenity.rack import bike_rack
 from components.street_furniture.seating.bench import bench
 from components.street_furniture.seating.chair import chair
+from components.street_furniture.seating.console_table import console_table
 from components.street_furniture.seating.table import table
 from components.street_furniture.seating.yard import bar_box, picnic_table
 from components.structure.foundation.slab import equipment_slab, footing
@@ -31,7 +33,7 @@ from components.utility.power.transformer import cooler_transformer, switch_rack
 from components.utility.power.yard_gate import brick_transformer, meter_rack, switch_cabinet
 from components.utility.water.drain_end import drain_end
 from components.utility.water.hose_block import hose_block
-from mcity.blender.parts import Instance, ROOT, base, direction, np, pi, placements, site
+from mcity.blender.parts import Instance, ROOT, base, direction, ground, np, pi, placements, site
 
 WALK = .115     # height of the walks above the bare ground
 BUILD = {f.__name__: f for f in (
@@ -40,14 +42,21 @@ BUILD = {f.__name__: f for f in (
     pole_box, pump_trailer, safety_case, steel_cabinet, switch_cabinet, switch_rack, timber, vent_transformer)}
 MAKES = {('pad_transformer', 'cooler'): cooler_transformer, ('pad_transformer', 'bricks'): brick_transformer,
          ('switch_rack', 'stand'): stand, ('switch_rack', 'meters'): meter_stand}     # types of several makes: the first field names the make
-TOWN = {f.__name__: f for f in (bench, bin, chair, dispenser, rack, table)}
+TOWN = {f.__name__: f for f in (bench, bin, chair, console_table, dispenser, table)}
+LEANING = 'bench', 'console_table', 'dispenser'     # they lean with the walk below them
 
 
 def place(kind, xyz, yaw, build, *row, **form):
     o = Instance(kind, xyz, yaw)
     o.obj['source'] = str(Path(getsourcefile(build)).resolve().relative_to(ROOT))
     build(o, *row, **form)
-    o.finish()
+    o.finish(slope(xyz, yaw) if kind in LEANING else None)
+
+
+def slope(xyz, yaw):
+    """Lean of a long object along its length, from the rise of the walk over one metre. Across it stands level in the photos."""
+    (x, y), dx, dy = xyz[:2], .5*np.cos(yaw), .5*np.sin(yaw)
+    return leaned((ground(x+dx, y+dy)-ground(x-dx, y-dy), 0))
 
 
 def yard_equipment():

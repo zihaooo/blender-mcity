@@ -5,7 +5,7 @@ work/lawn.npz, from scripts/build/lawn.py.
 The blades are one object: points on the lawn mesh that carry shared tiles of blades. Renders draw them all; the viewport
 draws every 20th blade, wider and just as high (LIGHT). Call lawn() last, when everything that stands in the lawns is in the scene: blades stay off it,
 and the clumps of the tall stands too (bodies.py).
-The tile meshes and their material go to the grass library (grass_meshes() in model.py); the points stay in the scene.
+The tile meshes go to the grass library and their materials to the shared plant materials (grass_meshes() in model.py); the points stay in the scene.
 """
 import ast
 import hashlib
@@ -127,7 +127,7 @@ def blade_material(ground, factor, through, version):
     """The colour of the ground below, lighter because blades shade each other, and partly see-through to light."""
     mat = ground.copy()
     mat.name = 'turf'
-    mat['version'] = version                                    # tells the library file when the colour map or the nodes change
+    mat['version'] = version                                    # tells the file of plant materials when the colour map or the nodes change
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes['Principled BSDF']
     tint = nodes.new('ShaderNodeVectorMath')

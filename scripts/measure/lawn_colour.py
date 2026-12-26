@@ -1,4 +1,4 @@
-"""Colour of the grass in the July photos, laid out on the map. Writes work/lawn_colour.npz.
+"""Colour of the grass in the July photos, laid out on the map. Writes layout/fitted/lawn_colour.npz.
 
 .venv/bin/python scripts/measure/lawn_colour.py --passes eval/stage1/evaluation_vNN/passes/materials
 
@@ -18,7 +18,7 @@ import sys
 import cv2
 import numpy as np
 
-from mcity import BACKBONE, ROOT, WORK
+from mcity import BACKBONE, FITTED, ROOT, WORK
 from mcity.camera import project, render_to_photo, view_camera, view_files
 from mcity.review import stem
 
@@ -111,7 +111,7 @@ def redness(view):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--passes', type=Path, required=True)
-    ap.add_argument('--output', type=Path, default=WORK/'lawn_colour.npz')
+    ap.add_argument('--output', type=Path, default=FITTED/'lawn_colour.npz')
     ap.add_argument('--jobs', type=int, default=8)
     opts = ap.parse_args()
     cv2.setNumThreads(1)
@@ -126,7 +126,7 @@ def main():
     value, weight = np.zeros(fine.shape, 'f4'), np.zeros(fine.shape, 'f4')
     scored = [v for v in json.loads((opts.passes/'material/rendered.json').read_text()) if v.get('drive', 'fns') == 'fns']
     with ProcessPoolExecutor(opts.jobs, mp_context=get_context('fork')) as pool:
-        tones, reds = pool.map(tone, scored, chunksize=8), pool.map(redness, json.loads((WORK/'survey_views.json').read_text())[::2], chunksize=8)
+        tones, reds = pool.map(tone, scored, chunksize=8), pool.map(redness, json.loads((FITTED/'survey_views.json').read_text())[::2], chunksize=8)
         used = 0
         for got in filter(None, tones):
             k, rgb, w = got

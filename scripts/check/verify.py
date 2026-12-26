@@ -19,7 +19,10 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT/'src'), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(ROOT/'src'), str(ROOT), str(Path(__file__).resolve().parent)]
+from components.road.lifts import PAINT
+from components.road.marking.swing import growth
+from mcity.blender.common import whole
 from mcity.classes import CLASSES, UNCONFIRMED, family, group, having
 
 KNOWN = ROOT/'layout/known_findings.json'
@@ -32,6 +35,7 @@ PICTURES = 25                                              # MB of road pictures
 LAMPS = 'lit_red', 'lit_amber', 'lit_green', 'led_off'     # the lamps make their colour themselves
 # Every part of this name is the same product: size of its face in metres.
 SHARED = {'stop_red': (.7239, .7239)}
+SWING = 2.                                                 # largest growth of a reading error along the curve of a painted line
 CHECKS = []
 
 
@@ -142,7 +146,7 @@ def numbers(s):
 
 @check
 def paint(s):
-    """Markings lie on triangles of their road, 1 cm above it."""
+    """Markings lie on triangles of their road, as far above it as components/road/lifts.py says."""
     for o in s.meshes:
         if s.groups[o] != ['road/marking']:
             continue
@@ -154,7 +158,7 @@ def paint(s):
         for v in road.data.vertices:
             tree.insert(v.co, v.index)
         tree.balance()
-        hits = [tree.find(v.co-Vector((0, 0, .01))) for v in o.data.vertices]
+        hits = [tree.find(v.co-Vector((0, 0, PAINT))) for v in o.data.vertices]
         if max(h[2] for h in hits) > 1e-5:
             yield o.name, f'is up to {max(h[2] for h in hits):.4f} m off the road'
             continue
@@ -162,6 +166,16 @@ def paint(s):
         triangles = {turned(tuple(p.vertices)) for p in road.data.polygons}
         if any(turned(tuple(hits[i][1] for i in p.vertices)) not in triangles for p in o.data.polygons):
             yield o.name, 'does not follow the triangles of the road'
+
+
+@check
+def lines(s):
+    """The points of each painted line stand so evenly that its curve cannot swing out between them."""
+    rows = json.loads((ROOT/'layout/markings.json').read_text())
+    for colour in ('white', 'yellow', 'blue'):
+        for n, (_, points, *_) in enumerate(rows[colour]):
+            if growth(points) > SWING:
+                yield f'{colour}/{n}', f'moves by {growth(points):.1f} cm when one point is read 1 cm wrong: spread its points evenly in layout/markings.json'
 
 
 @check
@@ -286,6 +300,20 @@ def colours(s):
 
 
 @check
+def libraries(s):
+    """The plants come from the versions that library/versions.json lists for this scene, and every material name exists once."""
+    files = [Path(bpy.path.abspath(l.filepath)) for l in bpy.data.libraries]
+    if shared := next((f for f in files if f.parent.name == 'material'), None):
+        row = json.loads((shared.parent.parent/'versions.json').read_text())['scenes'][s.scene['library']]
+        numbered = {f.stem for f in files if f != shared}
+        for name in sorted(numbered ^ {f'{k}_v{v}' for k, v in row.items() if k != 'plant_material'}):
+            yield name, 'is linked, but not listed for this scene' if name in numbered else 'is listed for this scene, but not linked'
+    names = [m.name for m in bpy.data.materials]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        yield name, f'exists {names.count(name)} times, so a script that looks it up by name finds only one of them'
+
+
+@check
 def limbs(s):
     """Every file of traced limbs belongs to a tree of the scene."""
     names = {o.name for o in s.roots}
@@ -301,6 +329,7 @@ def main():
     ap.add_argument('--show', type=int, default=15, help='findings printed for each check')
     opts = ap.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     known = {(k['check'], k['object']) for k in json.loads(opts.known.read_text())['findings']} if opts.known.exists() else set()
+    whole()
     s, everything, bad = Scene(), [], 0
     for function in CHECKS:
         try:

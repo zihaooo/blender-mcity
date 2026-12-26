@@ -101,16 +101,22 @@ def shell(o, s, margins, paint='aluminium'):
     o.smooth |= {'door_handle','wall_pole','radome','radome_cap','conduit','horn_driver','camera'}
 
 
-def side_box(o, s, side, place, z, depth, handles=(), paint='aluminium'):
+def side_box(o, s, side, place, z, depth, handles=(), paint='aluminium', gap=0):
     """Steel box on an end wall. place: its two ends in X, the first one with the lock. z: bottom and top.
-    handles: heights of the two turning handles of the tall box; the small one has a plain lock."""
+    depth: from the wall to the face of the door. handles: heights of the two turning handles of the tall box; the small one has a
+    plain lock. gap: room between wall and box, which then hangs on four spacers."""
     a,b = place
     lo,hi = z
     n = 1 if side=='+' else -1
     wall = WIDTH/2
     mid,width = (a+b)/2,abs(b-a)
     y = lambda d: n*(wall+d)
-    o.box('side_box',paint,(mid,y((depth-.034)/2),s+(lo+hi)/2),(width-.008,depth-.034,hi-lo-.008))
+    less = .040 if gap else .008        # the door of a box on spacers overlaps its body by 2 cm at top and bottom
+    o.box('side_box',paint,(mid,y((gap+depth-.034)/2),s+(lo+hi)/2),(width-.008,depth-.034-gap,hi-lo-less))
+    if gap:
+        for e in (-1,1):
+            for h in (lo+.12,hi-.12):
+                o.box('side_box_spacer','zinc',(mid+e*(width/2-.09),y(gap/2),s+h),(.04,gap,.04))
     o.box('side_box_seal','rubber',(mid,y(depth-.030),s+(lo+hi)/2),(width-.012,.008,hi-lo-.012))
     o.box('side_box_door',paint,(mid,y(depth-.013),s+(lo+hi)/2),(width,.026,hi-lo))
     d = 1 if b>a else -1
@@ -119,7 +125,9 @@ def side_box(o, s, side, place, z, depth, handles=(), paint='aluminium'):
         o.rod('box_handle','aluminium',(x,y(depth),s+h),(x,y(depth+.030),s+h),.014,n=12)
         o.beam('box_handle','aluminium',(x,y(depth+.026),s+h+.008),(x+d*.010,y(depth+.026),s+h-.095),.016,.012)
     if handles:
-        o.box('box_eave',paint,(mid,y(depth/2+.008),s+hi+.004),(width+.006,depth+.020,.008))
+        # Drip cap over the door. A box that stands off the wall has it only there.
+        inner = depth-.045 if gap else -.002
+        o.box('box_eave',paint,(mid,y((inner+depth+.018)/2),s+hi+.004),(width+.006,depth+.018-inner,.008))
     else:
         # Lock and two screws of the plain door.
         for h,r in ((-.062,.006),(0,.010),(.062,.006)):
@@ -291,7 +299,13 @@ def label(o, s, side, x, z, w, h):
     o.box('label','print_pale',(x,n*(d+.0008),s+z),(w,.0016,h))
 
 
-FITTINGS = {'puck':puck,'strut':strut,'receiver':receiver,'ground_box':ground_box,'cord':cord,'label':label,'box':side_box,'antenna':flat_antenna,'radio':radio,'pot':pot_radio,'horn':horn,'camera':camera}
+def plug(o, s, side, x, d, z, r):
+    """Flat plug in the end face of a side box. x: that face, d: distance from the wall."""
+    y = (1 if side=='+' else -1)*(WIDTH/2+d)
+    o.rod('box_plug','case_grey',(x,y,s+z),(x+(.003 if x>0 else -.003),y,s+z),r,n=24)
+
+
+FITTINGS = {'plug':plug,'puck':puck,'strut':strut,'receiver':receiver,'ground_box':ground_box,'cord':cord,'label':label,'box':side_box,'antenna':flat_antenna,'radio':radio,'pot':pot_radio,'horn':horn,'camera':camera}
 
 
 def fit(o, s, rows):

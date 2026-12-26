@@ -179,7 +179,9 @@ def small_camera(o, p, yaw, support, opts):
     # Thin cable: out of the body, down in a narrow loop, and into the plate.
     fall,wide = opts.get('loop',(.3,.055))
     fall,wide = fall*1.1,wide*1.3
-    side = Vector((-way.y,way.x,0))
+    # The loop hangs across the arm, or in the direction swing.
+    a = direction(opts['swing']) if 'swing' in opts else atan2(way.x,-way.y)
+    side = Vector((cos(a),sin(a),0))
     low = Vector((p.x,p.y,p.z-.05))
     foot = q+way*.03
     if opts.get('open'):
@@ -715,8 +717,12 @@ def device(o, kind, p, opts, shaft=None):
     elif kind == 'box':
         depth,width,height = opts.get('size',(.17,.25,.33))
         if opts.get('bands'):
-            bands(o,shaft,p.z,(-height*.3,height*.3))
+            bands(o,shaft,p.z,opts['bands'] if isinstance(opts['bands'],list) else (-height*.3,height*.3))
         bracket(o,p,mount)
+        if 'back' in opts:
+            # Dark mounting plate between the column and the box, seen above it; lowest and highest edge against the centre.
+            low,high = opts['back']
+            o.box('back_plate','iron',p-turn@Vector((depth/2+.014,0,0))+Vector((0,0,(low+high)/2)),(.028,.06,high-low),turn)
         if 'straps' in opts:
             straps(o,support,p.z,opts['straps'])
         shell = opts.get('mat','white')
@@ -726,6 +732,10 @@ def device(o, kind, p, opts, shaft=None):
         else:
             o.box('enclosure',shell,p,(depth,width,height),turn)
             o.box('cover',opts.get('mat','aluminium'),p+turn@Vector((depth/2+.005,0,0)),(.016,width+.01,height+.01),turn)
+            for y,length,r in opts.get('antennas',()):
+                # Upright antennas on the lid, each with its place to the left of the middle, length and radius.
+                q = p+turn@Vector((0,y,height/2))
+                o.post('antenna',shell,q.x,q.y,q.z-.01,q.z+length,r,r*.92,12)
             if opts.get('latch'):
                 o.box('latch','slate',p+turn@Vector((depth*.12,width/2+.005,-height*.02)),(.03,.012,.018),turn)
             if opts.get('slot'):
@@ -811,8 +821,9 @@ def device(o, kind, p, opts, shaft=None):
             low = p-Vector((0,0,height/2+.02))
             for k,y in enumerate((-.03,.03)):
                 a = low+turn@Vector((0,y,0))
-                b = Vector((*(axis+way*opts['ring']*.8).xy,z-.5-.06*k))
-                tube(o,'cable','wire',curve([a,a-Vector((0,0,.12))+way*.02,a.lerp(b,.5)-Vector((0,0,.17)),b+way*.05-Vector((0,0,.03)),b]),.006)
+                # The loop is as deep as wide and ends just below the ring.
+                b = Vector((*(axis+way*opts['ring']*.8+turn@Vector((0,y,0))*.6).xy,z-.13-.035*k))
+                tube(o,'cable','wire',curve([a,a-Vector((0,0,.07)),a.lerp(b,.3)-Vector((0,0,.13+.02*k)),a.lerp(b,.65)-Vector((0,0,.12+.02*k)),b+way*.03-Vector((0,0,.03)),b]),.005)
             return
         bracket(o,p,mount)
         o.box('radio','white',p,(depth,width,height),turn)
@@ -995,12 +1006,10 @@ def device(o, kind, p, opts, shaft=None):
         o.post('neck','iron',p.x,p.y,low-.1,low-.05,.075,.1,20)
         o.post('neck','aluminium' if 'pipe' in opts else 'metal',px,py,low-neck,low-.045,opts.get('pipe_radius',.045),n=16)
         if 'pipe' in opts:
-            # Bundle of plugs below the ring; the black feeders spread and run down close around the post.
+            # Bundle of plugs below the ring. The black feeders hang from it, bow out below the arms and close up at the channel.
             o.post('plugs','iron',p.x-.035,p.y+.01,low-.21,low-.09,.034,.058,14)
-            for a,wide in ((-.5,.115),(-.95,.12),(-2.2,.12),(-2.65,.115),(.35,.115),(1.4,.115),(2.6,.115)):
-                foot = Vector(mount)+Vector((wide*cos(a),wide*sin(a)))
-                head = Vector((p.x-.03+.03*cos(a),p.y+.01+.03*sin(a)))
-                tube(o,'cable','wire',curve([Vector((*head,low-.16)),Vector((*head.lerp(foot,.35),low-.25)),Vector((*foot,low-.38)),Vector((*foot,low-.8)),Vector((*foot,low-1.25)),Vector((*foot,low-1.7))]),.011)
+            for thick,*run in opts.get('feeders',()):
+                tube(o,'cable','wire',curve([Vector((x,y,h-o.start.z)) for x,y,h in run]),thick)
         if out.length > .07:
             o.rod('standoff','metal',(*mount,low-.07),(p.x,p.y,low-.07),.022,n=8)
     elif kind == 'arm_camera':

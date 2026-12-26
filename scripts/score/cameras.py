@@ -2,7 +2,7 @@
 import json
 import numpy as np
 from mcity.camera import CAMS, views, pinhole, warp_grid, project
-from mcity import WORK
+from mcity import FITTED, WORK
 
 sample = views()
 for cam in CAMS:
@@ -14,4 +14,4 @@ for cam in CAMS:
     assert error.max() < .001
     print(f"cam{cam} padded {w} × {h}, max round trip {error.max():.5f} px")
 WORK.mkdir(exist_ok=True)
-(WORK / "s_iter.json").write_text(json.dumps(sample))
+(FITTED / "s_iter.json").write_text(json.dumps(sample))

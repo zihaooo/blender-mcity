@@ -20,6 +20,8 @@ layout/road_edges.json holds, for every outline, stations in metres along it:
   upright, square  metres from the line where face and flat top would meet, positive towards the back
   rolled, inlet    shares of the width of the raised part, from its front
 What the layout gives to the raised part in front of the foot is ground and belongs to the pan.
+"across": "joint" in a ring: the widths of its curb count at right angles to the joint with the road, else to the ring. Needed at a nose with
+varying widths.
 "returns" holds the curbs that turn away from the street and run down, drawn by curb_returns() in layout.py:
   ring, from  the street curb and the station where the return leaves its foot line
   foot, back  line where the face meets the ground in front, and rear edge of the top, in MAP metres, drawn on from that place
@@ -63,6 +65,17 @@ def knots(points, s, around=None):
     if around:
         points = np.vstack([points[-2:]-[around, 0], points, points[:2]+[around, 0]])
     return PchipInterpolator(*points.T)(np.clip(s, points[0, 0], points[-1, 0]))
+
+
+def sideways(item, xy, n, edge):
+    """The joint with the road, and the directions in which the widths of the curb count from it."""
+    joint = xy+n*edge[:, None]
+    if item.get('across') == 'joint':            # at a nose the ring and the joint run in different directions
+        line = gaussian_filter1d(joint, .15/STEP, axis=0, mode='wrap')
+        t = np.roll(line, -1, axis=0)-np.roll(line, 1, axis=0)
+        t /= np.linalg.norm(t, axis=1)[:, None]
+        n = np.c_[-t[:, 1], t[:, 0]]
+    return joint, n
 
 
 def beside(runs, where):
@@ -180,10 +193,11 @@ def trace(name, ring):
         pan[last] = np.maximum(np.roll(edge+pan, step)-edge, 0)[last]
     back = edge+pan+top
     verge = np.maximum(back, np.where(top > 0, back, edge)+gravel)
-    behind = xy+n*(back+.12)[:, None]
     foot, *across = edge+pan+levels(item, s, top)
     offsets = [edge, foot, back, verge, *across]
-    curves = [xy+n*o[:, None] for o in offsets]
+    joint, n = sideways(item, xy, n, edge)
+    behind = joint+n*(back+.12-edge)[:, None]
+    curves = [joint+n*(o-edge)[:, None] for o in offsets]
     # The slope of the top begins at a line across the casting.
     folds = []
     for end in item.get('ends', []):

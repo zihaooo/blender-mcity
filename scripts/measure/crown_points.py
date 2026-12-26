@@ -1,6 +1,6 @@
-"""Points on the leaves of every grown tree of the library, for scripts/measure/tree_silhouette.py.
+"""Points on the leaves of every grown tree of a scene, for scripts/measure/tree_silhouette.py.
 
-blender -b scene/library/tree_v3.blend --python scripts/measure/crown_points.py -- --output work/crown_points.npz
+blender -b scene/mcity_stage1_v28.blend --python scripts/measure/crown_points.py -- --output work/crown_points.npz
 Each entry KIND|SEED holds points in units of the crown width and the height, drawn evenly by leaf area. Single trees with traced limbs
 and vines are left out, because their meshes belong to one place.
 """
@@ -20,11 +20,11 @@ ap.add_argument('--output', required=True)
 ap.add_argument('--count', type=int, default=5000)
 opts = ap.parse_args(sys.argv[sys.argv.index('--')+1:])
 rng, out, parts = np.random.default_rng(3), {}, {}
-for mesh in bpy.data.meshes:
+for mesh in sorted(bpy.data.meshes, key=lambda m: m.name):
     m = re.fullmatch(r'(.+)_(\d+)_(leaves|new_leaves|needles|new_needles)', mesh.name)
     if m and 'width' in SPECIES.get(m[1], {}):
         parts.setdefault((m[1], int(m[2])), []).append(mesh)
-for (kind, seed), meshes in parts.items():
+for (kind, seed), meshes in sorted(parts.items()):
     centre, area = [], []
     for mesh in meshes:
         c, a = np.empty(3*len(mesh.polygons), 'f'), np.empty(len(mesh.polygons), 'f')

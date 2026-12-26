@@ -13,6 +13,7 @@ import hashlib
 import json
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 
@@ -81,6 +82,9 @@ def look(m):
 
 def dump(target):
     import bpy
+    sys.path[:0] = [str(Path(__file__).resolve().parents[2]/'src')]
+    from mcity.blender.common import whole
+    whole()
     scene = bpy.context.scene
     looks = {}
     faces, plants, others = defaultdict(list), defaultdict(list), defaultdict(int)

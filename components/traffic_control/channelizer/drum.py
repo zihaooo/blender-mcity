@@ -1,6 +1,6 @@
 """Site drum families with moulded grips, stepped walls and tyre rings."""
 from math import cos, pi, sin
-from mcity.blender.parts import Instance, base, direction, ground, site
+from mcity.blender.parts import Instance, Matrix, base, direction, ground, site
 from components.shared.panel.model import fillet, panel
 from .cone import turn
 
@@ -37,15 +37,11 @@ def handle(o,style,deck,ribbed):
 def drum(o,style,outer_radius,ribbed,measurements):
     lower,upper,top,bottom_radius,top_radius = (mm*.001 for mm in measurements)
     flat = style=='flat'
-    # Curved cut-tyre ballast surrounds the foot. Its outer edge rests on
-    # the ground and the inner lip locks against the anti-rotation ribs.
-    tyre = [(.237,.021),(.31,.008),(.394,0),(.412,.005),
-            (.416,.015),(.415,.024),(.409,.028),(.402,.028),
-            (.398,.024),(.355,.044),(.305,.057),
-            (.277,.063),(.27,.069),(.248,.069),(.237,.054)]
-    # The north pad has a broader ballast ring around a standard shell.
-    scale = (outer_radius-.277)/(.416-.277)
-    turn(o,'tyre','rubber',[(r if r<.277 else .277+(r-.277)*scale,h) for r,h in tyre])
+    # Cut tyre around the foot: from a thin rim on the ground the sidewall rises, first gently and then steeply, to a round bead
+    # 8 cm high. The bead stands 2 to 3 cm off the shell (dark gap in fns g04770/3, g02549/2, g00352/2, g01824/2, g01249/3).
+    rim = [(-.012,0),(-.003,.003),(0,.009),(-.002,.015),(-.01,.02),(-.05,.03)]
+    bead = [(.352,.045),(.332,.057),(.316,.071),(.305,.08),(.297,.083),(.288,.081),(.28,.073),(.277,.055),(.276,.024),(.25,.018),(.25,.008),(.31,.004)]
+    turn(o,'tyre','rubber',[(outer_radius+r,h) for r,h in rim]+bead)
     o.post('foot','work_orange',0,0,.017,.089,.244,.249,n=64)
     if flat:
         # A flared shoe emerges from the tyre on the flat-handle drums.
@@ -59,8 +55,10 @@ def drum(o,style,outer_radius,ribbed,measurements):
                 o.rod('key','work_orange',(.269*cos(a),.269*sin(a),.07),
                       (.258*cos(a),.258*sin(a),.113),.006,.004,n=8)
     else:
-        for sign in (-1,1):
-            o.box('key','work_orange',(sign*.249,0,.124),(.026,.022,.119))
+        # Four upright ribs around the foot, half way between the ends of the grip and its faces (drums 1, 3, 10 and 14).
+        for j in range(4):
+            a = pi/4+j*pi/2
+            o.box('key','work_orange',(.249*cos(a),.249*sin(a),.13),(.026,.022,.14),Matrix.Rotation(a,3,'Z'))
     # Mould parting lines sit farther outboard of the narrow white
     # tape on the flat handles. The tall ribbed drum has only one
     # pronounced hoop below each collar.
@@ -101,7 +99,7 @@ def drums():
         short = i in site['drum_short_shells']
         assert not short or style=='flat'
         o.obj['short_shell'] = short
-        outer = site['drum_tyre_radius_m'].get(str(i),.416)
+        outer = site['drum_tyre_radius_m'][i-1]
         ribbed = style=='flat' and not short
         profile = site['drum_profiles_mm'][i-1]
         o.obj['mould'] = 'ribbed' if ribbed else 'flared' if short else style
@@ -133,11 +131,15 @@ def drums():
             rubber,_ = o.parts[o.path,label,'rubber']
             rubber[:] = [(u+c*tx+s*ty,v+c*ty-s*tx,z) for u,v,z in rubber]
         rim,_ = o.parts[o.path,'support' if rise else 'tyre','rubber']
+        # The rim of drum 5 lies on the curb behind it: bearing of the lifted side, and by how much.
+        side,tilt = site['drum_rim_lift'].get(str(i),(0,0))
+        side = direction(side)-direction(bearing)
         def seat(u,v,z):
             dz = ground(x+c*u-s*v,y+s*u+c*v)-ground(x,y)
             if rise:
                 return u,v,z+dz*max(0,1-z/rise)
-            # The first low ring at r=.310 rests on the crossfall too.
-            return u,v,z+dz*min(1,max(0,((u*u+v*v)**.5-.237)/.073))
+            out = min(1,max(0,((u*u+v*v)**.5-.277)/(outer-.29)))
+            return u,v,z+dz*min(1,out*4)+tilt*out*max(0,(u*cos(side)+v*sin(side))/outer-.25)/.75
         rim[:] = [seat(*pt) for pt in rim]
+        o.smooth |= {'tyre','support','foot','shell','sleeve','bead','shoulder','crown'}
         o.finish()

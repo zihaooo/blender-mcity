@@ -20,6 +20,8 @@ CLOSE = .003                                  # an outline point is left out whe
 GRID = 128                                    # uv in steps of 1/128 m: short numbers make the scene file smaller
 MATERIAL = {'sealed': 'sealer', 'open': 'crack'}
 ROUGH = {'sealed': .1, 'open': .45}           # unevenness of each edge as a share of the width
+TEETH, JAG, NOTCH = (.012, .035), .005, .25    # an open crack goes round the stones: corners in the way this far apart, how far they lie to the side (metres, standard
+                                              # deviation), and how much the width differs from corner to corner, as a share of it
 TAPER, TIP, TOUCH = .15, .3, .03              # a free end gets thinner over this length, to this share of the width; free: nothing else is this near, metres
 EDGE, CROSSING = .10, .30                     # reach of an edge without sealer to both sides; a line that is shorter there only crosses the edge, metres
 COVER = .005                                  # distance to covers and inlets, metres
@@ -77,6 +79,22 @@ def wobble(p):
     return (np.sin(43*x+19*y+1.3)+np.sin(-27*x+61*y+.4)+np.sin(58*x-37*y+2.1)+np.sin(12*x+9*y))/4
 
 
+def toothed(p):
+    """The way (n, 3) of an open crack with a corner at every stone: straight pieces between places that lie to the left and right of it by chance. The ends stay."""
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1))]
+    rng = np.random.default_rng(np.round(np.abs(p[0, :2])*1000).astype(int))                          # belongs to the place, so every build gets the same corners
+    at = np.cumsum(rng.uniform(*TEETH, int(s[-1]/TEETH[0])+1))
+    at = np.r_[0, at[at < s[-1]-TEETH[0]], s[-1]]
+    q = np.stack([np.interp(at, s, v) for v in p.T], 1)
+    way = np.gradient(q[:, :2], at, axis=0)
+    way /= np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
+    side, wide = rng.normal(0, JAG, len(at)).clip(-2*JAG, 2*JAG), rng.normal(1, NOTCH, len(at)).clip(1-2*NOTCH, 1+2*NOTCH)
+    side[[0, -1]] = 0
+    q[:, :2] += side[:, None]*np.c_[-way[:, 1], way[:, 0]]
+    q[:, 2] *= wide
+    return q
+
+
 def strip(kind, line, free=(False, False)):
     """Outline of one line: a smooth curve through its points, width and edges change along it. Free ends run out thin, the others are round."""
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1))]
@@ -87,6 +105,8 @@ def strip(kind, line, free=(False, False)):
     for end, way in zip(free, (at, s[-1]-at)):
         if end:
             p[:, 2] *= np.minimum(TIP+(1-TIP)*way/min(TAPER, s[-1]/2), 1)
+    if kind == 'open':
+        p = toothed(p)
     way = np.gradient(p[:, :2], axis=0)
     way /= np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
     side = np.c_[-way[:, 1], way[:, 0]]

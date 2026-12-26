@@ -3,12 +3,12 @@ import json
 import numpy as np
 import cv2
 from functools import lru_cache
-from . import BACKBONE, WORK, DRIVE
+from . import BACKBONE, DRIVE, FITTED, WORK
 from .camera import project, calibration, CAMS
 
 @lru_cache(None)
 def index():
-    views = json.loads((WORK/'survey_views.json').read_text())
+    views = json.loads((FITTED/'survey_views.json').read_text())
     poses = np.array([v['pose'] for v in views])
     cams = np.array([v['cam'] for v in views])
     return views, poses, cams

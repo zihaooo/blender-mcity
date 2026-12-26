@@ -5,7 +5,7 @@ from components.traffic_control.sign.guide.mast import mast_signs
 from components.traffic_control.signal.support import cast_base
 from components.traffic_control.signal.support.axis import offset, radius, supports as rows, taper, tilt, timber
 from components.traffic_control.signal.support.framing import frame
-from components.traffic_control.signal.wire.model import curve, tube
+from components.traffic_control.signal.wire.model import curve, tube, wrapped
 from mcity.blender.parts import Instance, Matrix, Vector, base, cos, direction, np, pi, sin, site
 
 
@@ -67,7 +67,7 @@ def hardware(heads,supports,poles,position,top,heights,used):
                 drop,size = drop if isinstance(drop,list) else (drop,.115)
                 if guard:
                     guard = [guard[0],guard[1],o.local(guard[2]),*guard[3:]]
-                guy(o,o.local(base(anchor,.05)),high-p.z,guard,drop-p.z,size,*[o.local(q) for q in strut])
+                guy(o,o.local(base(anchor,.05)),high-p.z,guard,drop-p.z,size,radius(k,high),*[o.local(q) for q in strut])
         # The street names hang about 8.5 m up; their brackets close round the post there.
         mast_signs(k,p+offset(k,8.5),ht)
         strapped(k,p,ht)
@@ -94,8 +94,9 @@ def insulator(o, mid, d, length):
 GUARD = .0165       # radius of the plastic tube over the lower end of a guy
 
 
-def guy(o, foot, high, guard, drop, size, strut=None):
+def guy(o, foot, high, guard, drop, size, r, strut=None):
     """Guy wire with its insulator at the MAP height drop above the foot. The guard covers the lower end, where there is one.
+    high is where the line of the wire meets the axis of the post; r is the radius of the post there.
     A strut carries the wire down almost upright where space is short. guard: colour, start along the wire, place of the
     upper end; some are made of two pieces side by side, then the start of the upper and the end of the lower one follow."""
     head = Vector((0,0,high))
@@ -103,8 +104,15 @@ def guy(o, foot, high, guard, drop, size, strut=None):
     if guard:
         # Long wires sag a little: the measured top of the guard lies up to 5 cm off the straight line.
         line.insert(-1,guard[2])
-    o.post('guy_band','metal',0,0,high-.03,high+.03,.122,n=24,path=WIRE)
     d = (line[1]-head).normalized()
+    # The wire leaves the skin of the timber a little lower, from a strand round the post with a dark bolt.
+    way = Vector((*d.xy,0)).normalized()
+    leave = head+d*(r/d.dot(way))
+    shaft_path,o.path = o.path,WIRE
+    wrapped(o,'guy_strand',Vector((0,0,leave.z)),way,r)
+    o.path = shaft_path
+    o.rod('guy_bolt','iron',leave-way*.02,leave+way*.03,.02,n=12,path=WIRE)
+    o.rod('guy_grip','wire',leave,leave+d*.32,.0095,n=8,path=WIRE)
     # Many of the posts lean, so that MAP heights do not run along their axis.
     plumb = o.inv @ Vector((0,0,1))
     mid = head+d*((drop-head.dot(plumb))/d.dot(plumb))
@@ -134,11 +142,18 @@ def guy(o, foot, high, guard, drop, size, strut=None):
         o.rod('anchor_eye','metal',foot+up*eye,foot+up*(eye+.09),.022,n=10,path=WIRE)
     if strut:
         out = Vector((*strut.xy,0)).normalized()
-        root = Vector((*(out*.1).xy,strut.z))
-        o.rod('strut','zinc',root,strut+out*.03,.03,n=16,path=WIRE)
-        o.box('strut_plate','zinc',out*.125+Vector((0,0,strut.z)),(.02,.12,.2),
+        # The tube is level, also at a post that leans.
+        root = Vector((*(out*.1).xy,0))
+        root.z = (strut-root).dot(plumb)/plumb.z
+        way = (strut-root).normalized()
+        o.rod('strut','zinc',root,strut-way*.05,.03,n=16,path=WIRE)
+        o.rod('strut_socket','zinc',root,root+way*.27,.036,n=16,path=WIRE)
+        o.box('strut_plate','zinc',out*.121+Vector((0,0,root.z)),(.012,.09,.2),
               Matrix.Rotation(np.arctan2(out.y,out.x),3,'Z'),WIRE)
-        o.rod('strut_cap','metal',strut+out*.02,strut+out*.045,.036,n=16,path=WIRE)
+        # Cast head: it widens towards the wire and holds it in a hook below.
+        o.rod('strut_head','iron',strut-way*.085,strut-way*.02,.031,.05,16,WIRE)
+        o.rod('strut_head','iron',strut-way*.02,strut+way*.045,.05,.03,16,WIRE)
+        o.beam('strut_hook','iron',strut-Vector((0,0,.03)),strut-Vector((0,0,.095)),.03,.045,path=WIRE)
 
 
 def mast_arm(o, row, yaw, heads):
@@ -342,8 +357,6 @@ def pole(o,key,h,foot):
         o.post('shaft','wood',0,0,-.24,h,r,crown,20)
         if key in rows['risers']:
             risers(o,foot,key,h,rows['risers'][key])
-        for z in np.arange(.4,h-.55,1.38):
-            o.post('band','metal',0,0,z,z+.021,float(r+.005+(crown-r)*z/h),n=20)
         return
     if key in rows['pedestals']:
         row = rows['pedestals'][key]
@@ -359,11 +372,20 @@ def pole(o,key,h,foot):
     o.obj['variant']='galvanized'
     r,crown = taper(key)
     x,y,wide,turn,hand,drain,level = rows['feet'][key]
-    # The top of the slab as measured, or a usual height above the ground where it is hidden in the photos.
-    slab = max(level-foot.z,grade(o)+.012) if level else grade(o)+(.112 if mast else .087)
+    # The top of the slab as measured, or a usual height above the ground where it is hidden in the photos. A slab that slopes with the walk
+    # has its own height and slopes; the plate stays level.
+    level,*lie = level if isinstance(level,list) else [level]
+    slab = level-foot.z if lie else max(level-foot.z,grade(o)+.012) if level else grade(o)+(.112 if mast else .087)
     centre = o.local((x,y,foot.z))
-    o.post('foot','concrete',centre.x,centre.y,-.18,slab-.016,wide,n=48)
-    o.post('chamfer','concrete',centre.x,centre.y,slab-.016,slab,wide,wide-.016,48)
+    if lie:
+        high,east,north = lie
+        up = (o.inv @ Vector((-east,-north,1))).normalized()
+        middle = Vector((centre.x,centre.y,high-foot.z))
+        o.rod('foot','concrete',middle-up*(high-foot.z+.18),middle-up*.016,wide,n=48)
+        o.rod('chamfer','concrete',middle-up*.016,middle,wide,wide-.016,48)
+    else:
+        o.post('foot','concrete',centre.x,centre.y,-.18,slab-.016,wide,n=48)
+        o.post('chamfer','concrete',centre.x,centre.y,slab-.016,slab,wide,wide-.016,48)
     o.obj['base_style']='hex' if mast else 'square'
     z = base_plate(o,slab,r,mast,turn*pi/180)
     o.post('shaft','zinc',0,0,z,h,r,crown,40)

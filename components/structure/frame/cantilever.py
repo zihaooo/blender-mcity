@@ -63,7 +63,7 @@ def cantilever():
     foot(o,grade,grade+.33)
     o.rod('pole',STEEL,(0,0,grade+.38),(-.055,0,.265),POLE,n=48)
     # Each arm: start on the pole, tip, colour. The upper one swings back a little, so the board leans. The lower one is weathered.
-    arms = [(Vector((SEAT-.05,0,-.202)),Vector((7.625,-.17,-.13)),'metal'),(Vector((SEAT-.04,0,-1.725)),Vector((7.625,-.04,-1.687)),STEEL)]
+    arms = [(Vector((SEAT-.05,0,-.202)),Vector((7.61,-.18,-.19)),'metal'),(Vector((SEAT-.04,0,-1.725)),Vector((7.61,-.058,-1.7)),STEEL)]
     uprights = exit_board(x,y,z,ARM)
     for a,b,mat in arms:
         joint(o,a.x-SEAT,a.z)

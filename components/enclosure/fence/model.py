@@ -3,7 +3,7 @@
 Pipe sizes are standard sizes, matched to edge-to-edge widths in close July views: line posts 2 7/8 in, corner, end and gate
 posts 4 in, rails 1 5/8 in. The mesh is 9-gauge wire in 2 in diamonds. Seen from the road the order is post, rail, mesh, cloth."""
 import json
-from mcity.blender.parts import Instance, Vector, angle, ground, np, placements
+from mcity.blender.parts import Instance, Matrix, Vector, angle, ground, np, placements
 from components.enclosure.gate.swing_gate import hinge, turned
 
 UP = Vector((0,0,1))
@@ -76,7 +76,7 @@ def fence(name,run,standing):
     closed = [(s[i],s[j]) for i,j,*_ in gates]
     bays = [*closed,*((s[i],s[i+1]) for i in run.get('open',[]))]       # no rails and no mesh here
     ends = {*run.get('ends',[]),*(k for g in gates for k in g[:2])}
-    high = {k for g in gates for k in g[:2]}
+    gated = {k for g in gates for k in g[:2]}
 
     def size(k):
         return END if k in ends and k not in run.get('slim',[]) else LINE
@@ -86,13 +86,17 @@ def fence(name,run,standing):
             continue
         standing.append((x,y))
         # Posts stand on their own ground, which may lie below the screen.
-        cap = run.get('caps',{}).get(str(i),z+(.1 if i in high else .088))
-        post(o,at(q),min(z-FACE-.05,ground(x,y)-.25)-(z-FACE),i in ends,cap-z,i in high,size(i))
-    fitted = {s[k]: size(k)+BAR for k in high}       # here the mesh ends beside the post
+        cap = run.get('caps',{}).get(str(i),z+(.1 if i in gated else .088))
+        post(o,at(q),min(z-FACE-.05,ground(x,y)-.25)-(z-FACE),i in ends,cap-z,size(i))
+    fitted = {s[k]: k for k in ends}       # here the mesh ends at a flat bar beside the post
+    trussed = {(i,j>i) for i,j in run.get('braces',[])}
     for i,j in run.get('braces',[]):
-        # A thin truss rod from the foot of an end post to the middle rail at the next post.
+        # A thin truss rod from the foot of an end post to the middle rail at the next post, with a tightener at its lower end.
         bay = Bay(at(s[i]),at(s[j]),side if j>i else -side)
-        o.rod('brace','metal',bay(END,.07),bay(bay.w-LINE,MID-.07),.0055,n=8)
+        a,b = bay(size(i)+.03,TRUSS),bay(bay.w-LINE,MID-.07)
+        t = (b-a).normalized()
+        o.beam('tightener','zinc',a-.004*t,a+.115*t,.006,.02)
+        o.rod('brace','metal',a+.1*t,b,.0048,n=8)
     hem,crest = (np.array(run[k]).T if k in run else None for k in ('hem','crest'))
     breaks = sorted({*s.tolist(),*(v for g in [*cloth,*bare] for v in g if 0<v<s[-1])})
     for a,b in zip(breaks,breaks[1:]):
@@ -100,13 +104,19 @@ def fence(name,run,standing):
         if b-a<.02 or inside(mid,bays):
             continue
         bay = Bay(at(a+1e-4),at(b-1e-4),side)
-        u,v = fitted.get(a,0),bay.w-fitted.get(b,0)
+        tips = [size(fitted[q]) if q in fitted else 0 for q in (a,b)]
         for h in (FACE,MID):
-            o.rod('rail','metal',bay(u,h),bay(v,h),RAIL)
-        for q,way in ((u,1),(v,-1)):
-            if 0<q<bay.w:
-                fittings(o,bay,q,way)
+            o.rod('rail','metal',*(bay(q+way*(r+.06 if r else 0),h) for q,way,r in ((0,1,tips[0]),(bay.w,-1,tips[1]))),RAIL)
+        for q,way,r,station in ((0,1,tips[0],a),(bay.w,-1,tips[1],b)):
+            if r:
+                k = fitted[station]
+                # At a corner the bands of the two bays lie on each other in pairs.
+                fittings(o,bay,q,way,r,run.get('bands',{}).get(str(k),BANDS),0 if k in gated else -.0125*way,(k,way>0) in trussed)
+        u,v = (q+way*(r+BAR if r else 0) for q,way,r in ((0,1,tips[0]),(bay.w,-1,tips[1])))
         mesh(o,bay.part(u,v),-.05,FACE+.045,a+u)
+        o.rod('tension_wire','zinc',bay(u,WIRE_LOW,MESH+.006),bay(v,WIRE_LOW,MESH+.006),.0023,n=6)
+        # The cloth runs on behind the posts, but not across a gate.
+        u,v = (q if station in fitted and fitted[station] in gated else edge for q,station,edge in ((u,a,0),(v,b,bay.w)))
         if inside(mid,bare):
             continue
         # Loose cloth hangs on the road side and hides the posts. Its lower and upper edge wave, and two lengths part at a gap.
@@ -149,8 +159,8 @@ def fence(name,run,standing):
             part['hide_in_measurement_passes'] = True      # the scores measure the cloth behind the wire
 
 
-def post(o,p,foot,end,rise,gate=False,r=LINE):
-    """Pipe with a pressed cap, whose top lies `rise` above the top rail. End posts carry the bands that hold the mesh."""
+def post(o,p,foot,end,rise,r=LINE):
+    """Pipe with a pressed cap, whose top lies `rise` above the top rail."""
     top = p+UP*(FACE+rise)
     if not end:
         top = p+UP*(FACE+.038)
@@ -161,25 +171,61 @@ def post(o,p,foot,end,rise,gate=False,r=LINE):
     o.rod('post','metal',p+UP*foot,top-UP*.021,r,n=20)
     flat = r/END
     turned(o,'cap','zinc',top,[(r+.002,-.045),(r+.002,-.0215),(r+.0055,-.0205),(r+.0045,-.0155),(.043*flat,-.008),(.026*flat,-.0028),(.01*flat,0)],20)
-    for h in (*BANDS,FACE,MID) if gate else np.linspace(.2,FACE-.2,7):
-        o.rod('band','zinc',p+UP*(h-.011),p+UP*(h+.011),r+.004,n=16)
 
 
-BANDS = (.16,.46,.69,.91,1.38,1.76,2.16)
+BANDS = (.2,.57,.92,1.27,1.58,1.9,2.23)      # tension bands above the lower edge, where the photos do not show those of a post
+TRUSS,WIRE_LOW = .15,.09                     # band of the truss rod, wire along the lower edge of the mesh
 
 
-def fittings(o,bay,u,way):
-    """End of a fence bay beside a gate post: cups on the rails, the flat bar in the mesh and the ears of the bands."""
+def clip(o,bay,q,way,h,r,plane,reach,gap):
+    """Pressed strap, 7/8 in high, round the post at u = q. Its two ears reach `reach` beyond the skin of the post in the vertical
+    plane at `plane`, hold a part of thickness `gap` between them and are closed by one bolt."""
+    thick,half = .0026,.011
+    ring = r+.0004+thick/2
+    level = float(np.clip(plane,-.8*ring,.8*ring))
+    e = gap/2+thick/2
+    a,b = np.arcsin((level+e)/ring),2*np.pi+np.arcsin((level-e)/ring)
+    line = np.array([(r+reach,plane+e),*((ring*np.cos(v),ring*np.sin(v)) for v in np.linspace(a,b,20)),(r+reach,plane-e)])
+    d = np.diff(line,axis=0)
+    n = np.c_[-d[:,1],d[:,0]]/np.linalg.norm(d,axis=1)[:,None]
+    x,y = np.r_[n[:1],n],np.r_[n,n[-1:]]
+    m = (x+y)/(1+(x*y).sum(1))[:,None]*thick/2
+    verts = [bay(q+way*float(u),h+z,float(v)) for p,k in zip(line,m) for (u,v),z in ((p+k,-half),(p+k,half),(p-k,half),(p-k,-half))]
+    last = len(verts)-4
+    faces = [(3,2,1,0),tuple(last+i for i in range(4)),*((k+i,k+(i+1)%4,k+4+(i+1)%4,k+4+i) for k in range(0,last,4) for i in range(4))]
+    if bay.t.cross(UP).dot(bay.n)*way>0:
+        faces = [f[::-1] for f in faces]
+    o.add('band','zinc',verts,faces)
+    u = q+way*(r+reach-.0085)
+    o.rod('bolt','zinc',bay(u,h,plane+e),bay(u,h,plane+e+.0055),.0085,.005,8)
+    o.rod('bolt','zinc',bay(u,h,plane-e-.012),bay(u,h,plane+e),.004,n=8)
+    o.rod('bolt','zinc',bay(u,h,plane-e-.0075),bay(u,h,plane-e),.0078,n=6)
+
+
+def rail_end(o,bay,q,way,h,r,shift=0.):
+    """Cup on the end of a rail. Its tongue is bolted between the ears of a brace band."""
+    at = lambda u: bay(q+way*(r+u),h)
+    clip(o,bay,q,way,h+shift,r,0,.045,.005)
+    o.beam('rail_end','zinc',at(.006),at(.05),.005,.02)
+    o.rod('rail_end','zinc',at(.04),at(.048),.013,RAIL+.0025,12)
+    o.rod('rail_end','zinc',at(.048),at(.095),RAIL+.0025,n=12)
+
+
+def fittings(o,bay,q,way,r,heights,shift,trussed):
+    """End of a fence bay at the post at u = q: cups on the rails, the flat bar in the mesh, the bands that hold it, and at the
+    foot the bands of the truss rod and of the lower wire."""
     for h in (FACE,MID):
-        o.rod('rail_end','zinc',bay(u-way*.004,h),bay(u+way*.045,h),RAIL+.0025,n=12)
-        o.beam('band','zinc',bay(u-way*(BAR+.004),h),bay(u,h),.006,.022)
-    bar(o,bay,u,-.03,FACE+.02,MESH)
-    for h in BANDS:
-        o.beam('band','zinc',bay(u-way*(BAR+.004),h,MESH*.5),bay(u+way*.006,h,MESH),.006,.022)
+        rail_end(o,bay,q,way,h,r,shift)
+    bar(o,bay,q+way*(r+BAR),-.03,FACE+.02,MESH)
+    for h in heights:
+        clip(o,bay,q,way,h+shift,r,MESH,.053,.0055)
+    clip(o,bay,q,way,WIRE_LOW-.015+shift,r,MESH,.045,.005)
+    if trussed:
+        clip(o,bay,q,way,TRUSS+shift,r,0,.045,.006)
 
 
 def bar(o,bay,u,low,high,out):
-    o.beam('tension_bar','zinc',bay(u,low,out),bay(u,high,out),.016,.005)
+    o.box('tension_bar','zinc',bay(u,(low+high)/2,out),(.016,.005,high-low),Matrix((bay.t,bay.n,bay.t.cross(bay.n))).transposed())
 
 
 def mesh(o,bay,low,high,start=0.,out=MESH):
@@ -197,7 +243,7 @@ def mesh(o,bay,low,high,start=0.,out=MESH):
         rows = [centre+(v+lean*h)[:,None]*t+h[:,None]*np.array(UP) for h in (a,b)]
         verts = np.concatenate([r[:,None]+ring for r in rows],axis=1).reshape(-1,3)
         shape = [(3,2,1,0),(4,5,6,7),*((i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4))]
-        if lean<0:
+        if np.cross(n,across)@(lean*t+np.array(UP))<0:
             shape = [f[::-1] for f in shape]
         o.add('mesh','zinc',verts.tolist(),[tuple(8*k+i for i in f) for k in range(len(v)) for f in shape])
 
@@ -371,10 +417,9 @@ def foot(o,at,a,b,side,bare,leaves,bar_colour='iron'):
     frame = Bay(at(a),at(b),side)
     u,v = leaves[0][2]+BAR,frame.w-leaves[1][2]-BAR
     for h in (FACE,FACE-.125):
-        o.rod('transom','metal',frame(u,h),frame(v,h),RAIL)
-        for q,way in ((u,1),(v,-1)):
-            o.rod('rail_end','zinc',frame(q-way*.004,h),frame(q+way*.045,h),RAIL+.0025,n=12)
-            o.beam('band','zinc',frame(q-way*(BAR+.004),h),frame(q,h),.006,.022)
+        o.rod('transom','metal',frame(u+.03,h),frame(v-.03,h),RAIL)
+        for q,way,r in ((0,1,leaves[0][2]),(frame.w,-1,leaves[1][2])):
+            rail_end(o,frame,q,way,h,r)
     mesh(o,frame.part(u,v),FACE-.16,FACE+.045)
     hung = 0 if leaves[0][3] or not leaves[1][3] else 1
     support = leaves[hung]

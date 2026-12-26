@@ -11,6 +11,7 @@ import numpy as np
 from mcity import ROOT
 from mcity.blender import parts
 from mcity.blender.nodes import Net, picture
+from components.road.surface.look import stone_share
 
 PLAN = ROOT/'layout/fitted/paint_wear.json'
 LOOK = json.loads((ROOT/'layout/markings.json').read_text())['wear']
@@ -113,15 +114,30 @@ def coat(image):
     near = m('DIVIDE', 1., m('MULTIPLY_ADD', far, far, 1.))                  # far away a pixel holds many stones: only their share is left
     chip = m('MULTIPLY_ADD', m('SUBTRACT', limit.outputs[0], lot), 1/soft, .5, clamp=True)
     left = m('MULTIPLY_ADD', m('SUBTRACT', chip, share), near, share)
+    # Specks: single stones that stand out of sound paint, and pits in it. The masks measure paint against the best paint of its line, so they know nothing of
+    # them. A thin film has more of them. What they take is given back to the film, and to its colour where it is whole: the mean light of a line stays.
+    more = m('MULTIPLY_ADD', m('SUBTRACT', 1., film), given['thin'], 1.)
+    many = m('MULTIPLY', m('MULTIPLY', more, given['specks']), masked)
+    (low, high), rim = LOOK['speck'], LOOK['speck_rim']
+    covered = stone_share(low, high, rim)                                    # part of its cell that a speck takes
+    free = m('SUBTRACT', 1., m('MULTIPLY', many, covered))
+    crowd = m('MULTIPLY_ADD', net.noise(1/LOOK['speck_group'], 3., .6), 4., -2.)       # around 0: they stand in groups
+    many = m('MULTIPLY', many, m('MAXIMUM', m('MULTIPLY_ADD', crowd, given['gather'], 1.), 0.))
+    spot = m('DIVIDE', m('SUBTRACT', m('MULTIPLY_ADD', pick.outputs[1], high-low, low), cells.outputs['Distance']), rim, clamp=True)
+    spot = m('MULTIPLY', m('LESS_THAN', pick.outputs[2], many), spot)
+    usual = m('MULTIPLY', many, covered)
+    bare = m('MULTIPLY_ADD', m('SUBTRACT', spot, usual), near, usual)
+    lack = m('MAXIMUM', m('SUBTRACT', film, free), 0.)
+    film = m('MULTIPLY', m('MINIMUM', m('DIVIDE', film, free), 1.), m('SUBTRACT', 1., bare))
     # Paint is a film with an upper side only: light that comes from the road below it passes. So it casts no shadow on the road, at any height.
     above = m('SUBTRACT', 1., net.new('ShaderNodeNewGeometry').outputs['Backfacing'])
     worn = m('MAXIMUM', masked, given['sound'])
     net.put(m('MULTIPLY', m('MULTIPLY', left, film), m('MAXIMUM', above, m('SUBTRACT', 1., worn))), out['alpha'])
     # Dust and rubber in soft spots and on single stones, a little more on thin paint. Around 0, so that the average colour stays.
-    spots = m('SUBTRACT', net.ramp(net.noise(2.3, 5.), .30, .70), .5)
+    spots = m('SUBTRACT', net.ramp(net.noise(*LOOK['spot_sizes']), .30, .70), .5)
     grain = m('MULTIPLY', m('SUBTRACT', pick.outputs[1], .5), near)
-    dirt = m('ADD', m('MULTIPLY', spots, given['spots']), m('MULTIPLY', grain, given['grain']))
-    light = m('MULTIPLY_ADD', worn, m('MULTIPLY', dirt, -1.), 1.)
+    dirt = m('ADD', m('MULTIPLY', m('MULTIPLY', spots, more), given['spots']), m('MULTIPLY', grain, given['grain']))
+    light = m('MULTIPLY', m('MULTIPLY_ADD', worn, m('MULTIPLY', dirt, -1.), 1.), m('ADD', 1., m('MULTIPLY', lack, 1-LOOK['under'])))
     net.put(net.scale(given['colour'], light), out['colour'])
     net.put(m('MULTIPLY_ADD', worn, m('SUBTRACT', given['roughness'], given['new_roughness']), given['new_roughness']), out['roughness'])
     return tree

@@ -12,7 +12,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = 'AGENTS.md', 'pyproject.toml', 'uv.lock', 'components', 'layout', 'scripts', 'src', 'workflow'
-DERIVED = 'work/site.npz', 'work/foundations.npy', 'work/feet.npy', 'work/lawn.npz', 'work/road_details.npz', 'work/covers.json', 'work/s_iter.json'
+DERIVED = 'work/site.npz', 'work/foundations.npy', 'work/feet.npy', 'work/lawn.npz', 'work/road_details.npz', 'work/covers.json'
 KINDS = '.py', '.md', '.json', '.csv', '.toml', '.lock', '.yaml', '.html', '.png', '.jpg', ''
 
 
@@ -36,13 +36,14 @@ def main():
     archive = folder/f'{scene.stem}.tgz'
     if archive.exists():
         raise SystemExit(f'{archive} exists already. A version is built once.')
-    libraries = sorted((scene.parent/'library').glob('*.blend'))
+    shelf = scene.parent/'library'
+    libraries = sorted(shelf.rglob('*.blend'))
     with tarfile.open(archive, 'w:gz') as pack:
         for f in files:
             pack.add(f.resolve(), f.relative_to(ROOT))
     changed = git('status', '--porcelain').splitlines()
     about = dict(scene=scene.name, sha256=digest(scene), git_commit=git('rev-parse', 'HEAD'), uncommitted_files=len(changed),
-                 libraries={f.name: digest(f) for f in libraries}, files={str(f.relative_to(ROOT)): digest(f) for f in files})
+                 libraries={str(f.relative_to(shelf)): digest(f) for f in libraries}, files={str(f.relative_to(ROOT)): digest(f) for f in files})
     archive.with_suffix('.json').write_text(json.dumps(about, indent=1)+'\n')
     for f in (scene, archive, *libraries):
         f.chmod(f.stat().st_mode & ~0o222)

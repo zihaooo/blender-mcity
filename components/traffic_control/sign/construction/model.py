@@ -2,7 +2,8 @@
 from math import radians, sqrt
 from mcity.blender.parts import Instance, Matrix, Vector, base, direction, site
 from components.shared.panel.model import INK, fillet, panel
-from .stand import POST, ballast, folding_stand, support
+from components.traffic_control.channelizer.sandbag import sandbag
+from .stand import POST, folding_stand, support
 from .symbols import instruction
 
 
@@ -48,8 +49,9 @@ def work_zone():
             joint = sheet(o,z,size,kind,roll,pitch)
         # Rail reach and half angle come from multiple views of the four tips.
         dx,dy,length,angle,half_angle,bags = hardware
-        pivot = folding_stand(o,(dx,dy),length,radians(angle),radians(half_angle))
+        pivot,rails = folding_stand(o,(dx,dy),length,radians(angle),radians(half_angle))
         support(o,kind,pivot,joint)
-        for bag in bags:
-            ballast(o,*bag,draped=kind=='stand')
         o.finish()
+        # Bags: make, MAP place of the seam, compass bearing from there to the knot.
+        for make,u,v,bearing in bags:
+            sandbag(o,make,o.local(base((u,v))),direction(bearing)-o.obj.rotation_euler.z,rails=rails)

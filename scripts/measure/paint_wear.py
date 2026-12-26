@@ -421,7 +421,7 @@ def current(path, shape):
     if not path.exists():
         return False
     with np.load(path) as d:
-        return np.array_equal(d['outline'], outline(shape)) and all(len(row) == ROW for n in json.loads(str(d['notes'])) for row in n.get('light', []))
+        return np.array_equal(d['outline'], outline(shape)) and all('light' in n and all(len(row) == ROW for row in n['light']) for n in json.loads(str(d['notes'])) if 'view' in n)
 
 
 def photos(opts):

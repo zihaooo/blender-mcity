@@ -3,6 +3,7 @@
   {"check": "shared", "object": "stop_sign_001_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_007_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_005_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
+  {"check": "shared", "object": "stop_sign_002_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_003_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_006_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},
   {"check": "shared", "object": "stop_sign_008_stop_red", "reason": "The post leans, and the lean is built into the mesh of the plate."},

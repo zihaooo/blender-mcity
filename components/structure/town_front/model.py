@@ -33,11 +33,32 @@ for part in ('openings','bands'):
 
 
 class Front(Instance):
-    """Row of flats. Some stand up to 14 cm in front of the common line: out is that of the flat being built."""
+    """Row of flats. Some stand up to 14 cm in front of the common line: out is that of the flat being built.
+    bend: (distances, offsets at the foot, offsets at the top, height of the foot, height of the top) of a flat that stands neither
+    straight nor upright, all local; a positive offset lies in front of the line."""
     out = 0.
+    bend = None
+
+    def shift(self,x,z):
+        if self.bend is None:
+            return self.out
+        at,foot,head,low,high = self.bend
+        t = min(max((z-low)/(high-low),0),1)
+        return self.out+(1-t)*np.interp(x,at,foot)+t*np.interp(x,at,head)
 
     def add(self,label,mat,verts,faces,path=None):
-        super().add(label,mat,[(x,y-self.out,z) for x,y,z in verts],faces,path)
+        super().add(label,mat,[(x,y-self.shift(x,z),z) for x,y,z in verts],faces,path)
+
+    def box(self,label,mat,pos,size,rot=None,path=None):
+        """A long bar of a bent flat gets a cross-section at every bend."""
+        (x,y,z),(w,d,h) = pos,size
+        inner = [] if self.bend is None or rot is not None else [u for u in self.bend[0] if x-w/2+.01<u<x+w/2-.01]
+        if not inner:
+            return super().box(label,mat,pos,size,rot,path)
+        cuts = [x-w/2,*inner,x+w/2]
+        n = 4*(len(cuts)-1)
+        self.add(label,mat,[(u,y+a*d/2,z+c*h/2) for u in cuts for a,c in ((-1,-1),(1,-1),(1,1),(-1,1))],
+                 [(3,2,1,0),(n,n+1,n+2,n+3),*[(j+i,j+(i+1)%4,j+(i+1)%4+4,j+i+4) for j in range(0,n,4) for i in range(4)]],path)
 
 
 def frame(o,x,width,bottom,top,plain,tall,backed=True):
@@ -264,7 +285,8 @@ def shopfront(o,at,spec,sections,bottom,top,start):
 
 def facade(a,b,h,style,sections):
     """One row of flats from a to b, distances counted from a. A section is its end, top (MAP), colour, distance in front of the
-    line, height if it is not h, and what runs below its sheet: distances, heights (MAP), colour, distances of its legs."""
+    line, height if it is not h, what runs below its sheet: distances, heights (MAP), colour, distances of its legs; and, for a flat that
+    bends or leans, rows of a distance and how far foot and top of the sheet stand in front of the line there."""
     if style=='historic':
         a,b=b,a
     length=(Vector(a)-Vector(b)).length
@@ -272,27 +294,28 @@ def facade(a,b,h,style,sections):
     o.obj['style']=style
     plain,tall=style=='plain',style=='historic'
     shop=layout.get(style) if style in ('west','east') else None
-    sections=[(*s,*(0.,h,None)[len(s)-3:]) for s in sections]
+    sections=[(*s,*(0.,h,None,None)[len(s)-3:]) for s in sections]
     first=shop.get('start',0.) if shop else 0.
     def at(d):
         return d-length/2
     def top(d):
         return next(z for end,z,*_ in sections if d<=end+.01)-o.start.z
     def low(d):
-        return top(d)-next(high for end,*_,high,_ in sections if d<=end+.01)+.08
+        return top(d)-next(high for end,*_,high,_,_ in sections if d<=end+.01)+.08
     start=first
-    for end,z,color,o.out,high,sill in sections:
+    for end,z,color,o.out,high,sill,bend in sections:
         t=z-o.start.z
         x=at((end+start)/2)
         w=end-start
         bottom=t-high+.08
+        o.bend=bend and ([at(d) for d,*_ in bend],[f for _,f,_ in bend],[f for *_,f in bend],bottom,t)
         # The framing of a shop row stays 30 cm short of its open ends.
         lo,hi=(.3 if shop and here else 0. for here in (start==first,end==sections[-1][0]))
         frame(o,x+(lo-hi)/2,w-lo-hi,bottom,t,plain,tall,tall)
         skin = EAST.get(color,color) if style=='east' else color
         if plain:
             # Ribbed steel sheet. The first high rib stands 5 cm from the start of each length.
-            sheet(o,skin,x-w/2+.004,x+w/2-.004,bottom,t,x-w/2+.05)
+            sheet(o,skin,x-w/2+.004,x+w/2-.004,bottom,t,x-w/2+.05,cuts=o.bend[0] if o.bend else ())
             trims(o,skin,x-w/2,x+w/2,bottom,t)
             if sill:
                 d0,d1,z0,z1,mat,*legs=sill
@@ -305,7 +328,7 @@ def facade(a,b,h,style,sections):
             if style=='east' and color!='trim':
                 boards(o,at,skin,start,end,bottom,t,GROOVES[end])
         start=end
-    o.out=0.
+    o.out,o.bend=0.,None
     if tall:
         printed(o,length,bottom,t)
     elif shop:

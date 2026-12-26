@@ -60,12 +60,6 @@ def posted():
         o.obj['source'] = f'components/traffic_control/sign/{made}.py'
         size = (next(chevrons),(x,y) in faded) if kind=='chevron' else next(walkers) if kind.startswith('walk') else curves.get((x,y),'level')
         half = width(x,y)
-        if kind=='stop' and [x,y]==site['portable_stop']:
-            # Freestanding post on the highway shoulder between two bags.
-            for angle in (0,pi/2):
-                o.box('skid','iron',(0,0,.019),(1.37,.051,.038),
-                      Matrix.Rotation(angle,3,'Z'),'traffic_control/sign/post')
-            o.post('socket','iron',0,0,.035,.188,.045,n=8,path='traffic_control/sign/post')
         if category=='stop':
             stop(o,z,kind=='stop_reverse')
             if kind=='stop_keep':

@@ -34,7 +34,7 @@ def stop_marker(o, pointed=False, cross=None, turn=0, lean=(0,0), tape=None):
     low = w if cross=='zinc' else .005
     o.box('stub',cross,(0,0,z+(low+.184)/2),(.043,.043,.184-low),path=path)
     top = 1.095 if pointed else 1.175
-    perforated(o,z+top,int((top-.085)/IN))
+    perforated(o,z+top,int((top-.085)/IN),own=any(lean))     # sheared with the plate at the end, which no rotation can do
     # Layout read from the faces resampled at g3426/3 and g2129/3, and g4129/2 and g2131/5.
     outline = rectangle(12*IN,36*IN,1.5*IN)
     if pointed:

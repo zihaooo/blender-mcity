@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from mcity import BACKBONE, DRIVE, ROOT, WORK
+from mcity import BACKBONE, DRIVE, FITTED, ROOT, WORK
 from mcity.camera import project
 
 STEP, NEAR, FACING, GREEN = .5, 14., .6, .045     # metres along the fence, most metres to the camera, least sine of the angle of view, least excess of green
@@ -23,7 +23,7 @@ HEIGHTS, SIDE = np.arange(-.1, 1.81, .05), np.arange(-.2, .21, .1)
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument('--plan', type=Path, default=ROOT/'layout/placements/tall_grass.json')
-parser.add_argument('--views', type=Path, default=WORK/'survey_views.json', help='views with poses, for the places of the cameras on the car')
+parser.add_argument('--views', type=Path, default=FITTED/'survey_views.json', help='views with poses, for the places of the cameras on the car')
 parser.add_argument('--output', type=Path, default=ROOT/'layout/fitted/fence_plants.json')
 args = parser.parse_args()
 cv2.setNumThreads(1)

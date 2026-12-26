@@ -6,17 +6,21 @@ import numpy as np
 from mathutils import Matrix
 
 from mcity import ROOT
+from mcity.blender.library import own_materials
 
 
 
 def whole():
-    """Stop when a linked library is missing. Blender only drops its meshes, so every plant would be gone without an error."""
+    """Stop when a linked library is missing. Blender only drops its meshes, so every plant would be gone without an error.
+
+    Then give the scene the plant materials of its own version."""
     for library in bpy.data.libraries:
         path = Path(bpy.path.abspath(library.filepath))
         if library.users_id and not path.exists():
             raise FileNotFoundError(f'{path} is missing: {len(library.users_id)} data blocks of this scene are linked from it. Keep the folder library/ beside the scene.')
-    if lost := [m.name for m in bpy.data.meshes if m.is_missing]:
-        raise RuntimeError(f'{len(lost)} linked meshes are not in their library, for example {lost[0]}')
+    own_materials()
+    if lost := [m.name for m in [*bpy.data.meshes, *bpy.data.materials] if m.is_missing]:
+        raise RuntimeError(f'{len(lost)} linked meshes or materials are not in their library, for example {lost[0]}')
 
 
 def cycles(scene, require_device=True):

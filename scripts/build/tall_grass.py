@@ -7,7 +7,7 @@ curbs, walks or terrain.
            the strip beside them.
   Height   In stands marked "measured" it follows the July SfM points on the grass, elsewhere the growth above
            our ground in the overhead reference, always within the stand's range.
-  Kinds    Flowers and dry grass stand where the July photos show pink or tan (work/lawn_colour.npz, from
+  Kinds    Flowers and dry grass stand where the July photos show pink or tan (layout/fitted/lawn_colour.npz, from
            scripts/measure/lawn_colour.py). "rim": metres of dry grass inside the paving.
   Stone    Stands with "stone" instead of "outline" are weeds in crushed stone. Their number follows the share of
            stone that they hide in the July photos (layout/fitted/gravel_plants.json, from scripts/measure/gravel_plants.py).
@@ -36,13 +36,13 @@ import shapely as sh
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from mcity import BACKBONE, ROOT, WORK
+from mcity import BACKBONE, FITTED, ROOT, WORK
 from mcity.plan import CLUMPS, write_clumps
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--margin', type=float, default=.12, help='metres kept free between the feet of a clump and paving')
 parser.add_argument('--plan', type=Path, default=ROOT/'layout/placements/tall_grass.json')
-parser.add_argument('--colour', type=Path, default=WORK/'lawn_colour.npz')
+parser.add_argument('--colour', type=Path, default=FITTED/'lawn_colour.npz')
 parser.add_argument('--weeds', type=Path, default=ROOT/'layout/fitted/gravel_plants.json', help='cover of the gravel from scripts/measure/gravel_plants.py')
 parser.add_argument('--fences', type=Path, default=ROOT/'layout/fitted/fence_plants.json', help='plant heights from scripts/measure/fence_plants.py')
 parser.add_argument('--fence_posts', type=Path, default=ROOT/'layout/placements/fences.json', help='posts of the fences')

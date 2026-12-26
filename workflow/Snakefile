@@ -44,7 +44,7 @@ rule ground:
     """Triangles of the ground, paving, curbs and paint, and the height grid under all objects."""
     input:
         needs('scripts/build/mesh.py'),
-        'work/ground.npz', 'data/mcity_fns/sfm/backbone/sfm_full.npz'
+        'layout/fitted/ground.npz', 'data/mcity_fns/sfm/backbone/sfm_full.npz'
     output: 'work/site.npz', 'work/foundations.npy', 'work/feet.npy'
     resources: mem_mb=8000
     shell: PYTHON+' scripts/build/mesh.py'
@@ -62,7 +62,7 @@ rule tall_grass:
     """Clumps of the tall stands, clear of all paving."""
     input:
         needs('scripts/build/tall_grass.py', without=('grass_clumps', 'lawn_average', 'woodland', 'lawn', 'vegetation', 'plant_tint')),
-        rules.ground.output, 'work/ref_objects.npz', 'work/lawn_colour.npz', 'data/mcity_fns/sfm/backbone/sfm_backbone.npz'
+        rules.ground.output, 'work/ref_objects.npz', 'layout/fitted/lawn_colour.npz', 'data/mcity_fns/sfm/backbone/sfm_backbone.npz'
     output: 'layout/fitted/grass_clumps.json'
     resources: mem_mb=8000
     shell: PYTHON+' scripts/build/tall_grass.py'
@@ -71,7 +71,7 @@ rule lawn:
     """Places of the short blades, and the colour map of the mown lawns."""
     input:
         needs('scripts/build/lawn.py'),
-        rules.ground.output, 'work/survey_views.json', 'work/lawn_colour.npz'
+        rules.ground.output, 'layout/fitted/survey_views.json', 'layout/fitted/lawn_colour.npz'
     output: 'work/lawn.npz'
     resources: mem_mb=8000
     shell: PYTHON+' scripts/build/lawn.py'
@@ -115,7 +115,7 @@ rule build:
         PICTURES, 'layout/classes.json', 'layout/objects.csv', sorted(str(f) for f in Path('layout/placements/limbs').glob('*.json')),
         rules.ground.output, rules.road_details.output, rules.lawn.output, rules.lawn_average.output, rules.gravel_average.output,
         rules.surface_average.output, rules.tall_grass.output,
-        'work/s_iter.json', 'sky/mcity_sky.blend'
+        'layout/fitted/s_iter.json', 'sky/mcity_sky.blend'
     output: SCENE+'.blend'
     log: SCENE+'.log'
     resources: mem_mb=16000

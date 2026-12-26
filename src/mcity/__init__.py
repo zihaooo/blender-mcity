@@ -8,3 +8,4 @@ if str(ROOT) not in sys.path:
 DRIVE = ROOT / "data/mcity_fns"
 BACKBONE = DRIVE / "sfm/backbone"
 WORK = ROOT / "work"
+FITTED = ROOT / "layout/fitted"      # results of scripts that others read

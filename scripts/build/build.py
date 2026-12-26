@@ -9,7 +9,7 @@ from mathutils import Vector
 import numpy as np
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]/'src'), str(Path(__file__).resolve().parent)]
-from mcity.blender import parts
+from mcity.blender import finish, parts
 from mcity.blender.common import ROOT, camera, cycles, set_view
 from mcity.blender.library import share
 
@@ -18,11 +18,6 @@ from mcity.blender.library import share
 PALETTE = {
     'divider_yellow': 'f2c557', 'asphalt': '7b716a', 'concrete': '9a9286', 'lane': 'a29787', 'grass': '7a7e58', 'blue': '26364c', 'logo': 'edcd76',
 }
-
-
-# Panes that can be seen through, in renders and in the viewport: the share of the light that each face stops. A pane has two faces.
-ALPHA = {'clear':.16,'glass_bronze':.34,'screen_mesh':.35}
-ROUGHNESS = {'lens_red':.2}      # every other colour has .85
 
 
 def material(name):
@@ -36,10 +31,7 @@ def material(name):
         m.use_nodes = True
     shader = m.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Base Color'].default_value = rgba
-    shader.inputs['Roughness'].default_value = ROUGHNESS.get(name,.85)
-    if name in ALPHA:
-        shader.inputs['Alpha'].default_value = ALPHA[name]
-        m.diffuse_color = (*rgba[:3],ALPHA[name])
+    finish.dress(m, [float(c) for c in rgba])
     return m
 
 
@@ -51,7 +43,7 @@ def environment(scene, angles):
     az, el = np.radians(angles)
     direction = Vector((np.sin(az)*np.cos(el), np.cos(az)*np.cos(el), np.sin(el)))
     light = bpy.data.lights.new('sun', 'SUN')
-    light.energy = 3
+    light.energy = 5
     light.angle = np.radians(.53)
     obj = bpy.data.objects.new('sun', light)
     bpy.data.collections['_eval'].objects.link(obj)
@@ -61,7 +53,7 @@ def environment(scene, angles):
 
 def check_views(scene):
     obj = camera('drive')
-    sample = json.loads((ROOT/'work/s_iter.json').read_text())
+    sample = json.loads((ROOT/'layout/fitted/s_iter.json').read_text())
     # Verify Blender's actual world-to-clip projection, including float32
     # object transforms at MAP coordinates well away from the origin.
     test = np.array([[x, y, 20, 1] for x in (-17, 0, 17) for y in (-10, 0, 10)])
@@ -90,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', required=True, help='scene/mcity_stage1_vNN.blend')
     parser.add_argument('--label', required=True, help="for example 'Stage 1 v17'")
-    parser.add_argument('--library', help='folder of the linked plant meshes (default: library/ beside the scene file)')
+    parser.add_argument('--library', help='folder of the linked plants (default: library/ beside the scene file)')
     opts = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -101,7 +93,7 @@ def main():
     scene['library'] = opts.label
     import details, signals, structures, roadside
     from components.road.surface.model import build_surfaces
-    PALETTE.update(parts.palette)
+    PALETTE.update({**parts.palette, **finish.COLOURS})
     parts.materials.update({name: material(name) for name in PALETTE})
     environment(scene, build_surfaces())
     details.build()
@@ -118,13 +110,13 @@ def main():
     from components.vegetation.tall_grass.model import grass_meshes
     from components.vegetation.tree.model import plant_meshes
     folder = ROOT/opts.library if opts.library else target.parent/'library'
-    share(plant_meshes(), folder)
-    share(grass_meshes(), folder, name='grass')
+    share({**plant_meshes(), 'grass': grass_meshes()}, folder, opts.label)
     bpy.context.preferences.filepaths.save_version = 0
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == 'VIEW_3D':
                 space = area.spaces.active
+                space.clip_start = .1                  # with the usual 1 cm the paint, 3 mm above the road, flickers from 20 m on
                 space.region_3d.view_location = (74, 163, 4)
                 space.region_3d.view_distance = 340
                 space.region_3d.view_rotation = (1, 0, 0, 0)

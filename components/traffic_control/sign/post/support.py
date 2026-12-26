@@ -1,12 +1,15 @@
 """Perforated sign post and anchor socket."""
 import math
-from mcity.blender.parts import site
+from mcity.blender.parts import bpy, materials, mesh_library, site, uv_map
 from components.shared.surface import grade
 from components.shared.panel.model import IN, Matrix, Vector, pi, sin, cos
 
 
-def perforated(o,top,count,half=IN,path='traffic_control/sign/post'):
-    """Square tube with hollow walls and 7/16 inch holes on 1 inch pitch. Half is half its width."""
+STEP = 6        # inches: the hidden end of a buried tube runs on to the next full step, so that many posts share one mesh
+
+
+def pierced(half,count):
+    """Square tube with hollow walls and 7/16 inch holes on 1 inch pitch, upright, its upper end at height 0. Half is half its width."""
     # Build four pierced sheet walls. Use a regular grid around each opening
     # so each hole has a connected inner wall and the post remains hollow.
     n=12
@@ -22,7 +25,7 @@ def perforated(o,top,count,half=IN,path='traffic_control/sign/post'):
     for side in range(4):
         rot=Matrix.Rotation(side*pi/2,3,'Z')
         for i in range(count):
-            center=top-(i+.5)*IN
+            center=-(i+.5)*IN
             loops=[]
             for x in [half,half-thick]:
                 outer,inner=[],[]
@@ -40,7 +43,33 @@ def perforated(o,top,count,half=IN,path='traffic_control/sign/post'):
                               (b[j],b[k],d[k],d[j])])
                 if (i==0 and j in (1,2,3)) or (i==count-1 and j in (7,8,9)):
                     faces.append((a[k],a[j],c[j],c[k]))
-    o.add('perforated_post','metal',verts,faces,path)
+    return verts,faces
+
+
+def perforated(o,top,count,half=IN,path='traffic_control/sign/post',buried=False,own=False):
+    """Tube with `count` holes on each side below the height top. Tubes of one width and length share a straight mesh with its origin at
+    the upper end; a lean belongs to the object. buried: the lower end is in the ground, so the length may grow to the next STEP.
+    own: a mesh of its own among the parts, for a caller that shears them."""
+    if own:
+        verts,faces = pierced(half,count)
+        o.add('perforated_post','metal',[(x,y,z+top) for x,y,z in verts],faces,path)
+        return
+    if buried:
+        count = math.ceil(count/STEP)*STEP
+    key = 'perforated_post',round(half/IN,4),count
+    mesh = mesh_library.get(key)
+    if mesh is None:
+        verts,faces = pierced(half,count)
+        mesh = bpy.data.meshes.new(f'perforated_post_{2*half/IN:g}x{count}_inch')
+        mesh.from_pydata(verts,[],faces)
+        if mesh.validate():
+            raise ValueError(mesh.name)
+        mesh.update()
+        uv_map(mesh)
+        mesh.materials.append(materials[o.made_of(path,'perforated_post','metal')])
+        mesh_library[key] = mesh
+    before = sum('_perforated_post' in child.name for child in o.obj.children)
+    o.attach('perforated_post'+(f'_{before+1}' if before else ''),mesh,path).location = 0,0,top
 
 
 def joint(x,y):
@@ -58,7 +87,7 @@ def width(x,y):
 def mount(o,top,half=.75*IN):
     """Square post in a ground anchor that ends level with the finished verge."""
     path='traffic_control/sign/post'
-    perforated(o,top,math.ceil(top/IN)+3,half)
+    perforated(o,top,math.ceil(top/IN)+3,half,buried=True)
     z = grade(o)
     r = half+.0036
     for s in (-1,1):
@@ -93,7 +122,7 @@ def seat(o,half):
 def bolted(o,top,half=.75*IN,sleeve=.30):
     """Square post in a perforated sleeve on a plate that is bolted to the walk."""
     z = grade(o)
-    perforated(o,top,math.ceil((top-z-.012)/IN),half)
+    perforated(o,top,math.ceil((top-z-.012)/IN),half,buried=True)
     footing(o,z,half,sleeve)
 
 
@@ -120,7 +149,7 @@ def nested(o,top,at,upper,lower,bolt=False):
     wide = lower>upper
     perforated(o,top,n+(12 if wide else 0),upper*IN/2)
     low = at if wide else at+6*IN
-    perforated(o,low,math.ceil(low/IN)+3,lower*IN/2)
+    perforated(o,low,math.ceil(low/IN)+3,lower*IN/2,buried=True)
     if bolt:
         y,z = lower*IN/2,at-.5*IN
         for s in (-1,1):
@@ -149,6 +178,6 @@ def telescoped(o,z,drop,ground_joint):
     perforated(o,z+11*IN,11+drop,wide)
     perforated(o,z-(drop-6)*IN,ground_joint-drop+12,slim)
     sleeve = z-ground_joint*IN
-    perforated(o,sleeve,math.ceil(sleeve/IN)+1,wide)
+    perforated(o,sleeve,math.ceil(sleeve/IN)+1,wide,buried=True)
     bolt = z-(drop-1.5)*IN
     o.rod('bolt','zinc',(wide,0,bolt),(wide+.007,0,bolt),.0105,.006,n=16,path=path)

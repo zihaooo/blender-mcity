@@ -47,8 +47,10 @@ KINDS = {'walk': (.9, (-.75, -.25, .35, 1.), .03), 'seam': (.45, (-.7, -.15, .15
 VIEWS = {}
 
 
-def load_views():
+def load_views(only=None):
     for drive, load in (('n24', edge_ortho.november_views), ('fns', edge_ortho.july_views)):
+        if only not in (None, drive):
+            continue
         views, lens = load(.7)
         VIEWS[drive] = (views, lens, edge_ortho.hoods(views), np.array([v['pose'][:3, 3] for v in views]), np.array([v['pose'][:2, 2] for v in views]))
 
@@ -239,6 +241,7 @@ def main():
     ap.add_argument('kind', choices=KINDS)
     ap.add_argument('--output', type=Path, required=True)
     ap.add_argument('--box', type=float, nargs=4, help='x0 y0 x1 y1: only edges whose middle lies here')
+    ap.add_argument('--drive', choices=('fns', 'n24'), help='photos of one drive only: fns is July, n24 November')
     ap.add_argument('--jobs', type=int, default=28)
     opts = ap.parse_args()
     reach, sides, pull = KINDS[opts.kind]
@@ -251,7 +254,7 @@ def main():
     edges = [e for e in edges if e]
     places = [(e['q'][j], e['out'][j], e['along'][j], e['z'][j]) for e in edges for j in range(len(e['s']))]
     print(len(edges), 'edges', len(places), 'samples', flush=True)
-    load_views()
+    load_views(opts.drive)
     cv2.setNumThreads(1)
     with get_context('fork').Pool(opts.jobs) as pool:
         by_photo, rows = defaultdict(list), [[] for _ in places]

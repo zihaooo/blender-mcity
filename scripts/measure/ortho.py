@@ -5,7 +5,7 @@ import json
 import cv2
 import numpy as np
 from scipy.ndimage import map_coordinates
-from mcity import WORK, BACKBONE
+from mcity import BACKBONE, FITTED, WORK
 from mcity.camera import project
 from mcity.ground import surface
 
@@ -25,7 +25,7 @@ if opts.n24:
     choose = np.union1d(g[extra], n24.poses()[0])
     views = [dict(g=k, cam=c, pose=poses[k] @ n24.cam0_from_camera(c)) for k in choose for c in n24.CAMS]
 else:
-    views=json.loads((WORK/'survey_views.json').read_text())
+    views=json.loads((FITTED/'survey_views.json').read_text())
 cv2.setNumThreads(1)
 x=np.arange(-45,202,1/opts.resolution)
 y=np.arange(-43,373,1/opts.resolution)

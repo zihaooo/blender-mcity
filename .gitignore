@@ -46,6 +46,9 @@
 !/layout/objects.csv
 !/layout/**/
 !/layout/**/*.json
+# Lists of camera views, written by scripts: a build needs them, but they stay out of Git
+/layout/fitted/survey_views.json
+/layout/fitted/s_iter.json
 
 # Keep all evaluation files local, including Markdown reports and inventories.
 /eval/

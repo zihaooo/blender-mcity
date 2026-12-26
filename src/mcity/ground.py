@@ -5,7 +5,7 @@ from scipy.interpolate import RectBivariateSpline, RegularGridInterpolator
 from scipy.spatial import cKDTree
 import shapely as sh
 
-from . import BACKBONE, WORK, ROOT
+from . import BACKBONE, FITTED, ROOT, WORK
 import json
 
 # Uniform knots, in MAP metres. Fit second differences, including mixed
@@ -62,15 +62,17 @@ def corrections():
 
 
 def road_grade():
-    """Measured correction under the roads, gravel and walks, a cubic spline on a 1 m grid."""
-    data = json.loads((ROOT/'layout/fitted/road_grade.json').read_text())
-    x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
-    field = np.zeros((len(y), len(x)))
-    for x0, y0, mm in data['rows']:
-        field[y0-y[0], x0-x[0]:x0-x[0]+len(mm)] = np.array(mm)*.001
-    spline = RectBivariateSpline(y, x, field)
+    """Measured correction under the roads, gravel and walks, a cubic spline on a 1 m grid: the fit of road_grade.py and what paving_grade.py adds."""
+    parts = []
+    for name in ('road_grade', 'paving_grade'):
+        data = json.loads((ROOT/f'layout/fitted/{name}.json').read_text())
+        x, y = (np.arange(data[k][0], data[k][1]+1) for k in 'xy')
+        field = np.zeros((len(y), len(x)))
+        for x0, y0, mm in data['rows']:
+            field[y0-y[0], x0-x[0]:x0-x[0]+len(mm)] = np.array(mm)*.001
+        parts.append(RectBivariateSpline(y, x, field))
     # RectBivariateSpline repeats its border value outside the grid; the field is zero there.
-    return lambda xy: spline.ev(xy[..., 1], xy[..., 0])
+    return lambda xy: sum(s.ev(xy[..., 1], xy[..., 0]) for s in parts)
 
 
 def rolled_curb(xy):
@@ -183,7 +185,7 @@ def beside_covers(ground):
 def surface(include_n24=True, terrain=True, road=True, hump=True, covers=True):
     """Evaluate continuous grade and cross-slope on arbitrary MAP xy arrays. hump: with the concrete slab on the south-east pad.
     covers: level with the covers that lie in grass or gravel."""
-    grid = np.load(WORK / 'ground.npz')['height']
+    grid = np.load(FITTED / 'ground.npz')['height']
     # At the undriven eastern bend a cluster of elevated SfM features
     # pulls the fitted grade up. Blend the surveyed profiles at the knots.
     profile = json.loads((ROOT/'layout/east_grade.json').read_text())
@@ -280,7 +282,7 @@ def fit():
     print('Grid range (m)', height.min(), height.max(), 'support', use.sum())
     print('Track residuals P50/P95/max (m)', np.percentile(abs(a@z-track[:, 2]), [50, 95, 100]))
     print('Supported SfM residuals P50/P95 (m)', np.percentile(abs((b@z-points[:, 2])[use]), [50, 95]))
-    np.savez(WORK / 'ground.npz', height=height, support=points[use], camera_height=camera_height)
+    np.savez(FITTED / 'ground.npz', height=height, support=points[use], camera_height=camera_height)
 
 
 if __name__ == "__main__":

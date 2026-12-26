@@ -172,10 +172,10 @@ def gaps(opts):
 
 
 def sheet(opts):
-    from mcity import BACKBONE, WORK
+    from mcity import BACKBONE, FITTED
     from mcity.camera import project
     e, rows = Evidence(opts.evidence), json.loads((opts.gaps/'gaps.json').read_text())
-    views = {(v['g'], v['cam']): v for v in json.loads((WORK/'survey_views.json').read_text())}
+    views = {(v['g'], v['cam']): v for v in json.loads((FITTED/'survey_views.json').read_text())}
     size, tiles = opts.size, []
     for n in opts.numbers:
         i = np.array(rows[n]['idx'])

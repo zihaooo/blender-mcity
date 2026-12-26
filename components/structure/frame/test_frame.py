@@ -14,7 +14,8 @@ TOP = BEAM+.61
 EYE = BEAM+.42            # upper holes of the head plates, for the guys
 LOW = EYE-.1              # lower holes, for the ropes along the line and straight across
 HIGH = EYE+.055           # lugs between the plates, for the ropes that cross in a bay
-WING = .225               # half width of the head plates
+WING = .225               # half width of the head plates along the line
+ACROSS = .25              # and across it
 AXIS = BEAM-.09           # middle of the timbers
 WINCH = BEAM-5.31
 UP = Vector((0,0,1))
@@ -24,17 +25,32 @@ def column(o, x, foot, road, bays, row):
     """road is the side of the winch, which row describes; bays are the directions in which a beam leaves."""
     o.box('column','zinc',(x,0,(TOP+foot)/2),(.155,.155,TOP-foot))
     o.box('cap','metal',(x,0,TOP+.004),(.17,.17,.008))
-    # Two crossing head plates with cut lower corners.
-    side = [(-WING,TOP-.03),(-WING,TOP-.24),(-.1,TOP-.42),(.1,TOP-.42),(WING,TOP-.24),(WING,TOP-.03)]
+    # Two crossing head plates with cut lower corners. The one across the line is wider and less cut.
     faces = [(5,4,3,2,1,0),(6,7,8,9,10,11),*[(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)]]
-    o.add('head_plate','zinc',[(x+t,v,z) for t in (-.007,.007) for v,z in side],faces)
-    o.add('head_plate','zinc',[(x+v,t,z) for t in (.007,-.007) for v,z in side],faces)
+    def outline(half, corner, foot):
+        return [(-half,TOP-.03),(-half,TOP-corner),(-foot,TOP-.42),(foot,TOP-.42),(half,TOP-corner),(half,TOP-.03)]
+    o.add('head_plate','zinc',[(x+t,v,z) for t in (-.007,.007) for v,z in outline(ACROSS,.33,.175)],faces)
+    o.add('head_plate','zinc',[(x+v,t,z) for t in (.007,-.007) for v,z in outline(WING,.24,.1)],faces)
+    if 'link' in row:
+        # An empty shackle hangs in the lower corner.
+        shackle(o,Vector((x,road*(ACROSS-.022),TOP-.3)),Vector((x,road*(ACROSS-.012),TOP-.43)),.9,Vector((1,0,0)))
     for s in bays:
         o.box('end_plate','zinc',(x+s*.086,0,AXIS-.005),(.016,.496,.51))
-        for y in (-.118,.118):
-            for z in (-.09,.09):
-                o.box('cleat','metal',(x+s*.234,y,AXIS+z),(.28,.045,.07))
+        # The timber lies between steel angles welded to the end plate: a long one on each side and on top, a short one below the side of the road.
+        # The one on the far side is narrow: seen from the road nothing stands out behind the timber.
+        angle_iron(o,x,s,.54,[(road*y,z) for y,z in ((.25,.04),(.177,.04),(.177,-.05),(.185,-.05),(.185,.032),(.25,.032))])
+        angle_iron(o,x,s,.29,[(road*y,z) for y,z in ((.2,-.135),(.09,-.19),(.0555,-.1202),(.0627,-.1167),(.0937,-.1792),(.1964,-.1278))])
+        angle_iron(o,x,s,.54,[(-road*y,z) for y,z in ((.185,.04),(.134,.04),(.134,-.05),(.142,-.05),(.142,.032),(.185,.032))])
+        angle_iron(o,x,s,.54,[(-.004,.226),(-.004,.128),(.065,.128),(.065,.136),(.004,.136),(.004,.226)])
+        o.rod('cleat_bolt','metal',(x+s*.225,-road*.16,AXIS-.034),(x+s*.225,road*.2,AXIS-.034),.012,n=8)
     winch(o,x,road,row)
+
+
+def angle_iron(o, x, s, reach, shape):
+    """Steel angle from the end plate out to reach. shape is its section: across the line, and height against the axis of the timber."""
+    n = len(shape)
+    solid(o,'cleat','metal',[Vector((x+s*u,y,AXIS+z)) for u in (.094,reach) for y,z in shape],
+          [(0,1,4,5),(1,2,3,4),(11,10,7,6),(10,9,8,7),*[((i+1)%n,i,i+n,(i+1)%n+n) for i in range(n)]])
 
 
 def solid(o, label, mat, verts, faces):
@@ -120,7 +136,9 @@ def winch(o, x, road, row):
     o.tube('hoist_rope','bronze',[leave,*[fixed(*map(float,p)) for p in path]],.006,8)
     across = Vector((arc[0][1]-middle[1],middle[0]-arc[0][0])).normalized()*.011
     o.rod('pulley','iron',fixed(middle[0]-across.x,middle[1]-across.y,top),fixed(middle[0]+across.x,middle[1]+across.y,top),r-.007,n=16)
-    o.rod('pulley_hanger','metal',fixed(*middle,top),fixed(0,middle[1],top+.12),.009,n=8)
+    # The pulley hangs from a shackle in the head plate.
+    axle_pin = fixed(*middle,top)
+    shackle(o,axle_pin,Vector((x,axle_pin.y,TOP-.34)),.8,Vector((1,0,0)))
     # Two columns carry a timber on the road side, tied on with two black straps.
     if 'board' in row:
         c,high = row['board']
@@ -137,77 +155,106 @@ def winch(o, x, road, row):
             solid(o,'strap','iron',verts,faces)
 
 
-def clip(o, p, axis):
-    """Rope clip: a saddle on the rope with the two legs of its U-bolt on one side."""
+def clip(o, p, axis, legs=-1, size=1.):
+    """Rope clip on the doubled rope: the saddle lies on the rope at p, and the bow goes round its dead end on the other side.
+
+    legs says whether the two threaded legs with their nuts point up (1) or down (-1).
+    """
     side = axis.cross(UP).normalized()
-    up = side.cross(axis)
-    o.beam('clip','slate',p-axis*.017,p+axis*.017,.036,.03)
-    for s in (-.013,.013):
-        o.rod('clip','slate',p+side*s-up*.01,p+side*s-up*.05,.009,.006,6)
+    way = side.cross(axis)*legs
+    def bar(a, b, h, width, height):
+        o.beam('clip','slate',p+(axis*a+way*h)*size,p+(axis*b+way*h)*size,width*size,height*size)
+    bar(-.015,.015,.0155,.044,.014)
+    bar(-.0055,.0055,-.0295,.038,.009)
+    for s in (-.0145,.0145):
+        for a,b,r in ((-.027,.043,.0055),(.0225,.033,.0105)):
+            o.rod('clip','slate',p+(side*s+way*a)*size,p+(side*s+way*b)*size,r*size,n=6)
 
 
-def loop(o, a, b, width=.028):
+def loop(o, a, b, width=.036, r=.012):
     """The rope turned back round a thimble, from its far end a to the point b where its two parts meet."""
     d = b-a
     side = d.normalized().cross(UP).normalized()
     up = side.cross(d.normalized())
     half = [(1,0),(.8,.45),(.5,.9),(.22,1),(.06,.62),(0,0)]
-    o.tube('rope','iron',[a+d*t+up*w*width for t,w in half]+[a+d*t-up*w*width for t,w in half[-2::-1]],.009,6)
+    o.tube('rope','iron',[a+d*t+up*w*width for t,w in half]+[a+d*t-up*w*width for t,w in half[-2::-1]],r,6)
 
 
-def shackle(o, eye, axis):
-    """Bow through the hole of a head plate, which lies behind the end of the rope."""
-    side = axis.cross(UP).normalized()
-    bow = [eye-axis*.05+side*.02,eye-axis*.01+side*.021,eye+axis*.018+side*.012,
-           eye+axis*.018-side*.012,eye-axis*.01-side*.021,eye-axis*.05-side*.02]
-    o.tube('shackle','metal',bow,.0085,8)
-    o.rod('shackle_pin','rust',eye-axis*.045-side*.034,eye-axis*.045+side*.034,.0105,n=8)
+def shackle(o, a, b, size=1., side=None):
+    """Bow shackle: its pin at a, the end of its bow at b. side is the direction of the pin, level and across if not given."""
+    axis = (b-a).normalized()
+    side = side or axis.cross(UP).normalized()
+    reach = (b-a).length
+    half = [(0,.024),(.35,.027),(.68,.037),(.88,.026),(1,0)]
+    o.tube('shackle','metal',[a+axis*reach*t+side*w*size for t,w in half]+[a+axis*reach*t-side*w*size for t,w in half[-2::-1]],.0105*size,8)
+    o.rod('shackle_pin','rust',a-side*.047*size,a+side*.047*size,.0135*size,n=10)
 
 
-def ending(o, at, count=4):
-    """Loop and clips at the end of a rope. at gives the point at a distance from the end."""
-    axis = (at(.2)-at(0)).normalized()
-    shackle(o,at(0),axis)
-    loop(o,at(.005),at(.17))
+def clips(o, at, first, pitch, legs, back=1, count=4):
+    """Clips that hold the dead end of a rope beside the live one. back is -1 where the loop lies beyond the last clip."""
+    last = first+pitch*(count-1)
+    tail = (first-.05,last+.05)
+    axis = (at(last)-at(first)).normalized()
+    away = axis.cross(UP).normalized().cross(axis)*-.017*legs
+    ends = (at(tail[0]),at(tail[1])+away) if back==1 else (at(tail[0])+away,at(tail[1]))
+    o.tube('rope','iron',[ends[0],*[at(first+pitch*k)+away for k in range(count)],ends[1]],.0085,6)
     for k in range(count):
-        clip(o,at(.2+.105*k),axis)
+        clip(o,at(first+pitch*k),axis,legs)
 
 
-def turnbuckle(o, at, start, reach):
-    """Turnbuckle between two clipped loops, start metres from the end of a rope of length reach."""
-    axis = (at(start+1)-at(start)).normalized()
-    side = axis.cross(UP).normalized()
-    for k in range(4):
-        clip(o,at(start+.105*k),axis)
-    loop(o,at(start+.52),at(start+.35))
-    o.rod('turnbuckle','metal',at(start+.5),at(start+.7),.011,n=8)
+def ending(o, at, legs=-1, pitch=.088):
+    """Shackle, thimble and clips at the end of a rope. at gives the point at a distance from the edge of the head plate."""
+    shackle(o,at(-.035),at(.15))
+    loop(o,at(.137),at(.262))
+    clips(o,at,.285,pitch,legs)
+
+
+def turnbuckle(o, at, start, pitch, legs, short):
+    """Turnbuckle between two clipped loops. start is the first clip, legs the way the clips of both groups point."""
+    last = start+3*pitch
+    clips(o,at,start,pitch,legs[0],-1)
+    loop(o,at(last+.16),at(last+.03))
+    shackle(o,at(last+.225),at(last+.147),.95)
+    body,eye = last+.47-short*.55,last+1.02-short
+    o.rod('turnbuckle','metal',at(last+.21),at(last+.262),.021,n=10)
+    o.rod('turnbuckle','metal',at(last+.255),at(body+.02),.011,n=8)
+    side = (at(body+.3)-at(body)).cross(UP).normalized()
     for s in (-.017,.017):
-        o.rod('turnbuckle','zinc',at(start+.68)+side*s,at(start+1.02)+side*s,.009,n=8)
-    for d in (.67,1.01):
-        o.rod('turnbuckle','zinc',at(start+d),at(start+d+.03),.026,n=10)
-    o.rod('turnbuckle','metal',at(start+1.),at(start+1.23),.011,n=8)
-    loop(o,at(start+1.21),at(start+1.38))
-    for k in range(5):
-        if start+1.42+.105*k < reach-.62:
-            clip(o,at(start+1.42+.105*k),axis)
+        o.rod('turnbuckle','zinc',at(body+.01)+side*s,at(body+.33)+side*s,.009,n=8)
+    for d in (0,.31):
+        o.rod('turnbuckle','zinc',at(body+d),at(body+d+.03),.026,n=10)
+    o.rod('turnbuckle','metal',at(body+.32),at(eye-.03),.011,n=8)
+    o.rod('turnbuckle','metal',at(eye-.037),at(eye+.015),.021,n=10)
+    shackle(o,at(eye),at(eye+.078),.95)
+    loop(o,at(eye+.065),at(eye+.195))
+    clips(o,at,eye+.23,.098,legs[1])
 
 
-def rope(o, p, q, sag=0., tighten=None):
-    """Steel rope from hole p to hole q. tighten is the distance of its turnbuckle string from p."""
+def rope(o, p, q, sag, start, hang, legs, pitch=.093, lug=False):
+    """Steel rope from hole p to hole q. start is the distance of the first clip of its turnbuckle string from p.
+
+    hang: height of its end at p, of its lowest part behind the heavy string, and of its end at q, against the plain curve with this sag;
+    then how far both ends stand to the left of the line from p to q. Without a lug the pin stays in the head plate, and the shackle turns aside.
+    legs: + or - for the four groups of clips from p to q whose legs point up or down.
+    """
     p,q = Vector(p),Vector(q)
     reach = (q-p).length
-    along = lambda t: p.lerp(q,t)-UP*(4*sag*t*(1-t))
-    near = lambda d: along(d/reach)
-    far = lambda d: along(1-d/reach)
+    short = .17 if reach<3 else 0
+    heavy = (0,1.5 if short else 2.6,reach)
+    left = UP.cross(q-p).normalized()
+    def near(d):
+        t = d/reach
+        aside = (hang[3]*(1-t)+hang[4]*t)*(1 if lug else min(1,max(0,min(d,reach-d))/.15))
+        return p.lerp(q,t)-UP*(4*sag*t*(1-t)-float(np.interp(d,heavy,hang[:3])))+left*aside
+    far = lambda d: near(reach-d)
+    way = [1 if c=='+' else -1 for c in legs]
+    ending(o,near,way[0])
+    ending(o,far,way[3])
+    turnbuckle(o,near,start,pitch,way[1:3],short)
     # The turnbuckle takes the place of the rope, the loops that of its ends.
-    runs = [(.165,reach-.165)] if tighten is None else [(.165,tighten+.36),(tighten+1.37,reach-.165)]
-    for a,b in runs:
-        n = max(1,round((b-a)/1.1)) if sag else 1
+    for a,b in ((.255,start+3*pitch+.035),(start+3*pitch+1.21-short,reach-.255)):
+        n = max(1,round((b-a)/.45))
         o.tube('rope','iron',[near(a+(b-a)*i/n) for i in range(n+1)],.0085,6)
-    ending(o,near)
-    ending(o,far)
-    if tighten is not None:
-        turnbuckle(o,near,tighten,reach)
 
 
 def guy(o, head, ground_point, eye):
@@ -218,8 +265,8 @@ def guy(o, head, ground_point, eye):
     """
     head,low = Vector(head),Vector(ground_point)
     line = (head-low).normalized()
-    side = line.cross(UP).normalized()
-    at = lambda d,s=0.: low+line*(eye+d)+side*s
+    lift = line.cross(UP).normalized().cross(line)
+    at = lambda d,s=0.: low+line*(eye+d)+lift*s
     deep = -.3-eye               # nothing is built further down than 30 cm below the ground
     def bar(label,mat,a,b,r,s=0.,n=8):
         if b>deep+.05:
@@ -243,25 +290,49 @@ def guy(o, head, ground_point, eye):
     bar('turnbuckle','metal',1.86,2.02,.011)
     ring(2.0,.17,.034)
     top = (head-low).length-eye
-    bar('rope','iron',2.14,top-.165,.0085)
+    bar('rope','iron',2.14,top-.255,.0085)
     bar('rope','iron',2.14,2.72,.0085,.018)
     for d in (.2,.3,.42,.53,.86,.96,1.06,1.16,2.2,2.3,2.4,2.5,2.6):
         if d>deep:
-            clip(o,at(d+.015,.009),line)
+            clip(o,at(d+.015),line)
     ending(o,lambda d: at(top-d))
 
 
-def slack(o, p, q, drop, sag):
-    """Loose rope: a string of clips falls steeply from each head, and the rope between them hangs freely."""
+def slack(o, p, q, row):
+    """Loose rope: a string of loops and clips hangs from the near head, and the rope runs on from it to the far head in a free curve.
+
+    string: its points as level distance and height from p; clips: distances of the clips and whether their legs point up or down.
+    """
     p,q = Vector(p),Vector(q)
-    level = Vector((q.x-p.x,q.y-p.y,0)).normalized()*1.3
-    a,b = p+level-UP*drop[0],q-level-UP*drop[1]
-    pts = [p,*[a.lerp(b,t)-UP*(4*sag*t*(1-t)) for t in np.linspace(0,1,25)],q]
-    o.tube('rope','iron',pts,.0085,6)
-    for s,e in ((p,a),(q,b)):
-        axis = (e-s).normalized()
-        for d in np.arange(.14,1.25,.14):
-            clip(o,s+axis*float(d+.016),axis)
+    level = Vector((q.x-p.x,q.y-p.y,0)).normalized()
+    at = lambda x,z: p+level*x+UP*z
+    xs,zs = zip(*row['string'])
+    on = lambda x: at(x,float(np.interp(x,xs,zs)))
+    a,b = p+level*1.3-UP*row['drop'][0],q-level*1.3-UP*row['drop'][1]
+    # This rope is half as thick as the others, and so are its clips.
+    r = .0042
+    for a0,b0 in row.get('hooks',()):
+        shackle(o,at(*a0),at(*b0),1.15,UP.cross(level).normalized())
+    if 'pulley' in row:
+        # A small pulley hangs on it, its axle along the line of the columns.
+        middle,axle = at(*row['pulley']),UP.cross(level).normalized()
+        o.rod('pulley','iron',middle-axle*.017,middle+axle*.017,.04,n=20)
+        o.rod('pulley','metal',middle-axle*.024,middle+axle*.024,.014,n=12)
+    eyes = row['eyes']
+    # Between the eyes the rope is doubled and clipped, behind the last clip it is single.
+    for x0,x1 in eyes:
+        loop(o,on(x0),on(x1),.024,.007)
+    doubled = zip([x1 for _,x1 in eyes],[x0 for x0,_ in eyes[1:]]+[row['clips'][-1][0]+.05])
+    for x0,x1 in doubled:
+        run = [x0,*[x for x,_ in row['clips'] if x0<x<x1],x1]
+        for h in (0,.009):
+            o.tube('rope','iron',[on(x)+UP*(h if x0<x<x1 else 0) for x in run],r,6)
+    for x,legs in row['clips']:
+        clip(o,on(x)+UP*(.009 if legs>0 else 0),(on(x+.03)-on(x-.03)).normalized(),legs,.6)
+    o.tube('rope','iron',[on(row['clips'][-1][0]+.04),*[a.lerp(b,t)-UP*(4*row['sag']*t*(1-t)) for t in np.linspace(0,1,25)],q],r,6)
+    way = (b-q).normalized()
+    for x in row['far_clips']:
+        clip(o,q+way*x,way,-1,.6)
 
 
 def frames():
@@ -285,9 +356,9 @@ def frames():
             guy(o,(x+along,-road*back,EYE+hole),end-UP*rise(k,end.x),eye)
         for i,(u,v) in enumerate(zip(stations,stations[1:])):
             o.rod('beam','wood',(u+.095,0,AXIS),(v-.095,0,AXIS),.131,n=20)
-            first,sag,tighten = site['frame_bays'][k][i]
+            first,*hangs = site['frame_bays'][k][i]
             p,q = Vector((u+WING+.015,0,LOW)),Vector((v-WING-.015,0,LOW))
-            rope(o,*((p,q) if first==i else (q,p)),sag,tighten)
+            rope(o,*((p,q) if first==i else (q,p)),*hangs)
         for run in site['frame_strands'][k]:
             # Loose cords, given as station and height against the beam.
             pts = [Vector((s,-road*.02*(-1)**i,BEAM+z)) for i,(s,z) in enumerate(run)]
@@ -298,7 +369,7 @@ def frames():
                 if (q-p).length > .5:
                     line += [p+(q-p).normalized()*.2,q+(p-q).normalized()*.2]
                 line.append(q)
-            o.tube('cord','bronze',curve(line),.0055,6)
+            o.tube('cord','bronze',curve(line),.0028,6)
         if k==0:
             # Ropes across the road: straight ones at the ends, a crossing pair in each bay and two slack ones.
             (c,d),(other,_) = lines[1],beams[1]
@@ -307,18 +378,21 @@ def frames():
                 x = stands[1][i]
                 p = o.local((*Vector(c).lerp(Vector(d),x/lengths[1]),other+z-BEAM+rise(1,x)))
                 return p-UP*rise(0,p.x)
-            for i,j,sag,tighten in site['frame_across']:
+            for i,j,*hangs in site['frame_across']:
                 z = LOW if i==j else HIGH
                 p,q = Vector((stations[i],0,z)),far(j,z)
                 way = Vector((*(q-p).xy,0)).normalized()
                 if i!=j:
-                    # A lug between two head plates points along the rope.
-                    for m,s in ((p,way),(q,-way)):
-                        o.beam('head_lug','zinc',m+s*.05,m+s*.215,.01,.13)
-                rope(o,p+way*(WING+.015),q-way*(WING+.015),sag,tighten)
+                    # A lug between two head plates points to the shackle.
+                    left = UP.cross(way)
+                    for m,s,aside,h in ((p,way,hangs[2][3],hangs[2][0]),(q,-way,hangs[2][4],hangs[2][2])):
+                        pin = m+s*(WING+.015)+left*aside+UP*h
+                        aim = Vector((*(pin-m).xy,0)).normalized()
+                        o.beam('head_lug','zinc',m+aim*.05,m+aim*(WING-.01),.01,.13)
+                rope(o,p+way*(WING+.015),q-way*(WING+.015),*hangs,**({'lug':True} if i!=j else {}))
             for row in site['frame_slack']:
                 i,(near,away) = row['at'],row['rise']
-                slack(o,(stations[i],-.24,BEAM+near),far(i,BEAM+away)+Vector((0,.24,0)),row['drop'],row['sag'])
+                slack(o,(stations[i],-.24,BEAM+near),far(i,BEAM+away)+Vector((0,.24,0)),row)
         for verts,_ in o.parts.values():
             verts[:] = [(u,v,w+rise(k,u)) for u,v,w in verts]
         o.finish()

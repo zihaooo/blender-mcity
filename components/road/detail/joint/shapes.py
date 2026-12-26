@@ -15,7 +15,7 @@ from mcity import ROOT
 from components.road.cover.shapes import outlines
 from components.road.detail.crack import shapes as crack
 from components.road.drape import PAVED, drape, flat, ground
-from components.road.lifts import JOINT, PAINT
+from components.road.lifts import BORDER, JOINT, UNDER
 
 TILE, CORNER = 32, (-52, -42)
 CURBS = ('curb', 'curb_gutter', 'curb_drop', 'curb_path')
@@ -25,8 +25,6 @@ PIECE = 1.         # shorter rests between two traced cracks are left out
 REST, BACK = 1., .10       # a joint that ends this close before, or this little behind, the next joint or the edge of its paving ends there
 MEET = .10         # two joint ends this close to each other are one place
 STEP = .05         # distance of the places at which a long line is looked at
-UNDER = PAINT-.002 # lift of joints that were painted over, or lie beside and below a stripe: letters and lines hide them
-LOW = .003         # lift of a strip on the border of two surfaces. Higher up it shows, from the side, a line of the paler surface behind it
 CLEAR = .003       # distance to covers and inlets
 THIN = 2e-4        # triangles lower than this are left out: rounding turns some of them over
 
@@ -157,7 +155,7 @@ def sheets():
         look = looks[row['look']]
         width = row['width'] if 'width' in row else look['width']
         painted = look.get('painted') or row['name'] in under and len(row['line']) > 2        # a long line, not a joint across
-        lift = UNDER if painted else LOW if 'between' in row else JOINT
+        lift = UNDER if painted else BORDER if 'between' in row else JOINT
         for name in [n for surface in row.get('between', [row['surface']]) for n in parts(surface)]:
             strips[look['material'], name, lift].append(line.buffer(width/2, cap_style='flat', join_style='mitre'))
             if row['name'] in through:                             # paint has filled a part of the joint: a finer line on top of it

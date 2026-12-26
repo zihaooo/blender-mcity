@@ -4,24 +4,26 @@
     "stone_size": "distance between stones, metres", "stone": "contrast of the stones, share of the average", "stone_hue": "tint of single stones, reddish to greyish",
     "sand": "contrast of fine grains, sand_per_metre of them", "spots": "of the mottle: largest spots per metre, number of sizes (each half the one before), strength of a size against the one before",
     "mottle": "contrast of the spots", "brush": "contrast of the brushed lines; brush_per_metre: along and across them",
+    "streak": "contrast of the long soft streaks of broom and tyres; streak_per_metre: along and across them, for the largest; streak_sizes: number of sizes (each half the one before), strength of a size against the one before",
     "stamp": "depth of pressed brick joints, metres", "relief": "height of the stones, metres", "roughness": "of the shader",
     "fade": "distance in metres where half of the grain is left, so that it does not shimmer", "tint": "colour and brightness of a zone against its material, on top of its level and of the tone picture", "area": "outline of this name in pavement_light_areas.json. Every outline there is a zone of its material, with its own brightness from pavement_tone.json, also without an entry here",
     "tone (path)": "large-scale brightness of the pavement, only on level faces, written by the measuring script; null: none"
   },
   "tone": "layout/fitted/pavement_tone.json",
   "stones": {"gap": 0.72, "dark": 0.55, "light": 1.8, "rare": 1.4, "radius": [0.25, 0.70], "rim": 0.15},
-  "contrast": "stone and mottle fitted to the measured contrast of cells of 1.25, 2.5 and 5 cm (July photos, 3 to 6 m). Set lower by eye, because an even pattern of the measured strength looks like felt: curb, gutter and walk (half), highway concrete (three quarters). Spur, infill, yard and ground lane by their ratio to the road in photos",
+  "contrast": "stone and mottle fitted to the measured contrast of cells of 1.25, 2.5 and 5 cm (July photos, 3 to 6 m). Set lower by eye, because an even pattern of the measured strength looks like felt: curb, gutter and walk (half), highway concrete (three quarters). Spur, infill, yard and ground lane by their ratio to the road in photos. Streaks of the highway concrete, 2.5 to 40 cm wide and metres long, from July photos of 69 places and renders of the same views: they are everywhere, but seen along the lane about twice as strong in the photos as from the side, which one contrast cannot show. 0.12 lies between: from the side up to twice as strong as in the photos, along the lane half as strong at user mark 195 (July g2486_cam0). On the ground lane 0.08 fits July g462_cam3 and g476_cam3 and is too strong in g495_cam3. None in the town, whose street was not measured",
+  "chosen": "asphalt 13 mm and stone_hue 0.2: candidate C, chosen by the user on 2026-12-25 for v28; before 8 mm and 0.4. Real stones stand up and look round from a low angle, a flat pattern shows dashes there: raised stones are the next step",
   "estimates": "stones, stone_size, stone_hue, sand, relief, roughness and tint are estimates by eye from the photos named below, not measured; relief and roughness within the usual range of dry, dusty pavement",
-  "sand_per_metre": 330, "brush_per_metre": [2.5, 130],
+  "sand_per_metre": 330, "brush_per_metre": [2.5, 130], "streak_per_metre": [0.15, 4], "streak_sizes": [3, 0.8],
   "spots": [20, 4, 0.9],
   "scrapes": {"list": "layout/fitted/scrapes.json", "places": {"lane": "street", "walk_concrete": "apron"},
               "note": "pale scrapes read from close July photos by scripts/measure/concrete_scrapes.py: the concrete street of the town and the apron of the southern roundabout. No other concrete has any"},
   "bricks": {"of": "west_street", "round": 1.8, "dirt": 0.0, "slip": 0.012, "worn": [0.28, 0.45], "patches_per_metre": 1.8, "invented": true,
              "note": "size and direction in pavement_joints.json. round: width of a joint at the top against its floor; dirt: how much darker it is; slip: metres between two prints of the mat; worn: where joints are worn flat, in patches_per_metre. All four by eye from July g04536_cam0, g04525_cam0, g06067_cam1: the joints show by their lit and shaded sides, not by dirt"},
   "materials": {
-    "asphalt": {"stone_size": 0.008, "stone": 0.70, "stone_hue": 0.4, "sand": 0.12, "mottle": 0.40, "relief": 0.0010, "roughness": 0.92, "fade": 20},
+    "asphalt": {"stone_size": 0.013, "stone": 0.70, "stone_hue": 0.2, "sand": 0.12, "mottle": 0.40, "relief": 0.0010, "roughness": 0.92, "fade": 20},
     "pad": {"like": "asphalt"},
-    "lane": {"stone_size": 0.012, "sand": 0.12, "mottle": 0.14, "brush": 0.14, "relief": 0.0004, "roughness": 0.9, "fade": 20},
+    "lane": {"stone_size": 0.012, "sand": 0.12, "mottle": 0.14, "brush": 0.14, "streak": 0.12, "relief": 0.0004, "roughness": 0.9, "fade": 20},
     "walk_concrete": {"sand": 0.20, "mottle": 0.18, "relief": 0.0004, "roughness": 0.9, "fade": 20},
     "curb": {"sand": 0.20, "mottle": 0.18, "relief": 0.0004, "roughness": 0.9, "fade": 20},
     "tactile": {"sand": 0.08, "mottle": 0.12, "relief": 0.0002, "roughness": 0.85, "fade": 20}
@@ -33,17 +35,17 @@
     },
     "asphalt": {
       "spur": {"seen": "July g1989_cam1; coarser stones east of x = 130, the west end is not a sharp line; box larger than the asphalt", "sure": 0.8,
-               "outline": [[130, 150], [180, 150], [180, 176], [130, 176]], "stone_size": 0.011, "stone": 0.75, "mottle": 0.34},
-      "infill": {"area": "old_bay_east", "stone": 0.3, "stone_hue": 0.1, "mottle": 0.20, "relief": 0.0005, "tint": [0.97, 1.0, 1.05]},
+               "outline": [[130, 150], [180, 150], [180, 176], [130, 176]], "stone_size": 0.013, "stone": 0.75, "mottle": 0.34},
+      "infill": {"area": "old_bay_east", "stone_size": 0.008, "stone": 0.3, "stone_hue": 0.1, "mottle": 0.20, "relief": 0.0005, "tint": [0.97, 1.0, 1.05]},
       "yard": {"seen": "July g1129_cam2; box larger than the asphalt", "sure": 0.8,
-               "outline": [[-40, 182], [-23.4, 182], [-23.4, 217], [-14, 218], [-14, 226], [-40, 226]], "mottle": 0.6, "stone_size": 0.011, "stone": 0.95, "stone_hue": 0.15, "sand": 0.2, "tint": [1.03, 1.03, 1.03]}
+               "outline": [[-40, 182], [-23.4, 182], [-23.4, 217], [-14, 218], [-14, 226], [-40, 226]], "mottle": 0.6, "stone_size": 0.013, "stone": 0.95, "stone_hue": 0.15, "sand": 0.2, "tint": [1.03, 1.03, 1.03]}
     },
     "lane": {
-      "ground": {"area": "ground_lane", "stone": 0.30, "stone_hue": 0.2, "mottle": 0.22, "brush": 0.10, "tint": [0.96, 1.0, 1.07]},
+      "ground": {"area": "ground_lane", "stone": 0.30, "stone_hue": 0.2, "mottle": 0.22, "brush": 0.10, "streak": 0.08, "tint": [0.96, 1.0, 1.07]},
       "new_slab": {"area": "new_slab_east_street", "seen": "colour against the old slabs beside it, light of the lens taken out: 1.55, 1.68, 1.80 (R, G, B) in 63 July photos, 1.63, 1.79, 1.92 in 76 of November; the brightness is the level of the area in fitted/pavement_tone.json; half of the difference in hue is taken, because red is nearly burnt on the light slab", "tint": [0.95, 1.0, 1.045]},
-      "stamped": {"seen": "outline in pavement_joints.json", "stamp": 0.004, "brush": 0.0, "mottle": 0.20},
+      "stamped": {"seen": "outline in pavement_joints.json", "stamp": 0.004, "brush": 0.0, "streak": 0.0, "mottle": 0.20},
       "town": {"seen": "July g4625_cam1, g4636_cam3; box larger than the street", "sure": 0.8,
-               "outline": [[14.8, 90], [80, 90], [80, 116], [14.8, 116]], "brush": 0.03, "mottle": 0.20}
+               "outline": [[14.8, 90], [80, 90], [80, 116], [14.8, 116]], "brush": 0.03, "streak": 0.0, "mottle": 0.20}
     }
   }
 }

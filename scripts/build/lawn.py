@@ -3,7 +3,7 @@
 .venv/bin/python scripts/build/lawn.py
 
 Settings: layout/placements/lawn.json. Inputs: the ground mesh (work/site.npz), the tall stands and the fence in
-layout/placements/, and the lawn colour in the July photos (work/lawn_colour.npz, from scripts/measure/lawn_colour.py).
+layout/placements/, and the lawn colour in the July photos (layout/fitted/lawn_colour.npz, from scripts/measure/lawn_colour.py).
 Run it after every change of paving, curbs, walks, terrain or tall stands.
 
 points  x, y, share of the full blade height, for each size of tile: big 50 cm, mid 25 cm, tuft 12 cm, straw 15 cm
@@ -24,7 +24,7 @@ import shapely as sh
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 
-from mcity import ROOT, WORK
+from mcity import FITTED, ROOT, WORK
 
 from components.vegetation.tall_grass.basis import ground_key
 
@@ -143,7 +143,7 @@ def points(plan, stands, fences, rgb, plants=None):
     tall[clear < .4] = 0                                     # and closes the strip between it and the paving
 
     # Blades grow inside the fence. Where the site has none they thin out with the distance from the drive.
-    path = cKDTree(np.array([v['pose'] for v in json.loads((WORK/'survey_views.json').read_text())])[:, :2, 3])
+    path = cKDTree(np.array([v['pose'] for v in json.loads((FITTED/'survey_views.json').read_text())])[:, :2, 3])
     ring = fence_ring(fences).buffer(.15)
     sh.prepare(ring)
     dice = np.random.default_rng(12)
@@ -244,7 +244,7 @@ def colour_map(plan, rgb, spots, mask):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--layout', type=Path, default=ROOT/'layout/placements')
-    ap.add_argument('--colour', type=Path, default=WORK/'lawn_colour.npz')
+    ap.add_argument('--colour', type=Path, default=FITTED/'lawn_colour.npz')
     ap.add_argument('--plants', type=Path, default=ROOT/'layout/fitted/gravel_plants.json', help='share of the gravel hidden by plants')
     ap.add_argument('--output', type=Path, default=WORK/'lawn.npz')
     opts = ap.parse_args()

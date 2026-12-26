@@ -11,6 +11,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, Matrix
 from mcity import ids
+from mcity.blender import finish
 from mcity.blender.common import ROOT
 from mcity.classes import GROUPS, UNCONFIRMED, device_group, group
 
@@ -22,8 +23,8 @@ counts = Counter()
 numbers = ids.Numbers(ids.rows())
 materials = {}
 palette = {
-    'warning_yellow':'de9c13','crossing_yellow':'fff405','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
-    'clear':'c9d5dc','lime':'e5ed24','work_orange':'d95f34','oxide':'993824','street_green':'008c78','wrap':'0089c5',
+    'warning_yellow':'de9c13','crossing_yellow':'f3f102','sign_ink':'18191c','cast_alloy':'d6d5cf','led_off':'786448',
+    'clear':'c9d5dc','lime':'e5ed24','work_orange':'e44f2a','oxide':'993824','street_green':'00665e','wrap':'0089c5',
     'zinc':'8f99a2','slate':'4c4c4f','aluminium':'b6babe','iron':'27282a','wire':'282626',
     "mint":"87bfb1","ply":"966846","dark_ply":"625044","cream":"e6d5af","box_white":"d3d8cb","window_back":"cbcbd1",
     'wood':'646459','brick':'8e6f61','store':'bdb6ab','ochre':'ce7342','siding':'657580',
@@ -35,7 +36,7 @@ palette = {
     'roofing':'6a5a52','driftwood':'77706a','container':'cf8a70',
     # Ribbed steel walls at the corners of the shop rows, against their white door in both drives.
     'wall_panel':'d7d0bf',
-    # Dusty insect screens beside them. Seen through, see ALPHA in scripts/build/build.py.
+    # Dusty insect screens beside them. Seen through, see finish.py.
     'screen_mesh':'8f8c86',
     # Shingle band and rear sheathing of the shop flats.
     'shingle':'75594c','sheathing':'b4baa8','membrane':'5c5f5d',
@@ -95,7 +96,7 @@ palette = {
     # Paint of the yellow lines: 'yellow' is the old, pale tone, also on the gate post and the crash cushion. Rows in layout/markings.json.
     'yellow_bright':'f0c757','yellow_deep':'e29c42','yellow_pale':'eac297',
     'print_leaf':'80a888',
-    # Bronze tint of the bus shelter panes. scripts/build/build.py lists how much of the light it stops.
+    # Bronze tint of the bus shelter panes. finish.py lists how much of the light it stops.
     'glass_bronze':'59452c',
     # Yellow plastic of the sand barrels, bollard sleeve and snowmaker. 'yellow' is worn road paint.
     'barrel_yellow':'e2b648',
@@ -108,7 +109,7 @@ palette = {
     # The bleached chevron at (105.6,270.4): board and arrow against the sound one beside it, g2222/2.
     'faded_yellow':'c38f0d','faded_arrow':'ca820a',
     # Yield plates in three states of fading: red against the white of the same plate, g3547/2 to g3561/2, N24 7566/2, g2903/2 to g2909/2. Scuffs at g641/2.
-    'vermilion_worn':'d9685f','vermilion_bleached':'de6a4a','vermilion_pale':'cebfbb','sign_scuff':'b4b3bf',
+    'vermilion_worn':'9a4544','vermilion_bleached':'de6a4a','vermilion_pale':'cebfbb','sign_scuff':'b4b3bf',
     # A faded sign plaque.
     'pale_yellow':'e9cc79',
     # Post of the light bollards, against its concrete footing in 88 July views.
@@ -124,7 +125,7 @@ palette = {
     # Cream rubber foot of the in-street pedestrian sign at (70.3,56.7).
     'marker_base':'e2c195',
     # Freeway guide signs and route markers, measured against the white legend of the same board.
-    'guide_green':'008c78','route_blue':'0a68ca','route_red':'d2394e','advisory_yellow':'f8c03c',
+    'guide_green':'007263','route_blue':'0a68ca','route_red':'d2394e','advisory_yellow':'d4a02e',
     # Reflective bands of the yellow bollard sleeves.
     'navy_band':'24477c',
     # Green transformers of the yard: 88866f against a grey cabinet in July, 8c8878 against a white notice in November.
@@ -329,7 +330,11 @@ class Instance:
             child['type_confirmed'] = False
         return child
 
+    def made_of(self, path, label, mat):
+        return finish.made_of(self.obj.name, self.obj.get('class'), path, label, mat)
+
     def text(self, words, pos, size, mat='white', path=None, side=1):
+        mat = self.made_of(path or self.path,'legend',mat)
         key = words,size,mat
         if key not in legend_library:
             font = bpy.data.curves.new('legend','FONT')
@@ -348,25 +353,25 @@ class Instance:
 
     def finish(self, rotation=None):
         for (path,label,mat),(v,f) in self.parts.items():
-            name = self.obj.name+'_'+label
+            name, made = self.obj.name+'_'+label, self.made_of(path,label,mat)
             pts = np.asarray(v,dtype=np.float64)
             origin = (pts.min(axis=0)+pts.max(axis=0))*.5
             local = pts-origin
             digest = hashlib.blake2b(np.round(local*1e6).astype('<i8').tobytes(),digest_size=20)
             digest.update(repr(f).encode())
-            key = (label,mat,digest.digest())
+            key = (label,made,digest.digest())
             mesh = mesh_library.get(key)
             if mesh is None:
                 mesh = bpy.data.meshes.new(name)
                 mesh.from_pydata(local.tolist(),[],f)
                 if mesh.validate():
                     raise ValueError(name)
-                if label in self.smooth:
+                if label in self.smooth or finish.is_round(made):
                     mesh.shade_smooth()
                     mesh.set_sharp_from_angle(angle=.61)
                 mesh.update()
                 uv_map(mesh)
-                mesh.materials.append(materials[mat])
+                mesh.materials.append(materials[made])
                 mesh_library[key] = mesh
             child = self.attach(label,mesh,path)
             if rotation is not None:

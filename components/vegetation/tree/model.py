@@ -15,6 +15,7 @@ from components.vegetation.tree.kinds import MATERIALS, SPECIES, VARIATION, YELL
 from components.vegetation.tall_grass.model import MATERIALS as GRASSES, tall_grass
 
 models = {}
+stands = {}      # the types of plant that use each entry of models
 TINT, TINTED = plant_tint(), vegetation().get('tints', [])
 LIMBS = ROOT/'layout/placements/limbs'
 
@@ -146,6 +147,7 @@ def plant(name, row, leaning=()):
     own = traced(o.obj.name, row)
     own_colour = tint(s['foliage'], x, y)
     evergreen = s['habit'] != 'broadleaf' or bool(s.get('needles')) or s.get('evergreen', False)
+    stands.setdefault((kind, seed, own and o.obj.name), set()).add(name)
     for part, mesh in model(kind, seed, own and o.obj.name, own).items():
         child = o.attach(part, mesh, layer(o.path, part, evergreen))
         if part not in ('wood', 'twigs'):
@@ -153,8 +155,13 @@ def plant(name, row, leaning=()):
 
 
 def plant_meshes():
-    """All shared tree and shrub meshes, for the library file. The strip of grass under the far trees belongs to the scene."""
-    return [m for parts_ in models.values() for m in parts_.values()]
+    """All shared meshes of trees and shrubs by library file. The strip of grass under the far trees belongs to the scene.
+
+    A shape lies in one file only: with the trees or shrubs if one stands inside the site, else with the woodland."""
+    files = dict(tree=[], shrub=[], woodland=[])
+    for key, parts_ in models.items():
+        files['tree' if 'tree' in stands[key] else 'shrub' if stands[key] & {'shrub', 'vine'} else 'woodland'] += parts_.values()
+    return files
 
 
 def vine(place):
@@ -166,6 +173,7 @@ def vine(place):
     o.obj['species'] = o.obj['variant'] = place['kind']
     o.obj['fence'] = place['fence']
     mats, own_colour = part_materials(s), tint(s['foliage'], *at[:2])
+    stands['vine', o.obj.name, None] = {'vine'}
     models['vine', o.obj.name, None] = meshes = {part: build_mesh(f'{o.obj.name}_{part}', *data, mats[part]) for part, data in parts.items()}
     for part, mesh in meshes.items():
         child = o.attach(part, mesh, layer(o.path, part, False))

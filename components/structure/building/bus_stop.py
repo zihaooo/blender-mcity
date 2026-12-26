@@ -8,9 +8,12 @@ from mcity.blender.parts import Instance, Matrix, Vector, np, pi, site
 
 HALF, DEEP = 1.885, .924     # corner posts, from the middle to their axes
 SCREEN = (-.863,.9)          # posts of the front screen
-REAR = ((-.935,.2),(.01,.12),(.945,.2))   # position and width of the rear uprights
+PLATES = ((-.94,.207),(.002,.124),(.93,.207))   # position and width of the flat uprights in the plane of the rear glass
+POST = .0075                 # square post in front of the middle one, the only rear upright that reaches the floor
+PANE = -.938                 # plane of the rear glass
 SILL, HEAD = .25, 2.2        # lower and upper edge of the glass
-RIM = (2.22,2.37)            # fascia
+RIM = (2.228,2.37)           # fascia
+EDGE = 2.325                 # edge of the white dome behind the fascia, and top of the rear header
 # Underside of each foot plate against the floor: the paving falls to the west and to the road.
 FEET = {'front':(-.028,-.026,-.010,.009),'rear':(-.008,.012,.017)}
 
@@ -22,6 +25,19 @@ def screen(o,a,b):
         o.beam('rail','iron',p+Vector((0,0,z)),q+Vector((0,0,z)),.05,h)
     mid = Vector((0,0,(SILL+HEAD)/2))
     o.beam('glass','glass_bronze',p+mid,q+mid,.01,HEAD-SILL)
+
+
+def back(o):
+    """Rear glass between the corner posts. Its rails are tubes, each with a narrow glazing bead set back at the glass."""
+    w = 2*HALF
+    low,high = .271,2.22
+    o.box('rail','iron',(0,-.9075,.211),(w,.05,.054))
+    o.box('rail','iron',(0,PANE,low-.0165),(w,.022,.033))
+    o.box('rail','iron',(0,-.895,(high+.03+EDGE)/2),(w,.075,EDGE-high-.03))
+    o.box('rail','iron',(0,PANE,high+.015),(w,.022,.03))
+    o.box('glass','glass_bronze',(0,PANE,(low+high)/2),(w,.01,high-low+.014))
+    o.box('maker_plate','print_ivory',(0,-.8565,2.291),(.150,.002,.027))
+    o.box('maker_plate','iron',(0,-.8545,2.291),(.142,.002,.019))
 
 
 def shoe(o,u,v,low):
@@ -42,15 +58,15 @@ def shelter():
         o.box('sleeve','iron',(u,v,low+.062),(.079,.079,.124))
         o.box('slot','slate',(u,v+.04,low+.065),(.008,.002,.05))
         shoe(o,u,v,low)
-    for u,w in REAR:
-        # Only the narrow one in the middle reaches the floor; the wide ones end at the lower rail.
-        low = SILL-.09 if w>.15 else FEET['rear'][1]
-        o.box('support','iron',(u,-DEEP+.01,(low+2.24)/2),(w,.055,2.24-low))
-        if w<.15:
-            shoe(o,u,-DEEP+.01,low)
+    for u,w in PLATES:
+        t = .03 if w>.15 else .014
+        o.box('support','iron',(u,PANE,(.238+2.24)/2),(w,t,2.24-.238))
+    low = FEET['rear'][1]
+    o.box('support','iron',(POST,-.9125,(low+2.24)/2),(.07,.07,2.24-low))
+    shoe(o,POST,-.9125,low)
     # Front screen, back and both ends. Upright bars stand between the panes.
     screen(o,front[1],front[2])
-    screen(o,(-HALF,-DEEP),(HALF,-DEEP))
+    back(o)
     middle = (SILL+HEAD)/2
     o.box('mullion','iron',(.007,DEEP,middle),(.055,.055,HEAD-SILL))
     for s in (-1,1):
@@ -59,13 +75,13 @@ def shelter():
     roof(o)
     bench(o)
     # Timetables on the uprights, a notice on the screen and the stop flag on the end glass.
-    for (u,_),tall in zip(REAR,(.33,.375,.33)):
-        o.box('timetable_frame','banner_blue',(u,-DEEP+.05,1.53+tall/2),(.235,.026,tall))
-        o.box('timetable','trim',(u,-DEEP+.066,1.688),(.2,.008,.285))
+    for u,v,tall in ((PLATES[0][0],-.923,.33),(POST,-.8775,.375),(PLATES[2][0],-.923,.33)):
+        o.box('timetable_frame','banner_blue',(u,v+.013,1.53+tall/2),(.222,.026,tall))
+        o.box('timetable','trim',(u,v+.029,1.688),(.2,.008,.285))
         for i in range(3):
-            o.box('schedule','slate',(u,-DEEP+.071,1.6+.035*i),(.16,.003,.006))
-    o.box('notice','white',(-.742,DEEP+.009,1.262),(.155,.006,.145))
-    o.box('notice_head','navy_band',(-.742,DEEP+.009,1.367),(.155,.006,.065))
+            o.box('schedule','slate',(u,v+.034,1.6+.035*i),(.16,.003,.006))
+    o.box('notice','white',(-.739,DEEP+.009,1.2725),(.162,.006,.139))
+    o.box('notice_head','navy_band',(-.739,DEEP+.009,1.374),(.162,.006,.064))
     for z,h,m in ((2.025,.29,'warning_yellow'),(1.785,.19,'banner_blue')):
         o.box('stop_flag',m,(-HALF-.016,.64,z),(.012,.29,h))
     word = o.text('BUS',(-HALF-.024,.64,2.01),.13,'iron')
@@ -84,7 +100,7 @@ def roof(o):
         o.box('fascia','iron',(s*(L-.0225),0,(low+high)/2),(.045,2*D-.09,high-low))
     nx,ny = 25,13
     a,b = L-.045,D-.045
-    top = [(u*a,v*b,high-.02+.23*(1-abs(u)**2.6)*(1-abs(v)**2.6))
+    top = [(u*a,v*b,EDGE+.012+.243*(1-abs(u)**2.6)*(1-abs(v)**2.6))
            for v in np.linspace(-1,1,ny) for u in np.linspace(-1,1,nx)]
     n = len(top)
     faces = []
@@ -100,13 +116,17 @@ def roof(o):
 
 
 def bench(o):
-    """Narrow shelf along the back on triangular brackets."""
-    back,lip = -DEEP+.04,-.42
-    o.box('bench','iron',(0,(back+lip)/2,.488),(3.64,lip-back,.044))
-    for u in (-1.79,*[r[0] for r in REAR],1.79):
-        side = [(back,.24),(lip+.02,.466),(back,.466)]
-        o.add('bench_bracket','iron',[(u+s*.012,v,z) for s in (-1,1) for v,z in side],
-              [(0,2,1),(3,4,5),(0,1,4,3),(1,2,5,4),(2,0,3,5)])
+    """Narrow shelf on triangular brackets. It stops short of the glass: the floor signs stand in the gap."""
+    back,lip,low,high = -.75,-.42,.478,.512
+    o.box('bench','iron',(0,(back+lip)/2,(low+high)/2),(3.70,lip-back,high-low))
+    wall = -.92
+    for u in (-1.825,-.965,-.01,.965,1.825):
+        # The gusset ends in a short flat arm, bolted to the shelf.
+        side = [(wall,.212),(-.61,.432),(-.50,.458),(-.50,low),(wall,low)]
+        n = len(side)
+        o.add('bench_bracket','iron',[(u+s*.0225,v,z) for s in (-1,1) for v,z in side],
+              [tuple(range(n-1,-1,-1)),tuple(range(n,2*n)),*((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))])
+        o.post('bench_bolt','iron',u,-.53,.436,.460,.010,n=8)
 
 
 def a_frame(o,u,label):

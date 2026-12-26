@@ -9,94 +9,94 @@
  ],
  "materials": {
   "asphalt": {
-   "area_m2": 28473.8,
-   "not_seen": 0.0407,
+   "area_m2": 28469.1,
+   "not_seen": 0.0406,
    "limit": 0.5,
-   "from_july": 0.788,
+   "from_july": 0.789,
    "only_november": 0.125,
-   "july_left_out": 0.088,
+   "july_left_out": 0.087,
    "mean": 1.0,
-   "sd": 0.0714,
+   "sd": 0.0713,
    "darkest_percent": 0.789,
    "lightest_percent": 1.164
   },
   "lane": {
-   "area_m2": 2627.7,
+   "area_m2": 2628.8,
    "not_seen": 0.0094,
    "limit": 0.5,
    "from_july": 0.947,
    "only_november": 0.037,
    "july_left_out": 0.041,
    "mean": 1.0,
-   "sd": 0.191,
+   "sd": 0.1909,
    "darkest_percent": 0.82,
    "lightest_percent": 1.636
   },
   "concrete": {
-   "area_m2": 2749.8,
-   "not_seen": 0.2835,
+   "area_m2": 2749.3,
+   "not_seen": 0.2862,
    "limit": 0.3,
-   "from_july": 0.544,
+   "from_july": 0.542,
    "only_november": 0.109,
-   "july_left_out": 0.191,
+   "july_left_out": 0.192,
    "mean": 1.0,
-   "sd": 0.0901,
+   "sd": 0.0895,
    "darkest_percent": 0.773,
-   "lightest_percent": 1.32
+   "lightest_percent": 1.312
   },
   "curb": {
-   "area_m2": 385.1,
-   "not_seen": 0.6637,
+   "area_m2": 385.5,
+   "not_seen": 0.6763,
    "limit": 0.25,
-   "from_july": 0.16,
-   "only_november": 0.074,
+   "from_july": 0.157,
+   "only_november": 0.066,
    "july_left_out": 0.191,
    "mean": 0.9998,
-   "sd": 0.0276,
-   "darkest_percent": 0.891,
-   "lightest_percent": 1.086
+   "sd": 0.0268,
+   "darkest_percent": 0.906,
+   "lightest_percent": 1.078
   },
   "gravel": {
-   "area_m2": 4528.3,
-   "not_seen": 0.7931,
+   "area_m2": 4529.3,
+   "not_seen": 0.7943,
    "limit": 0,
-   "from_july": 0.064,
-   "only_november": 0.065,
-   "july_left_out": 0.482,
+   "from_july": 0.066,
+   "only_november": 0.066,
+   "july_left_out": 0.479,
    "mean": 1.0,
    "sd": 0.0043,
    "darkest_percent": 0.984,
    "lightest_percent": 1.016
   },
   "blue": {
-   "area_m2": 497.5,
+   "area_m2": 497.4,
    "not_seen": 0.3353,
    "limit": 0.5,
-   "from_july": 0.815,
-   "only_november": 0.109,
-   "july_left_out": 0.117,
+   "from_july": 0.819,
+   "only_november": 0.105,
+   "july_left_out": 0.116,
    "mean": 1.0,
-   "sd": 0.0422,
+   "sd": 0.0429,
    "darkest_percent": 0.906,
-   "lightest_percent": 1.125
+   "lightest_percent": 1.133
   },
   "tactile": {
-   "area_m2": 40.5,
-   "not_seen": 0.4253,
+   "area_m2": 40.3,
+   "not_seen": 0.4566,
    "limit": 0.5,
-   "from_july": 0.393,
-   "only_november": 0.11,
-   "july_left_out": 0.417,
-   "mean": 0.9998,
-   "sd": 0.0777,
-   "darkest_percent": 0.672,
-   "lightest_percent": 1.172
+   "from_july": 0.387,
+   "only_november": 0.089,
+   "july_left_out": 0.42,
+   "mean": 0.9999,
+   "sd": 0.0551,
+   "darkest_percent": 0.836,
+   "lightest_percent": 1.141
   },
   "pad": {
-   "area_m2": 8313.2,
+   "area_m2": 8312.1,
    "against_asphalt": 0.9809,
    "mean": 1.0,
-   "sd": 0.0701,
+   "sd": 0.07,
    "darkest_percent": 0.844,
    "lightest_percent": 1.18
   }
@@ -112,36 +112,36 @@
   "new_slab_east_street": {
    "material": "lane",
    "area_m2": 18.4,
-   "mean": 1.5926,
-   "sd": 0.0514,
-   "level": 1.7164
+   "mean": 1.5923,
+   "sd": 0.052,
+   "level": 1.7162
   },
   "old_bay_east": {
    "material": "asphalt",
    "area_m2": 155.9,
-   "mean": 0.7251,
-   "sd": 0.0514,
-   "level": 0.7326
+   "mean": 0.7257,
+   "sd": 0.0509,
+   "level": 0.7329
   },
   "new_slab_south_ramp": {
    "material": "concrete",
    "area_m2": 1.7,
-   "mean": 0.9856,
-   "sd": 0.0225,
-   "level": 1.0105
+   "mean": 0.9857,
+   "sd": 0.0223,
+   "level": 1.0103
   },
   "south_drain": {
    "material": "concrete",
    "area_m2": 5.0,
-   "mean": 0.7004,
-   "sd": 0.0091,
+   "mean": 0.7,
+   "sd": 0.0094,
    "level": 0.7
   },
   "gutter": {
    "material": "concrete",
-   "area_m2": 520.0,
-   "mean": 1.0122,
-   "sd": 0.0837
+   "area_m2": 520.1,
+   "mean": 1.012,
+   "sd": 0.0815
   }
  }
 }

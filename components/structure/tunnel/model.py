@@ -24,6 +24,7 @@ FACE = 4.50              # outer face of the side sheets
 TRIM = .075              # flat strip around both portals
 TUBE = .145              # column, square
 COLUMN = 4.2125          # distance of the column line from the tunnel axis
+MIDDLE = .018            # middle of the plates half way along the rafters
 INSET = {(-1,6):.03}     # the north-east column stands closer to the road
 WARNING = 'traffic_control/sign/warning'
 
@@ -254,7 +255,7 @@ def tunnel():
         inset = [INSET.get((k,i),0) for k in (-1,1)]
         hollow(o,'rafter',(x,inset[0]-4.10,rafter),(x,4.10-inset[1],rafter),.14,.13)
         if 0<i<6:
-            o.box('splice','zinc',(x,.05,rafter-.071),(.17,.75,.012))
+            o.box('splice','zinc',(x,MIDDLE,rafter-.071),(.17,.765,.012))
         for k,d in zip((-1,1),inset):
             column(o,k,x,COLUMN-d,sill(x)+.06,roof(x)-.170)
             gusset(o,k,x,roof(x)-.112,.155 if i==0 else .30,.155 if i==6 else .30)
@@ -262,10 +263,16 @@ def tunnel():
         # Diagonals run from the columns to the middle of the next rafter towards the centre.
         far,near = (q,p) if i<3 else (p,q)
         inward = 1 if far>near else -1
+        # They meet on a level plate, which is welded to that rafter just below its top on the side they come from.
+        o.box('gusset','zinc',(far-inward*.157,MIDDLE,roof(far)-.112),(.176,.765,.008))
         for k in (-1,1):
-            m,n = near+inward*.06,far-inward*.08
-            start,end = Vector((m,k*4.13,roof(m)-.093)),Vector((n,k*.50,roof(n)-.093))
+            m,n,edge = near+inward*.06,far-inward*.085,far-inward*.25
+            start = Vector((m,k*4.13,roof(m)-.093))
+            end = start+(Vector((edge,MIDDLE+k*.385,roof(edge)-.093))-start)*((n-m)/(edge-m))
             o.beam('brace','zinc',start,end,.06,.030)
+            for d in (.03,.105,.18):
+                bolt = end+(start-end).normalized()*d
+                o.post('bolt','metal',bolt.x,bolt.y,roof(bolt.x)-.129,roof(bolt.x)-.115,.011,n=6)
             for d in (.07,.13,.19,.25,.31):
                 bolt = start+(end-start).normalized()*d
                 o.post('bolt','metal',bolt.x,bolt.y,bolt.z-.036,bolt.z-.022,.011,n=6)

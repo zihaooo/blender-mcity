@@ -17,7 +17,7 @@ import numpy as np
 from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 
-from mcity import BACKBONE, DRIVE, ROOT, WORK
+from mcity import BACKBONE, DRIVE, FITTED, ROOT, WORK
 from mcity.camera import project
 
 X0, Y0, X1, Y1 = -45., -45., 200., 375.
@@ -30,7 +30,7 @@ BINS = 80, .02, -.6                             # histogram of the lack of blue:
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument('--site', type=Path, default=WORK/'site.npz')
 parser.add_argument('--ground', type=Path, default=WORK/'foundations.npy')
-parser.add_argument('--views', type=Path, default=WORK/'survey_views.json', help='views with poses, for the places of the cameras on the car')
+parser.add_argument('--views', type=Path, default=FITTED/'survey_views.json', help='views with poses, for the places of the cameras on the car')
 parser.add_argument('--every', type=float, default=1.2, help='metres of the drive from one instant to the next')
 parser.add_argument('--threads', type=int, default=4)
 parser.add_argument('--output', type=Path, default=ROOT/'layout/fitted/gravel_plants.json')

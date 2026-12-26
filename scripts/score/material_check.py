@@ -34,7 +34,7 @@ MARGIN = np.ones((13, 13), 'u1')   # keeps colour samples six pixels from a boun
 REACH = 40.
 CODES = 4096   # one more than the highest number that the passes can hold: three channels of four bits
 # Reflections, shader networks or what stands behind them decide the apparent colour of these.
-UNSCORED = {'window', 'window_back', 'pane', 'clear', 'glass_bronze', 'screen_mesh', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
+UNSCORED = {'window', 'window_back', 'pane', 'clear', 'globe_clear', 'glass_bronze', 'screen_mesh', 'lit_red', 'lit_amber', 'lit_green', 'led_off'}
 KINDS = ('asphalt', 'concrete', 'gravel', 'grass', 'foliage', 'marking', 'manufactured', 'wood',
          'masonry', 'glass', 'fabric', 'cladding', 'soil', 'sky', 'occluded')
 # A kind is wrong only against another one of its family. Weeds, sky or a vehicle at
@@ -66,6 +66,11 @@ ACCEPT = {
     'bronze': 'manufactured cladding', 'slate': 'manufactured cladding fabric', 'navy': 'manufactured cladding',
     'oxide': 'manufactured cladding', 'vermilion': 'manufactured cladding', 'green_dark': 'manufactured cladding',
     'metal': 'manufactured cladding', 'aluminium': 'manufactured', 'gold': 'manufactured cladding',
+    # Names of v28 for parts that had one of the names above: each keeps the entry of its old name. Where a new name joins two
+    # old ones (galvanised, post_zinc, stand_red), it has none and counts as 'manufactured' only.
+    'globe_clear': 'glass', 'globe_opal': 'manufactured cladding wood', 'hydrant_steel': 'manufactured cladding', 'block_plastic': 'manufactured cladding fabric',
+    'sheet_gold': 'manufactured cladding', 'sheet_navy': 'manufactured cladding', 'sheet_red': 'manufactured cladding', 'bag_film_yellow': 'manufactured cladding',
+    'sheet_pale_yellow': 'cladding manufactured', 'sheet_maize': 'marking manufactured',
 }
 
 

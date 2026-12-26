@@ -2,8 +2,10 @@
 
 Letter, shield and border sizes are those of the US sign standard: place names in
 13 1/3-inch capitals (16 on the Exit 12 board), directions 12 inches, 30-inch route
-markers with 15-inch numerals, 2-inch border. They agree with both drives to 1 cm.
-Positions, arrows and colours come from the rectified photos.
+markers with 15-inch numerals. The 2-inch border runs along the edge of the sheet; only
+its corners are rounded, so that the ground colour shows outside them.
+Positions, arrows and colours come from the photos of both drives, about ten of each
+drive for every board, registered on the drawing and averaged.
 """
 from math import atan2, cos, pi, sin, sqrt
 from mcity.blender.parts import Instance
@@ -15,18 +17,19 @@ FACE, INK = .004, .0045          # sign face, and what is printed on it
 
 
 BACK = .062                      # depth of the planks behind the face
+BORDER, CORNER = 2*IN, 8*IN      # width of the border and its outer radius
 
 
 def sign(o,w,h,split=None,rest=.125,mounts=.3,extra=.06,back='aluminium'):
-    """Square sheet with a rounded border inside. Below `split` the sheet is an advisory panel.
+    """Square sheet with a border along its edge. Below `split` the sheet is an advisory panel.
 
     The uprights fill the room between the planks and their support, which starts `rest` behind the sheet.
     They are `extra` longer than the sheet is high."""
     panel(o,'substrate',back,-.004,0,rectangle(w,h,.012),depth=.007)
-    rim = lambda d: rectangle(w-2*d,h-2*d,.24-d)
+    rim = lambda d: rectangle(w-2*d,h-2*d,CORNER-d)
     if split is None:
         panel(o,'face','guide_green',FACE-.001,0,rectangle(w,h,.012))
-        panel(o,'border','white',FACE,0,rim(.02),holes=[rim(.071)])
+        panel(o,'border','white',FACE,0,rim(0),holes=[rim(BORDER)])
     else:
         for label,mat,ink,low,high in (('face','guide_green','white',split,h/2),
                                        ('advisory','advisory_yellow','iron',-h/2,split)):
@@ -34,7 +37,7 @@ def sign(o,w,h,split=None,rest=.125,mounts=.3,extra=.06,back='aluminium'):
             panel(o,label,mat,FACE-.001,0,box)
             # The rim runs from the lower left corner counterclockwise: lower half first.
             band = []
-            for d in (.02,.071):
+            for d in (0,BORDER):
                 loop = rim(d)
                 n = len(loop)//2
                 half = loop[:n] if low<split else loop[n:]
@@ -106,14 +109,15 @@ def shape(o,outline,label='arrow'):
     panel(o,label,'white',INK,0,outline)
 
 
-def bent(y,z):
-    """Right turn arrow: shaft from below, square elbow, head to the right."""
-    return [(y+u,z+v) for u,v in ((-.322,-.324),(-.192,-.324),(-.192,-.064),(.072,-.064),(.056,-.186),(.089,-.197),
+def bent(left,right,low,high):
+    """Right turn arrow in this box: shaft from below, square elbow, head to the right."""
+    k, m = (right-left)/.656, (high-low)/.524
+    return [(left+(u+.322)*k,low+(v+.324)*m) for u,v in ((-.322,-.324),(-.192,-.324),(-.192,-.064),(.072,-.064),(.056,-.186),(.089,-.197),
                                   (.334,0),(.089,.2),(.056,.19),(.072,.067),(-.322,.067))]
 
 
-def word(o,base,height,row):
-    letters(o,INK,base,height*IN,row)
+def word(o,base,height,row,**look):
+    letters(o,INK,base,height*IN,row,**look)
 
 
 def rule(o,u0,u1,v,width=.05):
@@ -121,39 +125,39 @@ def rule(o,u0,u1,v,width=.05):
 
 
 def lansing(o):
-    interstate(o,-.80,.725,'96')
-    word(o,.809,12,[('W',.126,.284),('E',.459,.206),('S',.775,.214),('T',1.054,.186)])
-    rule(o,-.02,1.16,.614)
-    word(o,-.272,40/3,[('L',-.907,.242),('a',-.586,.204),('n',-.257,.21),('s',.069,.186),('i',.311,.064),
-                       ('n',.578,.21),('g',.906,.208)])
-    side = [(.063,-.543),(.063,-.785),(.2,-.757),(.24,-.8)]
-    shape(o,[(-u,v) for u,v in side]+[(0,-1.09)]+side[::-1])
+    interstate(o,-.803,.717,'96')
+    word(o,.797,12,[('W',.126,.284),('E',.461,.206),('S',.776,.214),('T',1.058,.186)])
+    rule(o,-.024,1.166,.604)
+    word(o,-.267,40/3,[('L',-.908,.242),('a',-.586,.204),('n',-.256,.21),('s',.071,.186),('i',.313,.064),
+                       ('n',.578,.21),('g',.911,.216)])
+    side = [(.066,-.525),(.066,-.777),(.21,-.748),(.252,-.793)]
+    shape(o,[(-.008-u,v) for u,v in side]+[(-.008,-1.104)]+[(u-.008,v) for u,v in side[::-1]])
 
 
 def seven_mile(o):
-    word(o,.738,12,[('E',-.28,.2),('X',.016,.21),('I',.268,.06),('T',.498,.19)])
-    word(o,.71,15,[('1',1.014,.145),('2',1.348,.236)])
-    rule(o,-1.78,1.78,.506)
-    word(o,-.229,16,[('7',-1.234,.26),('M',-.592,.368),('i',-.206,.078),('l',.052,.115),('e',.376,.288)])
-    word(o,-.967,16,[('R',-.644,.288),('d',-.206,.27)])
-    shape(o,[(1.362,.052),(.962,-.09),(.975,-.135),(1.11,-.205),(.86,-.565),(.972,-.645),(1.212,-.285),
-             (1.31,-.368),(1.36,-.36)])
+    word(o,.749,12,[('E',-.275,.188),('X',.024,.22),('I',.273,.06),('T',.508,.196)])
+    word(o,.713,15,[('1',1.018,.145),('2',1.355,.24)])
+    rule(o,-1.778,1.778,.515)
+    word(o,-.208,16,[('7',-1.232,.262),('M',-.586,.368),('i',-.199,.078),('l',.06,.12),('e',.383,.292)],low=.82,tall=1.09)
+    word(o,-.95,16,[('R',-.636,.29),('d',-.201,.285)],low=.82,tall=1.09)
+    shape(o,[(1.361,.079),(.957,-.067),(.971,-.114),(1.112,-.186),(.851,-.566),(.968,-.648),(1.219,-.27),
+             (1.322,-.355),(1.374,-.347)])
 
 
 def grand_river(o):
-    state(o,-.439,.313,[('5',-.439,.205)])
-    word(o,-.663,40/3,[('G',-1.964,.268),('d',-1.645,.216),('R',-1.153,.27),('i',-.871,.067),('v',-.617,.234),
-                       ('e',-.32,.216),('r',-.034,.157),('A',.477,.314),('v',.813,.234),('e',1.116,.216)])
-    shape(o,[(2.06,.363),(1.64,.335),(1.632,.285),(1.727,.216),(1.498,.025),(1.498,-.343),(1.672,-.343),
-             (1.672,-.073),(1.806,.046),(1.888,-.052),(1.945,-.052)])
+    state(o,-.428,.317,[('5',-.428,.205)])
+    word(o,-.67,40/3,[('G',-1.971,.27),('d',-1.653,.214),('R',-1.151,.266),('i',-.867,.063),('v',-.607,.24),
+                      ('e',-.307,.216),('r',-.028,.155),('A',.501,.328),('v',.838,.246),('e',1.147,.218)])
+    shape(o,[(2.107,.363),(1.667,.335),(1.659,.285),(1.757,.214),(1.521,.02),(1.521,-.361),(1.7,-.361),
+             (1.7,-.084),(1.839,.037),(1.924,-.063),(1.982,-.063)])
 
 
 def flint(o):
-    interstate(o,-1.278,.298,'75')
-    word(o,.384,12,[('N',-.518,.252)])
-    word(o,.387,10,[('O',-.192,.234),('R',.106,.184),('T',.358,.17),('H',.628,.194)])
-    word(o,-.693,40/3,[('F',-.972,.21),('l',-.708,.105),('i',-.525,.067),('n',-.239,.238),('t',.057,.168)])
-    shape(o,bent(1.316,.068))
+    interstate(o,-1.278,.315,'75')
+    word(o,.381,12,[('N',-.511,.256)])
+    word(o,.383,10,[('O',-.184,.236),('R',.113,.186),('T',.366,.176),('H',.634,.198)])
+    word(o,-.688,40/3,[('F',-.964,.208),('l',-.7,.108),('i',-.521,.067),('n',-.231,.24),('t',.067,.166)],low=.81,tall=1.08)
+    shape(o,bent(.985,1.652,-.279,.261))
 
 
 BOARDS = {'Lansing':lansing,'7 Mile':seven_mile,'Gd River Ave':grand_river,'Flint':flint}
@@ -161,11 +165,12 @@ BOARDS = {'Lansing':lansing,'7 Mile':seven_mile,'Gd River Ave':grand_river,'Flin
 
 def guide_boards(boards,slew,reach):
     """Boards at their MAP centre, facing north (1) or south (-1). `reach` gives the distance back to the truss.
-    `lean` is the slope of the face, positive when its top lies back.
+    `lean` is the slope of the face, positive when its top lies back, `roll` the rise of its edges to the reader's right.
     `back` is the material of the planks, one board is weathered brown."""
-    for x,y,z,w,h,place,facing,mounts,lean,back in boards:
+    for x,y,z,w,h,place,facing,mounts,lean,back,*roll in boards:
         o = Instance('guide_board',(x,y,z),facing*pi/2+slew)
         o.obj.rotation_euler.y = -lean
+        o.obj.rotation_euler.x = sum(roll)
         o.obj['variant'] = place
         sign(o,w,h,rest=reach(x,y)-.051,mounts=mounts,back=back)
         BOARDS[place](o)
@@ -175,18 +180,18 @@ def guide_boards(boards,slew,reach):
 def exit_board(x,y,z,arm):
     """Board on the two arms of radius `arm` that start at (x,y). Returns the places of its uprights along them."""
     w,h = 3.962,2.591
-    lean, mounts, along = .056, .296, 5.823
-    o = Instance('exit_board',(x+along,y+.23,z-.93),pi/2-.0124)
+    lean, mounts, along = .049, .296, 5.843
+    o = Instance('exit_board',(x+along,y+.265,z-.93),pi/2-.0124)
     o.obj.rotation_euler.y = -lean
-    sign(o,w,h,split=-.68,rest=.18,mounts=mounts,extra=.02)
-    state(o,-1.18,.61,[('1',-1.402,.075),('0',-1.216,.205),('2',-.97,.196)],1.1,.82)
-    word(o,.682,12,[('E',-.242,.2),('A',.07,.27),('S',.422,.205),('T',.714,.185)])
-    rule(o,-.33,.80,.513,.045)
-    word(o,-.341,40/3,[('8',-1.5,.264),('M',-.952,.312),('i',-.624,.063),('l',-.43,.095),('e',-.186,.21),
-                       ('R',.318,.268),('d',.636,.21)])
-    shape(o,bent(1.394,.233))
-    letters(o,INK,-1.055,10*IN,[('R',-1.268,.21),('A',-1.012,.24),('M',-.718,.244),('P',-.424,.208),
-                                ('M',.708,.248),('P',1.002,.22),('H',1.262,.22)],'iron')
-    letters(o,INK,-1.093,12*IN,[('1',-.026,.11),('5',.216,.24)],'iron')
+    sign(o,w,h,split=-.688,rest=.222,mounts=mounts,extra=.02)
+    state(o,-1.147,.619,[('1',-1.379,.075),('0',-1.188,.212),('2',-.946,.2)],1.132,.838)
+    word(o,.696,12,[('E',-.199,.206),('A',.11,.274),('S',.458,.21),('T',.751,.195)])
+    rule(o,-.294,.854,.52,.047)
+    word(o,-.356,40/3,[('8',-1.483,.266),('M',-.926,.316),('i',-.593,.063),('I',-.398,.063),('e',-.15,.212),
+                       ('R',.349,.272),('d',.664,.212)])
+    shape(o,bent(1.112,1.745,-.033,.509))
+    letters(o,INK,-1.093,10*IN,[('R',-1.251,.212),('A',-.991,.244),('M',-.694,.246),('P',-.401,.21),
+                               ('M',.739,.248),('P',1.028,.216),('H',1.286,.218)],'iron')
+    letters(o,INK,-1.12,12*IN,[('1',.005,.11),('5',.239,.246)],'iron')
     o.finish()
     return along-w*mounts, along+w*mounts

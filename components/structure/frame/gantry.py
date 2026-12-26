@@ -239,6 +239,12 @@ def gantry(x1,x2,y,top,frame):
         z = end(o,x,columns,top+frame['caps'][k],frame['seats'][k],min(p.z for p in lower)-(CHORD+DEEP)/2,frame['ends'][k],[p.y for p in lower],1-2*k)
         if grade is None:
             grade = z
+        for rear,yy in enumerate(columns if 'seat_plate' in frame['truss'] else ()):
+            # The upper chord rests on an upright plate that is welded to the inner face of the column.
+            c, inward = at(x+x1,rear,0), 1-2*rear
+            near, far = yy+inward*(TUBE/2-.004), c.y+inward*CHORD/2
+            low, high = c.z-frame['truss']['seat_plate'], c.z-CHORD/2
+            prism(o,'seat_plate','metal',[(x,near,low),(x,far,low),(x,far,high),(x,near,high)],(1,0,0),PLATE)
     for h in frame['struts']:
         # Two pipes between the west columns carry the radio injectors.
         o.rod('strut','zinc',(.17,west[0],h),(.17,west[1],h),.021,n=10)

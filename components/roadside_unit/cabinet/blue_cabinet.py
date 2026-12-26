@@ -70,11 +70,12 @@ def front(o, s, turn):
     legend(o,'UNIVERSITY OF MICHIGAN',wall,.010,s+1.530,.570,.024,'navy',turn)
 
 
-def notice(o, s, side, turn):
-    """Pointed poster on the band of an end wall."""
+def notice(o, s, side, turn, shift=None):
+    """Pointed poster on the band of an end wall. shift: its middle and its height, where it hangs differently."""
     n = 1 if side=='+' else -1
     wall = (0,n*WIDTH/2,0),(0,n,0)
-    m = -.025*n                         # both posters hang nearer to the door
+    m,rise = shift or (-.025*n,0)       # as a rule both posters hang nearer to the door
+    s += rise
     sheet = Sheet()
     printed(sheet,s,1,'poster_edge','divider_yellow',pointed(m,.475,1.165,.620,.535))
     printed(sheet,s,2,'poster','white',pointed(m,.447,1.151,.629,.551))
@@ -150,7 +151,7 @@ def blue_cabinets():
             band(sheet,s,DEPTH/2,.705,1.080)
             sheet.hang(o,((0,n*WIDTH/2,0),(0,n,0)))
             if side in row['notices']:
-                notice(o,s,side,turn)
+                notice(o,s,side,turn,row.get('notice_shift',{}).get(side))
         back(o,s,turn)
         fit(o,s,row['fittings'])
         o.obj['variant'] = 'wrapped_controller'

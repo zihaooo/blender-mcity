@@ -18,14 +18,15 @@ def depth(u):
     return DEEP
 
 
-def sheet(o, mat, u0, u1, z0, z1, rib, front=.004):
-    """Sheet from u0 to u1. rib is the place of any high rib."""
+def sheet(o, mat, u0, u1, z0, z1, rib, front=.004, cuts=()):
+    """Sheet from u0 to u1. rib is the place of any high rib. cuts: where the wall bends; its flat back needs corners there."""
     bends = {u0,u1}
     for k in range(int((u0-rib)/PITCH)-2,int((u1-rib)/PITCH)+3):
         bends |= {rib+k*PITCH+s*u for u,_ in HALF for s in (-1,1)}
     bends = sorted(u for u in bends if u0<=u<=u1)
     bends = [u for u,v in zip(bends,[u0-1,*bends]) if u-v>1e-5]
-    line = [(u,front+depth(u-rib)) for u in bends]+[(bends[-1],front+DEEP+.003),(bends[0],front+DEEP+.003)]
+    back = [bends[-1],*sorted((u for u in cuts if u0+.01<u<u1-.01),reverse=True),bends[0]]
+    line = [(u,front+depth(u-rib)) for u in bends]+[(u,front+DEEP+.003) for u in back]
     n = len(line)
     o.add('sheet',mat,[(u,y,z) for z in (z0,z1) for u,y in line],
           [tuple(reversed(range(n))),tuple(range(n,2*n)),*[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]])

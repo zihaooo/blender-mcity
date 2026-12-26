@@ -105,10 +105,11 @@ def dome(o, label, p, axis, r, height, sides=12):
     o.add(label,'metal',verts,faces)
 
 
-def splice_bolts(o, q, t, n):
-    """Eight round bolt heads: two columns on each of the four sloped webs."""
+def splice_bolts(o, q, t, n, webs=range(4)):
+    """Eight round bolt heads: two columns on each of the four sloped webs. Under an end section only the outer webs show."""
+    rows = ((.043,.0215,1),(.041,FACE-.2135,-1),(.041,.2135,1),(.043,FACE-.0215,-1))
     for x in (-.108,.108):
-        for u,z,up in ((.043,.0215,1),(.041,FACE-.2135,-1),(.041,.2135,1),(.043,FACE-.0215,-1)):
+        for u,z,up in (rows[i] for i in webs):
             axis = .5*n+up*.866*UP
             dome(o,'splice_bolt',q+x*t+u*n-z*UP+.003*axis,axis,.0165,.0125)
 
@@ -125,24 +126,27 @@ def splice(run, s, downstream):
     splice_bolts(run.o,*run.frame(s))
 
 
-def terminal(run, s, out, rise=0., above=.05, below=.038):
-    """Rounded end section: laps over the beam, flattens, widens and turns back in a half circle.
-    rise lifts the tip above the line of the beam, above and below widen its face."""
-    radius = .17
+def terminal(run, s, out, rise, radius, sweep, nose, square=False, above=.0465, below=.039):
+    """Rounded end section: laps over the beam, flattens, widens to 16 in and turns back in an arc of `sweep` degrees, whose
+    centre lies `nose` beyond the splice. rise lifts the tip above the line of the beam, above and below widen its face.
+    The free end has rounded corners, or sharp ones (square)."""
     q,t,n = run.frame(s)
     t = t*out
-    nose = .285          # station of the centre of the half circle, beyond the splice
-    t = (t+rise/(nose+radius)*UP).normalized()
     ease = lambda x: x*x*(3-2*x)
     skin = inward(FRONT,-.003)
     rings = []
-    def section(x, filled=True):
-        grow = ease(min(1,max(0,(x-.08)/.19)))
+    def lift(x):
+        """Height of the plate above the line of the beam: nothing up to the end of the beam, `rise` at the tip."""
+        u = float(max(0.,(x-.105)/(nose+radius-.105)))
+        return rise*u*u*(2-u)*UP
+    def section(x, filled=True, cut=0.):
+        """Face of the plate at station x. cut takes that much off its upper and lower edge."""
+        grow = ease(min(1,max(0,(x-.105)/(nose-.11))))
         ring = []
         for u,z in skin:
             channel = CREST_Z<z<FACE-CREST_Z
             keep = 1-filled if channel else 1-grow
-            ring.append((DEPTH+.003-(DEPTH+.003-u)*keep,z-grow*(above*(1-z/FACE)-below*z/FACE)))
+            ring.append((DEPTH+.003-(DEPTH+.003-u)*keep,z-grow*((above-cut)*(1-z/FACE)-(below-cut)*z/FACE)))
         return ring
     def place(ring, point, normal, slide=None):
         front = [point+(float(u)-DEPTH)*normal-float(z)*UP for u,z in ring]
@@ -152,22 +156,19 @@ def terminal(run, s, out, rise=0., above=.05, below=.038):
         rings.append(front+back[::-1])
     start = q+DEPTH*n
     # The end of the plate follows the beam. In the channel it reaches further and ramps up to a flat face.
-    tongue = lambda u,z: .065*(1-(u-.003)/DEPTH) if CREST_Z<z<FACE-CREST_Z else 0.
+    tongue = lambda u,z: .085*(1-(u-.003)/DEPTH) if CREST_Z<z<FACE-CREST_Z else 0.
     place(section(-LAP-.01,False),start-(LAP+.01)*t,n,tongue)
-    for x in (-LAP-.008,0,.08,*np.linspace(.0875,.2775,27),nose):
-        place(section(x),start+float(x)*t,n)
+    for x in (-LAP-.008,0,*np.linspace(.105,nose,28)):
+        place(section(x),start+float(x)*t+lift(x),n)
     centre = start+nose*t-radius*n
-    for a in np.linspace(0,pi,37)[1:]:
+    end,corner = sweep*pi/180,0. if square else .045
+    turns = [*np.linspace(0,end-corner/radius,38)[1:],*(end-corner/radius*(1-sin(a)) for a in np.linspace(0,pi/2,8)[1:] if corner)]
+    for a in turns:
         normal = cos(a)*n+sin(a)*t
-        place(section(1.),centre+radius*normal,normal)
-    # The free end curls in a little.
-    point = centre-radius*n
-    for a in np.linspace(pi,pi*1.17,5)[1:]:
-        normal = cos(a)*n+sin(a)*t
-        point = point+.028*(cos(a)*t-sin(a)*n)
-        place(section(1.),point,normal)
+        left = max(0.,corner-(end-a)*radius)
+        place(section(1.,cut=corner-max(0.,corner**2-left**2)**.5),centre+radius*normal+lift(nose+radius*sin(a)),normal)
     loft(run.o,'end_return','zinc',rings,True)
-    splice_bolts(run.o,q,t,n)
+    splice_bolts(run.o,q,t,n,(0,3))
 
 
 BLOCKS = {'hollow':block.hollow(),'plain':block.hollow(False),'solid':block.solid()}
@@ -193,7 +194,7 @@ def support(run, s, kind, bolt, slot=0., top=block.TOP, lift=None, high_holes=Fa
     for front in (0,PLATE-POST):
         verts,faces = block.flange(-foot,top,rows,front,front-PLATE)
         o.add('flange','metal',place(verts),faces)
-    o.box('web','metal',middle+(top-foot)/2*UP,(POST-2*PLATE,.0045,top+foot),Matrix((n,x,UP)).transposed())
+    o.box('web','metal',middle+(top-foot)/2*UP,(POST-2*PLATE,.0045,top+foot),Matrix((n,-x,UP)).transposed())
     if plate:
         o.box('base_plate','metal',middle-(foot+.006)*UP,(.16,POST+.05,.0118),Matrix((x,n,UP)).transposed())
     p = q+bolt*GAUGE*t-FACE/2*UP
@@ -220,10 +221,10 @@ def guardrails():
         first,last = posts[0],posts[-1]
         shift = spec['splice_shift_cm']      # measured places of the splices beside their posts
         for end in spec['terminals']:
-            place,beyond,rise,*_ = (*end.split(':'),0,0)
+            place,beyond,*arc = end.split(':')
             out = -1 if place=='start' else 1
             s = (first if out<0 else last)+out*float(beyond)
-            terminal(run,s,out,float(rise))
+            terminal(run,s,out,*map(float,arc[:4]),arc[4:]==['square'])
             first,last = (s,last) if out<0 else (first,s)
         beam(run,first-.1,last+.1)
         for j,s in enumerate(posts):

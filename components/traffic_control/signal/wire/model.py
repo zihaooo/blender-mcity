@@ -1,7 +1,7 @@
 """Traffic lights / wire: span wires, their signal cables and hangers. Dimensions in metres."""
 from components.shared.turned import turned
 from components.traffic_control.signal.head.model import twin
-from components.traffic_control.signal.support.axis import offset as lean
+from components.traffic_control.signal.support.axis import offset as lean, radius as skin, timber
 from mcity.blender.parts import Instance, Matrix, Vector, cos, direction, np, pi, sin
 
 
@@ -146,10 +146,30 @@ def traced(pole, rows):
             o.rod(kind,{'knob':'zinc','nut':'iron'}[kind],p[0],p[1],r,n=16)
             continue
         # The curve closes through the first points of a ring again.
-        run = curve([p[-1],*p,p[0],p[1]])[8:-9] if ring else curve(p)
+        run = curve([p[-1],*p,p[0],p[1]])[8:-9] if ring else relax(curve(p),4) if kind=='line' else curve(p)
         label,mat = {'ring':('coil','wire'),'line':('drip_loop','wire'),'lead':('lead','wire'),'strand':('strand','aluminium')}[kind]
         tube(o,label,mat,run,r,closed=ring)
     o.finish()
+
+
+def wrapped(o, label, middle, way, r, rise=.04):
+    """Strand laid once round a timber post. It is lowest on the side of the wire it holds, which lies in the level direction way."""
+    side = UP.cross(way)
+    tube(o,label,'wire',[middle+(r+.004)*(way*cos(a)+side*sin(a))+UP*rise*(1-cos(a))/2 for a in np.linspace(0,2*pi,28,endpoint=False)],.0055,closed=True)
+
+
+def pole_band(o, middle, way, r, ears=True):
+    """Steel band in two halves round a steel post. Their bolted ears stand on both sides, across the wire."""
+    o.post('band','metal',*middle.xy,middle.z-.025,middle.z+.025,r+.006,n=28)
+    side = UP.cross(way)
+    turn = Matrix((way,side,UP)).transposed()
+    for s in (-1,1) if ears else ():
+        for t in (-1,1):
+            o.box('band_ear','zinc',middle+side*s*(r+.024)+way*t*.012,(.009,.046,.05),turn)
+        c = middle+side*s*(r+.03)
+        o.rod('band_bolt','metal',c-way*.052,c+way*.045,.008,n=8)
+        for a,b in ((-.03,-.017),(.017,.03)):
+            o.rod('band_nut','metal',c+way*a,c+way*b,.015,n=6)
 
 
 def clamp(o, q, u):
@@ -264,8 +284,14 @@ def spans(supports, poles, position, top, template, heights, used):
         stops = sorted({*np.linspace(*ends,n).tolist(),*line.at_node})
         tube(o,'messenger','metal',[line.at(s) for s in stops],.006)
         for i,(s,inward) in enumerate(zip(ends,(1,-1))):
-            # Band round the pole, and the wound end of the messenger.
-            o.post('band','metal',*shaft[i].xy,points[-i].z-.022,points[-i].z+.022,.122,n=24)
+            # The strand lies round a timber post; a steel post carries a band. Then the wound end of the messenger.
+            key = (k,l)[i]
+            middle = Vector((*shaft[i].xy,points[-i].z))
+            r = skin(key,o.start.z+middle.z)
+            if timber(key) or key=='west_lower':
+                wrapped(o,'strand',middle,line.u*inward,r)
+            else:
+                pole_band(o,middle,line.u*inward,r,'knob' not in [row[0] for row in supports['traced'].get(key,())])
             o.rod('eye','zinc',line.at(s+inward*.1),line.at(s+inward*.2),.022,n=10)
             o.rod('terminal','zinc',line.at(s+inward*.19),line.at(s+inward*.47),.012,.009,8)
         arches = [(line.at_node[j+1],supports['hangers'][str(n[1])][0]) for j,n in enumerate(nodes)]

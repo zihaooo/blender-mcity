@@ -148,7 +148,7 @@ def weather_cover(o,z,face,reach,mat='metal',half=.072,wide=.092):
                [(start,-h),(end,-h),(end,h),(start,h)]
         n = len(side)
         o.add(name,colour,[(-x,y,z+q) for y in (-w/2,w/2) for x,q in side],
-              [tuple(range(n)),tuple(range(2*n-1,n-1,-1)),*[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]])
+              [tuple(range(n-1,-1,-1)),tuple(range(n,2*n)),*[((i+1)%n,(i+1)%n+n,i+n,i) for i in range(n)]])
 
 
 def handhole(o,z,face,size,bearing):

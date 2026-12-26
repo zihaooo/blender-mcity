@@ -5,6 +5,7 @@ from collections import Counter
 from mcity.blender.parts import ROOT, materials, Instance, collection
 from mcity.classes import group as group_of
 from components.road.surface.bridge import deck
+from components.road.lifts import PAINT
 from components.road.sidewalk.model import domes
 from components.road.sidewalk.profile import height
 from components.terrain.ground.model import COVERS, cover
@@ -89,7 +90,7 @@ def build_surfaces():
             if not mask.any():
                 continue
             idx, strokes = np.unique(faces[mask], return_inverse=True)
-            painted = coords[idx] + [0, 0, .01]
+            painted = coords[idx] + [0, 0, PAINT]
             strokes = strokes.reshape(-1, 3)
             paint_obj = mesh_part(parent, str(color), 'road/marking', painted, strokes, str(color), painted[strokes, :2])
             paint_obj['source'] = 'components/road/marking/model.py'
